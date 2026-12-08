@@ -20,10 +20,18 @@ to `3e776f3`) passed the production engine suite and all 11 SpriteKit checks.
 Codex and Muse independently inspected the first/last-level screenshots; the
 initial gray-screen renderer defect is resolved. The run then failed before
 XCTest because the temporary target generator had a Python keyword collision.
-The two-line `abafee4` correction is reviewed and locally exercised. Final native
+The two-line `abafee4` correction is reviewed and locally exercised. Baseline native
 run 48043314945 at `6ea3cba` passed the full engine suite, 11 scene checks and real
 XCTest touch journey (67.652 seconds, zero failures). Production app source stays
 `3e776f3`. Actual pour/win/returned-to-levels attachments were inspected.
+
+Final run 48051252757 at `23fb621` verifies production app `8dd44d7`, including
+the six-line white Levels-title correction. All engine checks, 11 scene checks
+and the actual 86.925-second touch journey pass with zero failures. The final
+returned-to-levels screenshot confirms the readable white title. Execution was
+on standard macos-15-intel; the built app contains x86_64 and arm64 slices.
+Final-source ARM execution is not claimed. The preceding ARM job could not
+acquire a runner and executed no steps; the bounded Intel fallback succeeded.
 
 The native regression executable tests the real engine,
 generator and progress store, including all 50 solutions and separate-process
@@ -37,8 +45,8 @@ Visual completion is separate. Muse recovered a richer September 29 gameplay
 concept, then corrected its approval claim when asked for the original quote:
 there is no recorded Henry approval of that gameplay mockup. The approved rev-2
 icon is preserved. The current tubes/paint are functional but simpler than that
-glossy card/beaker/star-field proposal. The actual Levels navigation title also
-has weak black-on-purple contrast. Henry's visual-direction choice is pending;
+glossy card/beaker/star-field proposal. The observed black-on-purple Levels title
+is now fixed and verified in the final screenshot. Henry's visual-direction choice is pending;
 do not present passing native tests as finished visual or release acceptance.
 
 Release remains separate: release AdMob IDs are placeholders. App Store Connect
@@ -123,6 +131,11 @@ Each Extra Pours refill adds +2 pours to the current level. Rewarded ads grant
 - **Update this file's changelog with every change.**
 
 ## Changelog
+
+- 2026-12-08: Completed bounded reliability repairs and independent review;
+  final native run 48051252757 passes all engine, scene and real-touch checks.
+  White Levels title verified; approved artwork unchanged. Visual direction and
+  live provider/device/release acceptance remain open.
 
 - 2026-09-29: Repo created. Initial build: gameplay (certified-solvable
   50-level generator, canvas pouring, undo/hint/restart, star ratings),
