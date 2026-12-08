@@ -102,12 +102,15 @@ def main():
     finally:
         result_bundle = OUTPUT / "Gameplay.xcresult"
         if result_bundle.exists():
-            with (OUTPUT / "screenshot-export.log").open("w") as log:
-                exported = subprocess.run([
-                    "xcrun", "xcresulttool", "export", "attachments", "--path", str(result_bundle),
-                    "--output-path", str(OUTPUT / "ui-screens"),
-                ], stdout=log, stderr=subprocess.STDOUT, check=False, timeout=60)
-            proof["ui_attachment_exported"] = exported.returncode == 0
+            try:
+                with (OUTPUT / "screenshot-export.log").open("w") as log:
+                    exported = subprocess.run([
+                        "xcrun", "xcresulttool", "export", "attachments", "--path", str(result_bundle),
+                        "--output-path", str(OUTPUT / "ui-screens"),
+                    ], stdout=log, stderr=subprocess.STDOUT, check=False, timeout=60)
+                proof["ui_attachment_exported"] = exported.returncode == 0
+            except (OSError, subprocess.TimeoutExpired) as error:
+                proof["ui_attachment_export_error"] = str(error)
         (OUTPUT / "evidence.json").write_text(json.dumps(proof, indent=2), encoding="utf-8")
         if device_id:
             subprocess.run(["xcrun", "simctl", "shutdown", device_id], check=False, capture_output=True)
