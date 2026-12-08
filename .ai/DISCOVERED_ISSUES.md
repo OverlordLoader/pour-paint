@@ -2,7 +2,7 @@
 
 ## Pending acceptance
 
-- Real touch/VoiceOver/Switch Control play, Dynamic Type XXXL, physical device audio/haptics and app switching.
+- Real touch journey (generator fix `abafee4` awaits native rerun), VoiceOver/Switch Control play, Dynamic Type XXXL, physical device audio/haptics and app switching.
 - StoreKit sandbox purchase/cancel/pending/restore/refund and unfinished-transaction redelivery. Native ledger tests do not prove Apple transport behavior.
 - Ad SDK no-fill/early-close/reward/failure timing and privacy/consent configuration in actual release regions.
 - New-build icon on the home screen, signed archive privacy report, App Store product/signing/configuration/account readiness.
@@ -14,5 +14,12 @@
 - Extra pours do not repair wrong bands or increase the six-band capacity. Free Undo/Restart remain the actual recovery mechanisms. Do not market the booster as required to win.
 - A verified consumable refunded after being spent is not clawed back; later revoked events never grant additional inventory. There is no server account or cross-device consumable inventory. Legacy pre-ledger purchase IDs cannot be reconstructed from old local counts.
 - Current snapshot encoding is validated before restore, but malformed run records are ignored; unlike paid inventory they contain no purchased balance. Paid ledger corruption fails closed and preserves the file.
+- Refill consumption and the changed level save use separate stores; the transaction grant ledger does not provide atomic crash recovery across spending a refill and saving its effect on the level.
+
+## Native evidence (December 8)
+
+- Run 48028997248: production engine suite/build passed; game screenshots were gray and first SpriteKit animation did not settle.
+- Run 48035040471 at `40b0ad7`: renderer correction verified; all 11 scene checks passed and level 1/50/win screenshots render. Both Codex and Muse inspected the level captures independently.
+- The second run stopped before XCTest on `put(name, **value)` versus `name=mode`. `abafee4` renames the helper parameter, fixing both configuration and target call sites. Full local generator fixture execution and Ruff passed, but native XCTest is still pending.
 
 Muse's first source review incorrectly cleared third-win ad pacing and privacy readiness; Codex requested corrections. Python ports are supporting reasoning, not execution of production Swift.

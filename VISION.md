@@ -15,8 +15,15 @@ Motion and in-game sound settings. Wrong-band hints now explain the required und
 Remove Ads owners receive optional ad help without viewing an ad; it still caps
 stars at one. All levels and free undo remain available without purchase.
 
-Verification is pending on the changed native source until the coordinated
-macOS CI run finishes. The native regression executable tests the real engine,
+Native run 48035040471 (December 8, source `40b0ad7`, production source identical
+to `3e776f3`) passed the production engine suite and all 11 SpriteKit checks.
+Codex and Muse independently inspected the first/last-level screenshots; the
+initial gray-screen renderer defect is resolved. The run then failed before
+XCTest because the temporary target generator had a Python keyword collision.
+The two-line `abafee4` correction is reviewed and locally exercised; the real
+touch journey still awaits its coordinated native rerun.
+
+The native regression executable tests the real engine,
 generator and progress store, including all 50 solutions and separate-process
 determinism. A Debug-only scene harness exercises the actual animated SpriteKit
 queue and captures first/last-level and win screens. A separate XCTest journey
@@ -51,9 +58,10 @@ than it found it.
   placements (+2 pours, reveal next band) exist to rescue a stuck player, not
   to farm impressions. Interstitials only at level transitions, paced and
   skippable by purchase.
-- **No accounts, no tracking.** Progress lives in UserDefaults. The only
-  third-party code is Google Mobile Ads (declared in the privacy manifest,
-  tracking=false, no IDFA). No analytics SDKs, no external billing, no web
+- **Local progress and minimal data collection.** Progress lives in UserDefaults.
+  Google Mobile Ads is the third-party SDK. The app's privacy declarations are
+  not proof of SDK network behavior; final privacy answers require archive and
+  runtime verification. No analytics SDKs, no external billing, no web
   links, no http:// URLs — ever.
 - **Juice is the product.** Glossy tubes, liquid streams, splash particles,
   wobble, confetti, synthesized SFX, haptics. Every interaction should feel
@@ -69,7 +77,7 @@ than it found it.
 Each Extra Pours refill adds +2 pours to the current level. Rewarded ads grant
 +2 pours or a "reveal next band" hint for free. StoreKit 2 only.
 
-## Current state (2026-09-29)
+## Initial state (2026-09-29, historical)
 
 - Milestone 1 (gameplay) + milestone 2 (monetization) built in one pass:
   50 certified-solvable levels, full game loop, ads + IAP wired, settings
