@@ -199,6 +199,12 @@ final class PaintScene: SKScene {
     func handle(_ event: PaintEvent) {
         engine?.setBusy(true)
         if reduceMotion {
+            switch event {
+            case .poured: SoundManager.shared.play(.pour); Haptics.pour()
+            case .illegal: SoundManager.shared.play(.error); Haptics.error()
+            case .levelWon: SoundManager.shared.play(.win); Haptics.win()
+            default: break
+            }
             if let engine { visualCanvas = engine.canvas }
             renderAll()
             if case .levelWon = event { engine?.celebrationFinished() }

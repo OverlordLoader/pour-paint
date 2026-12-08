@@ -45,6 +45,7 @@ struct GameView: View {
                                 }
                             }
                         }
+                        .accessibilityHidden(engine.showWinOverlay)
                 }
                 VStack(spacing: 0) {
                     hud
@@ -66,6 +67,7 @@ struct GameView: View {
                     }
                     bottomBar
                 }
+                .accessibilityHidden(engine.showWinOverlay)
                 if engine.showWinOverlay {
                     winOverlay
                 }
