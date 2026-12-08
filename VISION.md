@@ -20,8 +20,10 @@ to `3e776f3`) passed the production engine suite and all 11 SpriteKit checks.
 Codex and Muse independently inspected the first/last-level screenshots; the
 initial gray-screen renderer defect is resolved. The run then failed before
 XCTest because the temporary target generator had a Python keyword collision.
-The two-line `abafee4` correction is reviewed and locally exercised; the real
-touch journey still awaits its coordinated native rerun.
+The two-line `abafee4` correction is reviewed and locally exercised. Final native
+run 48043314945 at `6ea3cba` passed the full engine suite, 11 scene checks and real
+XCTest touch journey (67.652 seconds, zero failures). Production app source stays
+`3e776f3`. Actual pour/win/returned-to-levels attachments were inspected.
 
 The native regression executable tests the real engine,
 generator and progress store, including all 50 solutions and separate-process
@@ -30,6 +32,14 @@ queue and captures first/last-level and win screens. A separate XCTest journey
 uses actual screen-coordinate taps to exercise Play, Undo, interrupted-level
 recovery, win, Next and Levels. These checks do not establish StoreKit purchases,
 ad SDK callbacks, VoiceOver operation or physical-device acceptance.
+
+Visual completion is separate. Muse recovered a richer September 29 gameplay
+concept, then corrected its approval claim when asked for the original quote:
+there is no recorded Henry approval of that gameplay mockup. The approved rev-2
+icon is preserved. The current tubes/paint are functional but simpler than that
+glossy card/beaker/star-field proposal. The actual Levels navigation title also
+has weak black-on-purple contrast. Henry's visual-direction choice is pending;
+do not present passing native tests as finished visual or release acceptance.
 
 Release remains separate: release AdMob IDs are placeholders. App Store Connect
 products, signing, financial agreements and final archive privacy reports require

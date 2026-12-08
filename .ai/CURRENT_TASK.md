@@ -9,3 +9,6 @@ IN_SCOPE: Pour Paint gameplay, persistence, purchase/ad correctness, accessibili
 OUT_OF_SCOPE: other games, approved icon redesign, paid services, main merges, signing, uploads/store submission, recurring jobs.
 Native CI: one serial public macOS run for this repository after local gates; Muse must not duplicate it. No local heavy builds.
 Preserve the unmerged Catalyst branch and prior history. Scratch files: `.ai/tmp/` only. Two meaningful approaches per failure.
+
+December 8 evidence: bounded reliability verification complete in native48043314945 at6ea3cba (production3e776f3): all50 engine/ledger/determinism,11 SpriteKit checks and actual XCTest touch journey PASS. Screenshot attachments inspected. No source changes after this run; later documentation does not change tested behavior.
+Still open: visual-direction choice (Muse's gameplay mockup is a proposal, not recorded Henry approval), low-contrast Levels title, physical-device/accessibility, StoreKit/AdMob and signed release/account acceptance. Do not call the entire product finished.

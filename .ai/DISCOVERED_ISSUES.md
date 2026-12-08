@@ -2,7 +2,7 @@
 
 ## Pending acceptance
 
-- Real touch journey (generator fix `abafee4` awaits native rerun), VoiceOver/Switch Control play, Dynamic Type XXXL, physical device audio/haptics and app switching.
+- VoiceOver/Switch Control play, Dynamic Type XXXL, physical device audio/haptics and app switching. The bounded real-touch journey passed in48043314945.
 - StoreKit sandbox purchase/cancel/pending/restore/refund and unfinished-transaction redelivery. Native ledger tests do not prove Apple transport behavior.
 - Ad SDK no-fill/early-close/reward/failure timing and privacy/consent configuration in actual release regions.
 - New-build icon on the home screen, signed archive privacy report, App Store product/signing/configuration/account readiness.
@@ -21,5 +21,12 @@
 - Run 48028997248: production engine suite/build passed; game screenshots were gray and first SpriteKit animation did not settle.
 - Run 48035040471 at `40b0ad7`: renderer correction verified; all 11 scene checks passed and level 1/50/win screenshots render. Both Codex and Muse inspected the level captures independently.
 - The second run stopped before XCTest on `put(name, **value)` versus `name=mode`. `abafee4` renames the helper parameter, fixing both configuration and target call sites. Full local generator fixture execution and Ruff passed, but native XCTest is still pending.
+- Final48043314945 at6ea3cba passed all50 engine/ledger/determinism,11 scene checks and the actual67.652-second XCTest journey. The generator issue is verified closed; actual pour/win/Levels PNGs inspected.
+
+## Visual direction (December 8)
+
+- Muse initially called its September29 gameplay mockup accepted. Asked for the original quote/date, Muse corrected this: there is no recorded Henry approval of that gameplay image. The rev-2 icon is approved. A later tilt-to-pour concept conflicts with the locked target-band game and is not this task's target.
+- Current screenshots are simpler than the proposed glossy card/beaker/star-field presentation; visual direction was presented to Henry and remains unresolved. No new art generated or wired.
+- Actual returned-to-levels screenshot has a black title on purple with weak contrast. Track for the visual pass; native gameplay success does not close it.
 
 Muse's first source review incorrectly cleared third-win ad pacing and privacy readiness; Codex requested corrections. Python ports are supporting reasoning, not execution of production Swift.
