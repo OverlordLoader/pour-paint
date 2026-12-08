@@ -151,13 +151,17 @@ final class PaintEngine: ObservableObject {
     /// Marks the run as helped, which caps the rating at 1 star.
     @discardableResult
     func addPours(_ n: Int) -> Bool {
-        guard !won, n > 0, pourLimit <= Int.max - n else { return false }
+        guard canAddPours(n) else { return false }
         pourLimit += n
         usedExtraHelp = true
         saveRun()
         SoundManager.shared.play(.pop)
         Haptics.complete()
         return true
+    }
+
+    func canAddPours(_ n: Int) -> Bool {
+        !won && n > 0 && pourLimit <= Int.max - n
     }
 
     private func saveRun() {

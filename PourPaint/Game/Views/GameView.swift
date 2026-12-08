@@ -103,7 +103,7 @@ struct GameView: View {
                 }
                 if store.extraPoursCount > 0 {
                     Button("Use Extra Pours (\(store.extraPoursCount))") {
-                        if store.consumeExtraPours() { engine.addPours(2) }
+                        useOwnedRefill()
                     }
                 } else {
                     Button("Get More") { showSettings = true }
@@ -154,6 +154,15 @@ struct GameView: View {
 
     private func returnToLevels() {
         if let onLevels { onLevels() } else { dismiss() }
+    }
+
+    private func useOwnedRefill() {
+        guard !engine.busy, engine.canAddPours(StoreManager.poursPerRefill) else { return }
+        if store.consumeExtraPours() {
+            engine.addPours(StoreManager.poursPerRefill)
+        } else {
+            adMessage = store.lastError ?? "Your refill could not be used. Please open Settings and retry."
+        }
     }
 
     // MARK: - HUD
@@ -224,8 +233,8 @@ struct GameView: View {
         return Button {
             SoundManager.shared.play(.click)
             Haptics.tap()
-            if store.consumeExtraPours() {
-                engine.addPours(StoreManager.poursPerRefill)
+            if store.extraPoursCount > 0 {
+                useOwnedRefill()
             } else {
                 showExtraPoursOffer = true
             }
