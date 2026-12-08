@@ -15,3 +15,5 @@ Continue the existing native target-band pouring puzzle with its exact approved 
 ## Ownership and limits
 
 Codex is sole source writer; Muse reviews read-only and coordinates native testing. The December request and this reconciliation supersede the September setup-only task. No default-branch merge, store submission, signing/upload, spending, other games, secrets or scheduler changes are authorized here.
+
+December 8 fallback: native48048368035 ran zero steps and failed hosted ARM runner allocation after15minutes. Use one standard public macos-15-intel verification run, with identical8dd44d7 app/tests, explicit universal arm64+x86_64 simulator build and architecture evidence. No paid runner, cancellation of sibling jobs or general parallel-build policy.
