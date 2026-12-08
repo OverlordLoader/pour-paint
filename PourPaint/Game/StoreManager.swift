@@ -27,6 +27,7 @@ final class StoreManager: ObservableObject {
     @Published private(set) var statusMessage: String?
     private var ledger = PaintPurchaseLedger()
     private var ledgerUnavailable = false
+    @MainActor private var entitlementRevision: UInt64 = 0
     private let ledgerURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("PourPaint/purchase-ledger.json")
 
@@ -174,6 +175,7 @@ final class StoreManager: ObservableObject {
 
     @MainActor
     private func apply(_ transaction: Transaction) throws {
+        if transaction.productID == Self.removeAdsID { entitlementRevision &+= 1 }
         if Self.allProductIDs.contains(transaction.productID), transaction.revocationDate != nil {
             // Preserve refund evidence before finish, so a stale delivery can
             // never grant the same transaction after an app relaunch.
@@ -220,6 +222,7 @@ final class StoreManager: ObservableObject {
     /// Re-reads current entitlements (covers restores and refunds).
     /// Revoked remove-ads (refund) clears the flag so ads return.
     func refreshEntitlements() async {
+        let revision = await MainActor.run { self.entitlementRevision }
         var entitlementIDs: [UInt64] = []
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result,
@@ -228,8 +231,11 @@ final class StoreManager: ObservableObject {
                 entitlementIDs.append(transaction.id)
             }
         }
+        let snapshot = entitlementIDs
         let changed = await MainActor.run { () -> Bool in
-            let entitled = entitlementIDs.contains { self.ledger.revokedIDs?.contains($0) != true }
+            // A newer verified grant/refund must win over this older snapshot.
+            guard self.entitlementRevision == revision else { return false }
+            let entitled = snapshot.contains { self.ledger.revokedIDs?.contains($0) != true }
             let changed = (self.removeAds != entitled)
             self.removeAds = entitled
             UserDefaults.standard.set(entitled, forKey: Keys.removeAds)
