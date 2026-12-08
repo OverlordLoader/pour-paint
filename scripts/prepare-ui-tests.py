@@ -26,8 +26,8 @@ def main():
         "debug", "release", "configs", "proxy", "dependency"], 1)}
     if any(key in objects for key in ids.values()):
         raise RuntimeError("UI target IDs collide with existing project")
-    def put(name, **value):
-        objects[ids[name]] = value
+    def put(identifier, **value):
+        objects[ids[identifier]] = value
     put("source", isa="PBXFileReference", lastKnownFileType="sourcecode.swift",
         path="tests/GameplayUITests.swift", sourceTree="SOURCE_ROOT")
     put("build", isa="PBXBuildFile", fileRef=ids["source"])
