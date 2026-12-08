@@ -462,7 +462,12 @@ final class PaintScene: SKScene {
             report = ["status": "passed", "checks": checks,
                       "scope": "production engine and SpriteKit integration; not UI taps or live commerce"]
         } catch {
-            report = ["status": "failed", "checks": checks, "error": String(describing: error)]
+            report = ["status": "failed", "checks": checks, "error": String(describing: error),
+                      "scenePaused": isPaused, "viewPaused": view?.isPaused ?? true,
+                      "applicationState": UIApplication.shared.applicationState.rawValue,
+                      "hasWindow": view?.window != nil, "children": children.count,
+                      "sceneSize": [size.width, size.height], "queueCount": eventQueue.count,
+                      "animating": animating]
         }
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("scene-regression.json")

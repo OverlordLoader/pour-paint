@@ -17,7 +17,6 @@ struct GameView: View {
     @ObservedObject private var store = StoreManager.shared
     @ObservedObject private var ads = AdsManager.shared
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(levelIndex: Int, onNext: (() -> Void)? = nil, onLevels: (() -> Void)? = nil) {
@@ -32,7 +31,10 @@ struct GameView: View {
             ZStack {
                 Color(hex: 0x17102E).ignoresSafeArea()
                 if let scene {
-                    SpriteView(scene: scene, isPaused: showSettings || ads.presentingAd || scenePhase != .active)
+                    // Keep the renderer alive; pause scene actions explicitly.
+                    // A view created during navigation can initially observe an
+                    // inactive phase and otherwise never draw its first frame.
+                    SpriteView(scene: scene)
                         .accessibilityRepresentation {
                             VStack {
                                 Text("Target, bottom to top: \(bandNames(engine.level.target))")
@@ -82,6 +84,14 @@ struct GameView: View {
                     scene = s
                 }
                 if engine.outOfPours { showOutOfPours = true }
+            }
+            .onChange(of: showSettings) { _, _ in syncScenePause() }
+            .onChange(of: ads.presentingAd) { _, _ in syncScenePause() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                scene?.isPaused = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                syncScenePause()
             }
             .onChange(of: reduceMotion) { _, value in scene?.reduceMotion = value }
             .onChange(of: engine.won) { _, won in
@@ -154,6 +164,10 @@ struct GameView: View {
 
     private func returnToLevels() {
         if let onLevels { onLevels() } else { dismiss() }
+    }
+
+    private func syncScenePause() {
+        scene?.isPaused = showSettings || ads.presentingAd || UIApplication.shared.applicationState != .active
     }
 
     private func useOwnedRefill() {

@@ -74,8 +74,6 @@ def main():
             time.sleep(1)
         result = json.loads(result_file.read_text())
         (OUTPUT / "scene-regression.json").write_text(json.dumps(result, indent=2))
-        if result.get("status") != "passed":
-            raise RuntimeError(f"Scene integration failed: {result}")
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "win.png"))
         proof["scene_integration"] = result
         proof.update(status="scene_integration_passed", bundle_id=bundle, simulator=device["name"])
@@ -91,6 +89,8 @@ def main():
                 "CODE_SIGNING_ALLOWED=NO",
             ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=600)
         proof.update(status="native_regressions_passed", ui_journey="passed")
+        if result.get("status") != "passed":
+            raise RuntimeError(f"Scene integration failed: {result}")
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip PourPaint-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/PourPaint.app\n"
