@@ -4,6 +4,7 @@ import SwiftUI
 /// Every row does something real — no dead UI (Apple review rule).
 struct SettingsView: View {
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var progress = ProgressStore.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -11,6 +12,10 @@ struct SettingsView: View {
             ZStack {
                 Color(hex: 0x17102E).ignoresSafeArea()
                 List {
+                    Section("Sound") {
+                        Toggle("Sound effects", isOn: $progress.soundEnabled)
+                            .onChange(of: progress.soundEnabled) { _, value in SoundManager.shared.enabled = value }
+                    }
                     Section {
                         removeAdsRow
                         boosterRow
@@ -19,6 +24,11 @@ struct SettingsView: View {
                     }
                     Section {
                         restoreRow
+                    }
+                    Section {
+                        if let message = store.statusMessage { Text(message) }
+                        Button("Refresh Store") { Task { await store.requestProducts() } }
+                            .disabled(store.loadingProducts || store.purchaseInProgress)
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -88,13 +98,15 @@ struct SettingsView: View {
                     Text(product.displayPrice)
                         .font(.subheadline.bold())
                         .foregroundColor(Color(hex: 0xFF8A00))
-                } else {
+                } else if store.loadingProducts {
                     ProgressView().scaleEffect(0.8)
+                } else {
+                    Text("Unavailable").font(.caption)
                 }
             }
             .padding(.vertical, 4)
         }
-        .disabled(store.removeAds)
+        .disabled(store.removeAds || store.removeAdsProduct == nil || store.purchaseInProgress)
     }
 
     private var boosterRow: some View {
@@ -120,12 +132,15 @@ struct SettingsView: View {
                     Text(product.displayPrice)
                         .font(.subheadline.bold())
                         .foregroundColor(Color(hex: 0xFF8A00))
-                } else {
+                } else if store.loadingProducts {
                     ProgressView().scaleEffect(0.8)
+                } else {
+                    Text("Unavailable").font(.caption)
                 }
             }
             .padding(.vertical, 4)
         }
+        .disabled(store.extraPoursPackProduct == nil || store.purchaseInProgress)
     }
 
     private var restoreRow: some View {

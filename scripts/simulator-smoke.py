@@ -5,10 +5,11 @@ artifact runs on a compatible Mac simulator, not on an iPhone or Windows.
 """
 import json
 import os
-from pathlib import Path
+import platform
 import plistlib
 import subprocess
 import time
+from pathlib import Path
 
 OUTPUT = Path("simulator-output")
 
@@ -19,9 +20,10 @@ def run(*args):
 
 def main():
     OUTPUT.mkdir(exist_ok=True)
-    proof = {"status": "started", "scope": "native compile and simulator startup only",
+    proof = {"status": "started", "scope": "native compile, simulator screens and scene integration",
              "signing": False, "purchases_tested": False, "full_playtest": False,
              "revision": os.environ.get("GITHUB_SHA", "local")}
+    proof["runner_architecture"] = platform.machine()
     device_id = None
     try:
         proof["xcode"] = run("xcodebuild", "-version").strip()
@@ -30,20 +32,25 @@ def main():
                 "xcodebuild", "-project", "PourPaint.xcodeproj", "-scheme", "PourPaint",
                 "-configuration", "Debug", "-sdk", "iphonesimulator",
                 "-destination", "generic/platform=iOS Simulator", "-derivedDataPath",
-                ".ai/tmp/simulator-build", "-jobs", "2", "CODE_SIGNING_ALLOWED=NO", "build",
+                ".ai/tmp/simulator-build", "-jobs", "2", "CODE_SIGNING_ALLOWED=NO",
+                "ONLY_ACTIVE_ARCH=NO", "build",
             ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=1000)
         app = Path(".ai/tmp/simulator-build/Build/Products/Debug-iphonesimulator/PourPaint.app")
         with (app / "Info.plist").open("rb") as file:
             bundle = plistlib.load(file)["CFBundleIdentifier"]
         if bundle != "app.pourpaint.game":
             raise RuntimeError("Unexpected application identity")
+        architectures = run("lipo", "-archs", str(app / "PourPaint")).split()
+        proof["simulator_architectures"] = architectures
+        if not {"arm64", "x86_64"}.issubset(architectures):
+            raise RuntimeError(f"Missing universal simulator architecture: {architectures}")
         run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(OUTPUT / "PourPaint-Simulator.zip"))
         devices = json.loads(run("xcrun", "simctl", "list", "devices", "available", "--json"))
         candidates = [d for runtime, entries in devices["devices"].items() if "iOS" in runtime
                       for d in entries if d.get("isAvailable") and d["name"].startswith("iPhone")]
         if not candidates:
             raise RuntimeError("No installed iPhone simulator runtime")
-        device = next((d for d in candidates if d["state"] == "Booted"), candidates[0])
+        device = next((d for d in candidates if "SE" in d["name"]), candidates[0])
         device_id = device["udid"]
         if device["state"] != "Booted":
             run("xcrun", "simctl", "boot", device_id)
@@ -52,7 +59,45 @@ def main():
         proof["launch"] = run("xcrun", "simctl", "launch", device_id, bundle).strip()
         time.sleep(8)
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "startup.png"))
-        proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"])
+        proof["gameplay_screens"] = []
+        for level in [0, 49]:
+            run("xcrun", "simctl", "terminate", device_id, bundle)
+            launch = run("xcrun", "simctl", "launch", device_id, bundle,
+                         "--smoke-level", str(level)).strip()
+            time.sleep(5)
+            if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
+                raise RuntimeError("Game exited before gameplay screenshot")
+            filename = f"level-{level + 1}.png"
+            run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / filename))
+            proof["gameplay_screens"].append({"level": level + 1, "launch": launch,
+                                              "screenshot": filename, "process_alive": True})
+        run("xcrun", "simctl", "terminate", device_id, bundle)
+        run("xcrun", "simctl", "launch", device_id, bundle,
+            "--smoke-level", "0", "--scene-regression")
+        container = Path(run("xcrun", "simctl", "get_app_container", device_id, bundle, "data").strip())
+        result_file = container / "Documents/scene-regression.json"
+        deadline = time.monotonic() + 55
+        while not result_file.exists() and time.monotonic() < deadline:
+            time.sleep(1)
+        result = json.loads(result_file.read_text())
+        (OUTPUT / "scene-regression.json").write_text(json.dumps(result, indent=2))
+        run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "win.png"))
+        proof["scene_integration"] = result
+        proof.update(status="scene_integration_passed", bundle_id=bundle, simulator=device["name"])
+        subprocess.run(["python3", "scripts/prepare-ui-tests.py"], check=True)
+        with (OUTPUT / "ui-tests.log").open("w") as log:
+            subprocess.run([
+                "xcodebuild", "test", "-project", "PourPaint.xcodeproj",
+                "-scheme", "PourPaintUITests", "-configuration", "Debug",
+                "-destination", f"platform=iOS Simulator,id={device_id}",
+                "-derivedDataPath", ".ai/tmp/simulator-build", "-jobs", "2",
+                "-parallel-testing-enabled", "NO", "-maximum-concurrent-test-simulator-destinations", "1",
+                "-resultBundlePath", str(OUTPUT / "Gameplay.xcresult"),
+                "CODE_SIGNING_ALLOWED=NO",
+            ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=600)
+        proof.update(status="native_regressions_passed", ui_journey="passed")
+        if result.get("status") != "passed":
+            raise RuntimeError(f"Scene integration failed: {result}")
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip PourPaint-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/PourPaint.app\n"
@@ -62,6 +107,17 @@ def main():
         proof.update(status="failed", error=str(error))
         raise
     finally:
+        result_bundle = OUTPUT / "Gameplay.xcresult"
+        if result_bundle.exists():
+            try:
+                with (OUTPUT / "screenshot-export.log").open("w") as log:
+                    exported = subprocess.run([
+                        "xcrun", "xcresulttool", "export", "attachments", "--path", str(result_bundle),
+                        "--output-path", str(OUTPUT / "ui-screens"),
+                    ], stdout=log, stderr=subprocess.STDOUT, check=False, timeout=60)
+                proof["ui_attachment_exported"] = exported.returncode == 0
+            except (OSError, subprocess.TimeoutExpired) as error:
+                proof["ui_attachment_export_error"] = str(error)
         (OUTPUT / "evidence.json").write_text(json.dumps(proof, indent=2), encoding="utf-8")
         if device_id:
             subprocess.run(["xcrun", "simctl", "shutdown", device_id], check=False, capture_output=True)

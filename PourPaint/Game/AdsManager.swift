@@ -24,12 +24,16 @@ final class AdsManager: NSObject, ObservableObject {
 
     @Published private(set) var rewardedReady = false
     @Published private(set) var interstitialReady = false
+    @Published private(set) var presentingAd = false
 
     private var rewardedAd: GADRewardedAd?
     private var interstitialAd: GADInterstitialAd?
     private var pendingRewardCompletion: ((Bool) -> Void)?
     private var pendingInterstitialCompletion: (() -> Void)?
     private var rewardEarned = false
+    private var loadingRewarded = false
+    private var loadingInterstitial = false
+    private var activeAd: AnyObject?
 
     private enum Keys {
         static let totalWins = "pourpaint.ads.totalWins"
@@ -48,10 +52,12 @@ final class AdsManager: NSObject, ObservableObject {
     // MARK: - Rewarded
 
     private func loadRewarded() {
-        guard !StoreManager.shared.removeAds else { return }
+        guard !StoreManager.shared.removeAds, !loadingRewarded, rewardedAd == nil else { return }
+        loadingRewarded = true
         GADRewardedAd.load(withAdUnitID: Self.rewardedAdUnitID, request: GADRequest()) { [weak self] ad, _ in
             guard let self else { return }
             DispatchQueue.main.async {
+                self.loadingRewarded = false
                 if let ad {
                     ad.fullScreenContentDelegate = self
                     self.rewardedAd = ad
@@ -71,6 +77,12 @@ final class AdsManager: NSObject, ObservableObject {
     /// long enough to earn the reward. `completion(false)` on any failure
     /// (offline, no fill, dismissed early) — the caller just skips the reward.
     func showRewarded(completion: @escaping (Bool) -> Void) {
+        guard !presentingAd else {
+            completion(false)
+            return
+        }
+        // Remove Ads includes an ad-free route to the same optional help.
+        if StoreManager.shared.removeAds { completion(true); return }
         guard !StoreManager.shared.removeAds,
               let ad = rewardedAd,
               let vc = topViewController() else {
@@ -79,20 +91,31 @@ final class AdsManager: NSObject, ObservableObject {
             return
         }
         rewardEarned = false
+        presentingAd = true
         pendingRewardCompletion = completion
+        activeAd = ad
+        rewardedAd = nil
         rewardedReady = false
-        ad.present(fromRootViewController: vc) { [weak self] in
-            self?.rewardEarned = true
+        ad.present(fromRootViewController: vc) { [weak self, weak ad] in
+            guard let self, let ad, self.activeAd === ad, !self.rewardEarned else { return }
+            self.rewardEarned = true
+            // Persist the earned help immediately, even if the app is killed
+            // before the SDK sends its dismissal callback.
+            let completion = self.pendingRewardCompletion
+            self.pendingRewardCompletion = nil
+            completion?(true)
         }
     }
 
     // MARK: - Interstitial
 
     private func loadInterstitial() {
-        guard !StoreManager.shared.removeAds else { return }
+        guard !StoreManager.shared.removeAds, !loadingInterstitial, interstitialAd == nil else { return }
+        loadingInterstitial = true
         GADInterstitialAd.load(withAdUnitID: Self.interstitialAdUnitID, request: GADRequest()) { [weak self] ad, _ in
             guard let self else { return }
             DispatchQueue.main.async {
+                self.loadingInterstitial = false
                 if let ad {
                     ad.fullScreenContentDelegate = self
                     self.interstitialAd = ad
@@ -120,11 +143,12 @@ final class AdsManager: NSObject, ObservableObject {
     /// (immediately when no ad shows). Present it at a transition point
     /// (e.g. tapping Next/Levels on the win overlay), never mid-level.
     func showInterstitialIfDue(completion: @escaping () -> Void) {
+        guard !presentingAd else { completion(); return }
         let d = UserDefaults.standard
         let total = d.integer(forKey: Keys.totalWins)
         let since = d.integer(forKey: Keys.winsSinceAd)
         guard !StoreManager.shared.removeAds,
-              total >= 3, since >= 3,
+              total > 3, since >= 3,
               let ad = interstitialAd,
               let vc = topViewController() else {
             completion()
@@ -132,6 +156,9 @@ final class AdsManager: NSObject, ObservableObject {
         }
         d.set(0, forKey: Keys.winsSinceAd)
         pendingInterstitialCompletion = completion
+        activeAd = ad
+        presentingAd = true
+        interstitialAd = nil
         interstitialReady = false
         ad.present(fromRootViewController: vc)
     }
@@ -155,6 +182,9 @@ final class AdsManager: NSObject, ObservableObject {
 
 extension AdsManager: GADFullScreenContentDelegate {
     func adDidDismissFullScreenContent(_ ad: GADFullScreenPresentingAd) {
+        guard activeAd === (ad as AnyObject) else { return }
+        activeAd = nil
+        presentingAd = false
         if ad as? GADRewardedAd != nil {
             rewardedAd = nil
             let completion = pendingRewardCompletion
@@ -173,16 +203,22 @@ extension AdsManager: GADFullScreenContentDelegate {
     }
 
     func ad(_ ad: GADFullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
+        guard activeAd === (ad as AnyObject) else { return }
+        activeAd = nil
+        presentingAd = false
         if ad as? GADRewardedAd != nil {
             rewardedAd = nil
-            pendingRewardCompletion?(false)
+            let completion = pendingRewardCompletion
             pendingRewardCompletion = nil
+            let earned = rewardEarned
             rewardEarned = false
+            completion?(earned)
             loadRewarded()
         } else if ad as? GADInterstitialAd != nil {
             interstitialAd = nil
-            pendingInterstitialCompletion?()
+            let completion = pendingInterstitialCompletion
             pendingInterstitialCompletion = nil
+            completion?()
             loadInterstitial()
         }
     }

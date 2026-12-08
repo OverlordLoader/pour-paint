@@ -31,6 +31,12 @@ struct LevelSelectView: View {
         .navigationTitle("Levels")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Levels")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     SoundManager.shared.play(.click)
@@ -40,6 +46,7 @@ struct LevelSelectView: View {
                     Image(systemName: "gearshape.fill")
                         .foregroundColor(.white.opacity(0.85))
                 }
+                .accessibilityLabel("Settings")
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
@@ -66,6 +73,8 @@ struct LevelSelectView: View {
                 .padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.14)))
             }
+            .accessibilityLabel("Level \(i + 1), \(progress.stars(for: i)) stars")
+            .accessibilityIdentifier("level-\(i + 1)")
         } else {
             Image(systemName: "lock.fill")
                 .foregroundColor(.white.opacity(0.35))

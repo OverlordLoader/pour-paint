@@ -13,6 +13,11 @@ final class PaintScene: SKScene {
     private var eventQueue: [PaintEvent] = []
     private var animating = false
     private let palette = Palette.all
+    var reduceMotion = false {
+        didSet {
+            if reduceMotion != oldValue, view != nil { rebuildBoard() }
+        }
+    }
 
     init(size: CGSize, engine: PaintEngine) {
         self.engine = engine
@@ -22,13 +27,35 @@ final class PaintScene: SKScene {
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
     override func didMove(to view: SKView) {
+        rebuildBoard()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--scene-regression"), !regressionStarted {
+            regressionStarted = true
+            Task { @MainActor in await runSceneRegression() }
+        }
+        #endif
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        guard view != nil else { return }
+        rebuildBoard()
+    }
+
+    private func rebuildBoard() {
+        removeAllActions()
+        removeAllChildren()
+        supplyNodes.removeAll()
+        eventQueue.removeAll()
+        animating = false
         buildBackground()
         buildBoard()
         if let engine {
             visualCanvas = engine.canvas
             renderAll()
         }
-        startAmbientBubbles()
+        if !reduceMotion { startAmbientBubbles() }
+        engine?.setBusy(false)
+        if engine?.won == true { engine?.celebrationFinished() }
     }
 
     // MARK: - Background
@@ -87,19 +114,20 @@ final class PaintScene: SKScene {
         guard let engine else { return }
         // Scale the whole board down on short screens (e.g. iPhone SE)
         // so the canvas tube, labels, and supply rack never overlap.
-        let k = min(1.0, size.height / 800.0)
+        let k = min(1.0, max(0.2, (size.height - 140) / 650))
 
         // Supply rack along the bottom: one full tube per color.
         let n = engine.level.supplyColors.count
         let spacing: CGFloat = 10
-        var w: CGFloat = 58 * k
+        // Keep the liquid interior and number wide enough on short screens.
+        var w: CGFloat = 58
         let maxW = size.width - 32
         let rowW = CGFloat(n) * w + CGFloat(max(0, n - 1)) * spacing
         if rowW > maxW {
             w = (maxW - CGFloat(max(0, n - 1)) * spacing) / CGFloat(n)
         }
         let sSegH: CGFloat = 26 * k
-        let supplyTubeH = sSegH * 4 + 30 * k
+        let supplyTubeH = sSegH * 4 + 30
         let supplyY: CGFloat = 170 * k + 20
         let totalW = CGFloat(n) * w + CGFloat(max(0, n - 1)) * spacing
         var x = size.width / 2 - totalW / 2 + w / 2
@@ -169,6 +197,20 @@ final class PaintScene: SKScene {
 
     /// Serializes animations so pour -> win always play in order.
     func handle(_ event: PaintEvent) {
+        engine?.setBusy(true)
+        if reduceMotion {
+            switch event {
+            case .poured: SoundManager.shared.play(.pour); Haptics.pour()
+            case .illegal: SoundManager.shared.play(.error); Haptics.error()
+            case .levelWon: SoundManager.shared.play(.win); Haptics.win()
+            default: break
+            }
+            if let engine { visualCanvas = engine.canvas }
+            renderAll()
+            if case .levelWon = event { engine?.celebrationFinished() }
+            engine?.setBusy(false)
+            return
+        }
         eventQueue.append(event)
         pump()
     }
@@ -339,4 +381,99 @@ final class PaintScene: SKScene {
         addChild(e)
         e.run(.sequence([.wait(forDuration: 1.4), .removeFromParent()]))
     }
+
+    #if DEBUG
+    private var regressionStarted = false
+
+    var uiProbe: String {
+        guard let engine, let view else { return "{}" }
+        let centers = supplyNodes.map { node -> [Double] in
+            let scenePoint = node.convert(CGPoint(x: 0, y: node.tubeH / 2), to: self)
+            let point = view.convert(view.convert(scenePoint, from: self), to: nil)
+            return [Double(point.x), Double(point.y)]
+        }
+        let values: [String: Any] = ["level": engine.levelNumber, "target": engine.level.target,
+            "canvas": engine.canvas, "supply": engine.level.supplyColors,
+            "centers": centers, "busy": engine.busy, "won": engine.won]
+        guard let data = try? JSONSerialization.data(withJSONObject: values),
+              let result = String(data: data, encoding: .utf8) else { return "{}" }
+        return result
+    }
+
+    /// Drives the production engine and its real scene/animation queue. This
+    /// validates integration, not UI tapping, live ads, purchases or a device.
+    @MainActor
+    private func runSceneRegression() async {
+        struct Failure: Error { let message: String }
+        var checks: [String] = []
+        func check(_ condition: Bool, _ label: String) throws {
+            guard condition else { throw Failure(message: label) }
+            checks.append(label)
+        }
+        func settle() async throws {
+            for _ in 0..<100 {
+                if !animating && engine?.busy == false { return }
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            throw Failure(message: "Animation queue did not settle")
+        }
+        var report: [String: Any] = [:]
+        do {
+            guard let engine else { throw Failure(message: "Missing engine") }
+            engine.restart()
+            let first = engine.level.target[0]
+            engine.tapSupply(engine.level.supplyColors.firstIndex(of: first)!)
+            try check(engine.busy, "Pour locks input during animation")
+            engine.tapSupply(0)
+            try check(engine.canvas.count == 1, "Rapid second tap does not pour")
+            try await settle()
+            try check(visualCanvas == engine.canvas, "Animated canvas matches rules")
+            engine.undo()
+            try await settle()
+            try check(visualCanvas.isEmpty && engine.canUndo == false, "Undo redraws empty canvas")
+            let wrong = engine.level.supplyColors.first { $0 != first }!
+            engine.tapSupply(engine.level.supplyColors.firstIndex(of: wrong)!)
+            try await settle()
+            _ = engine.revealHint()
+            try await settle()
+            try check(engine.hintText.contains("Undo"), "Wrong-band hint explains undo")
+            let oldSize = size
+            size = CGSize(width: 320, height: 480)
+            try check(engine.canvas == [wrong] && visualCanvas == [wrong], "Resize preserves canvas")
+            try check(canvasNode.position.y + canvasNode.tubeH + 26 < size.height - 50,
+                      "Small-screen board clears header")
+            try check(supplyNodes.count == engine.level.supplyColors.count, "Resize does not duplicate tubes")
+            try check(supplyNodes.allSatisfy { $0.tubeW - 26 >= 12 }, "Small-screen supply paint remains visible")
+            size = oldSize
+            engine.restart()
+            for color in engine.level.target {
+                engine.tapSupply(engine.level.supplyColors.firstIndex(of: color)!)
+                try await settle()
+            }
+            try check(engine.won && engine.showWinOverlay && engine.lastStars == 3,
+                      "Animated solution reaches three-star win overlay")
+            engine.restart()
+            reduceMotion = true
+            for color in engine.level.target {
+                engine.tapSupply(engine.level.supplyColors.firstIndex(of: color)!)
+            }
+            try check(engine.won && engine.showWinOverlay && !engine.busy,
+                      "Reduced-motion solution finishes without animation lock")
+            report = ["status": "passed", "checks": checks,
+                      "scope": "production engine and SpriteKit integration; not UI taps or live commerce"]
+        } catch {
+            report = ["status": "failed", "checks": checks, "error": String(describing: error),
+                      "scenePaused": isPaused, "viewPaused": view?.isPaused ?? true,
+                      "applicationState": UIApplication.shared.applicationState.rawValue,
+                      "hasWindow": view?.window != nil, "children": children.count,
+                      "sceneSize": [size.width, size.height], "queueCount": eventQueue.count,
+                      "animating": animating]
+        }
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("scene-regression.json")
+        if let data = try? JSONSerialization.data(withJSONObject: report, options: .prettyPrinted) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+    #endif
 }

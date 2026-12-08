@@ -22,6 +22,7 @@ final class PaintEngine: ObservableObject {
     @Published private(set) var won: Bool = false
     @Published private(set) var showWinOverlay: Bool = false
     @Published private(set) var lastStars: Int = 0
+    @Published private(set) var hintText = ""
 
     let level: PaintLevel
 
@@ -35,12 +36,27 @@ final class PaintEngine: ObservableObject {
     var canUndo: Bool { !history.isEmpty && !busy && !won }
     var outOfPours: Bool { !won && poursUsed >= pourLimit && !busy }
 
-    private var history: [(canvas: [Int], poursUsed: Int)] = []
+    private var history: [PaintTurn] = []
+    private let defaults: UserDefaults
+    private let progress: ProgressStore
+    private var saveKey: String { "pourpaint.run.\(levelIndex)" }
 
-    init(levelIndex: Int) {
+    init(levelIndex: Int, defaults: UserDefaults = .standard, progress: ProgressStore = .shared) {
+        self.defaults = defaults
+        self.progress = progress
         let level = PaintLevelGenerator.generate(index: levelIndex)
         self.level = level
         self.pourLimit = level.pourLimit
+        if let data = defaults.data(forKey: saveKey),
+           let saved = try? JSONDecoder().decode(PaintRun.self, from: data),
+           saved.isValid(for: level), !canvasMatches(saved.canvas, target: level.target) {
+            canvas = saved.canvas
+            poursUsed = saved.poursUsed
+            pourLimit = saved.pourLimit
+            hintsUsed = saved.hintsUsed
+            usedExtraHelp = saved.usedExtraHelp
+            history = saved.history
+        }
     }
 
     /// Called by the scene to lock/unlock input around animations.
@@ -50,7 +66,7 @@ final class PaintEngine: ObservableObject {
 
     /// Called by the scene after the win celebration finishes.
     func celebrationFinished() {
-        showWinOverlay = true
+        if won { showWinOverlay = true }
     }
 
     // MARK: - Input
@@ -64,15 +80,18 @@ final class PaintEngine: ObservableObject {
             onEvent?(.illegal)
             return
         }
-        history.append((canvas, poursUsed))
+        history.append(PaintTurn(canvas: canvas, poursUsed: poursUsed))
         applyCanvasPour(canvas: &canvas, color: color)
         poursUsed += 1
+        hintText = ""
+        saveRun()
         busy = true
         onEvent?(.poured(supplyIndex: i, color: color))
         if canvasMatches(canvas, target: level.target) {
             won = true
             lastStars = earnedStars()
-            ProgressStore.shared.recordWin(level: levelIndex, stars: lastStars)
+            progress.recordWin(level: levelIndex, stars: lastStars)
+            defaults.removeObject(forKey: saveKey)
             onEvent?(.levelWon(stars: lastStars))
         }
     }
@@ -83,6 +102,8 @@ final class PaintEngine: ObservableObject {
         let last = history.removeLast()
         canvas = last.canvas
         poursUsed = last.poursUsed
+        hintText = ""
+        saveRun()
         SoundManager.shared.play(.click)
         Haptics.tap()
         onEvent?(.stateRestored)
@@ -98,6 +119,9 @@ final class PaintEngine: ObservableObject {
         won = false
         showWinOverlay = false
         history = []
+        lastStars = 0
+        hintText = ""
+        defaults.removeObject(forKey: saveKey)
         SoundManager.shared.play(.click)
         Haptics.tap()
         onEvent?(.stateRestored)
@@ -113,6 +137,10 @@ final class PaintEngine: ObservableObject {
         guard p < level.target.count else { return nil }
         hintsUsed += 1
         let color = level.target[p]
+        hintText = canvas.count > p
+            ? "Undo to band \(p + 1), then pour color \(color + 1)."
+            : "Next: pour color \(color + 1)."
+        saveRun()
         SoundManager.shared.play(.pop)
         Haptics.select()
         onEvent?(.hintRevealed(color: color))
@@ -121,12 +149,28 @@ final class PaintEngine: ObservableObject {
 
     /// +2 pours, granted by a rewarded ad or an Extra Pours booster.
     /// Marks the run as helped, which caps the rating at 1 star.
-    func addPours(_ n: Int) {
-        guard !won else { return }
+    @discardableResult
+    func addPours(_ n: Int) -> Bool {
+        guard canAddPours(n) else { return false }
         pourLimit += n
         usedExtraHelp = true
+        saveRun()
         SoundManager.shared.play(.pop)
         Haptics.complete()
+        return true
+    }
+
+    func canAddPours(_ n: Int) -> Bool {
+        !won && n > 0 && pourLimit <= Int.max - n
+    }
+
+    private func saveRun() {
+        let saved = PaintRun(target: level.target, canvas: canvas, poursUsed: poursUsed,
+                             pourLimit: pourLimit, hintsUsed: hintsUsed,
+                             usedExtraHelp: usedExtraHelp, history: history)
+        if let data = try? JSONEncoder().encode(saved) {
+            defaults.set(data, forKey: saveKey)
+        }
     }
 
     // MARK: - Scoring

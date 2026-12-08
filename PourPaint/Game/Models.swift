@@ -45,3 +45,63 @@ func correctPrefixLength(canvas: [Int], target: [Int]) -> Int {
     }
     return n
 }
+
+/// One encoded record keeps inventory and delivery IDs consistent on relaunch.
+struct PaintPurchaseLedger: Codable {
+    var refills = 0
+    var delivered: Set<UInt64> = []
+    // Optional for compatibility with ledgers created before refund tracking.
+    var revokedIDs: Set<UInt64>?
+
+    mutating func recordRevocation(id: UInt64) -> Bool {
+        var ids = revokedIDs ?? []
+        let inserted = ids.insert(id).inserted
+        revokedIDs = ids
+        return inserted
+    }
+
+    mutating func grant(id: UInt64, quantity: Int, revoked: Bool) -> Bool {
+        guard !revoked, revokedIDs?.contains(id) != true, quantity > 0, !delivered.contains(id),
+              refills <= Int.max - quantity else { return false }
+        delivered.insert(id)
+        refills += quantity
+        return true
+    }
+
+    mutating func consume() -> Bool {
+        guard refills > 0 else { return false }
+        refills -= 1
+        return true
+    }
+
+    func write(to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(self).write(to: url, options: .atomic)
+    }
+}
+
+struct PaintTurn: Codable {
+    let canvas: [Int]
+    let poursUsed: Int
+}
+
+struct PaintRun: Codable {
+    let target: [Int]
+    let canvas: [Int]
+    let poursUsed: Int
+    let pourLimit: Int
+    let hintsUsed: Int
+    let usedExtraHelp: Bool
+    let history: [PaintTurn]
+
+    func isValid(for level: PaintLevel) -> Bool {
+        target == level.target && canvas.count <= canvasCapacity &&
+        canvas.allSatisfy { level.supplyColors.contains($0) } &&
+        poursUsed == canvas.count && pourLimit >= level.pourLimit &&
+        poursUsed <= pourLimit && hintsUsed >= 0 &&
+        (pourLimit == level.pourLimit || usedExtraHelp) &&
+        history.count == canvas.count && history.enumerated().allSatisfy { i, turn in
+            turn.canvas == Array(canvas.prefix(i)) && turn.poursUsed == i
+        }
+    }
+}

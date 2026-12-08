@@ -9,8 +9,9 @@ final class ProgressStore: ObservableObject {
     @Published private(set) var unlocked: Int
     @Published private(set) var stars: [Int: Int]
     @Published var soundEnabled: Bool {
-        didSet { UserDefaults.standard.set(soundEnabled, forKey: Keys.sound) }
+        didSet { defaults.set(soundEnabled, forKey: Keys.sound) }
     }
+    private let defaults: UserDefaults
 
     private enum Keys {
         static let unlocked = "pourpaint.unlocked"
@@ -18,13 +19,13 @@ final class ProgressStore: ObservableObject {
         static let sound = "pourpaint.sound"
     }
 
-    private init() {
-        let defaults = UserDefaults.standard
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let saved = defaults.integer(forKey: Keys.unlocked)
         self.unlocked = saved <= 0 ? 1 : min(saved, PaintLevelGenerator.totalLevels)
         if let data = defaults.data(forKey: Keys.stars),
            let decoded = try? JSONDecoder().decode([Int: Int].self, from: data) {
-            self.stars = decoded
+            self.stars = decoded.filter { (0..<PaintLevelGenerator.totalLevels).contains($0.key) && (1...3).contains($0.value) }
         } else {
             self.stars = [:]
         }
@@ -36,6 +37,7 @@ final class ProgressStore: ObservableObject {
     var totalStars: Int { stars.values.reduce(0, +) }
 
     func recordWin(level: Int, stars earned: Int) {
+        guard (0..<PaintLevelGenerator.totalLevels).contains(level), (1...3).contains(earned) else { return }
         if earned > (stars[level] ?? 0) {
             stars[level] = earned
         }
@@ -54,7 +56,6 @@ final class ProgressStore: ObservableObject {
     }
 
     private func save() {
-        let defaults = UserDefaults.standard
         defaults.set(unlocked, forKey: Keys.unlocked)
         if let data = try? JSONEncoder().encode(stars) {
             defaults.set(data, forKey: Keys.stars)

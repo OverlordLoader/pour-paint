@@ -12,6 +12,17 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var soundOn = ProgressStore.shared.soundEnabled
 
+    init() {
+        #if DEBUG
+        if let position = ProcessInfo.processInfo.arguments.firstIndex(of: "--smoke-level"),
+           ProcessInfo.processInfo.arguments.indices.contains(position + 1),
+           let level = Int(ProcessInfo.processInfo.arguments[position + 1]),
+           (0..<PaintLevelGenerator.totalLevels).contains(level) {
+            _path = State(initialValue: [.levels, .game(level)])
+        }
+        #endif
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             ZStack {
@@ -53,6 +64,7 @@ struct ContentView: View {
                             Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
                                 .foregroundColor(.white.opacity(0.85))
                         }
+                        .accessibilityLabel(soundOn ? "Mute sound" : "Enable sound")
                         Button {
                             SoundManager.shared.play(.click)
                             Haptics.tap()
@@ -61,6 +73,7 @@ struct ContentView: View {
                             Image(systemName: "gearshape.fill")
                                 .foregroundColor(.white.opacity(0.85))
                         }
+                        .accessibilityLabel("Settings")
                     }
                     HStack(spacing: 6) {
                         Image(systemName: "star.fill")
@@ -81,7 +94,9 @@ struct ContentView: View {
                 case .game(let i):
                     GameView(levelIndex: i,
                              onNext: i + 1 < PaintLevelGenerator.totalLevels
-                                ? { path.append(.game(i + 1)) } : nil)
+                                ? { path = [.levels, .game(i + 1)] } : nil,
+                             onLevels: { path = [.levels] })
+                        .id(i)
                 }
             }
             .sheet(isPresented: $showHowTo) { howToSheet }
@@ -92,6 +107,7 @@ struct ContentView: View {
             soundOn = ProgressStore.shared.soundEnabled
             SoundManager.shared.enabled = soundOn
         }
+        .onChange(of: progress.soundEnabled) { _, value in soundOn = value }
     }
 
     private func toggleSound() {
@@ -112,7 +128,7 @@ struct ContentView: View {
                          title: "Tap a paint tube to pour",
                          detail: "Each tap adds one band of that color. Pours are limited — plan ahead!")
                 howToRow(number: "3",
-                         title: "Undo is free, hints cost a star",
+                         title: "Undo is free, hints cap stars at one",
                          detail: "Match the target within par pours for 3 stars. No timers, no failing — undo anytime.")
                 Spacer()
             }

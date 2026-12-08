@@ -7,8 +7,8 @@ sequence exactly, within a limited number of pours.
 
 - 50 hand-tuned-feeling levels from a **certified-solvable seeded generator**
   (bands 3→6, colors 3→8, pour slack tightens 3→2→1)
-- Star rating: 3★ = match within par pours, 2★ = solved over par,
-  1★ = solved with hints or extra pours
+- Star rating: 3★ without help; 1★ with hints or extra pours. The legacy
+  2★ branch is unreachable because free undo refunds the pour counter.
 - Unlimited undo, restart anytime, "reveal next band" hint
 - Juicy SpriteKit presentation: glossy tubes, animated pour streams, splash
   particles, wobble, confetti, synthesized SFX + haptics (no audio assets)
@@ -54,8 +54,26 @@ To regenerate the project after adding/removing sources:
 
 ```sh
 python3 tools/gen_pbxproj.py
-python3 scripts/generate_icons.py   # only if the icon concept changes
+python3 scripts/generate_icons.py   # regenerates sizes from the approved master
 ```
+
+Preserve `artwork/app-icon.png`; regeneration is not permission to redesign it.
+
+## Verification
+
+On a Mac, `bash scripts/test-engine.sh` compiles and runs the real production
+engine, generator and progress store across all 50 levels. Device feedback is
+stubbed only in this executable. It also checks independent-process rack
+determinism, interrupted runs, undo, star caps, transaction replay and inventory
+file writes. Native CI separately builds the actual iOS app and exercises its
+animated SpriteKit scene and an XCTest journey with real screen-coordinate taps:
+Play, pour, Undo, relaunch recovery, win, Next and return to Levels.
+
+`scripts/prepare-ui-tests.py` creates a temporary UI test target only in the
+disposable CI checkout. It is not a second app project or a release dependency.
+Simulator screenshots, logs and the XCTest result bundle are retained as CI
+artifacts. These checks do not establish physical-device, VoiceOver, live
+StoreKit, ad delivery or App Store readiness. See `VISION.md` for current results.
 
 ## Monetization setup
 
@@ -71,6 +89,10 @@ helpers (ads + boosters + remove-ads), never a paywall.
 
 - Extra Pours 10-pack grants 10 refills; each refill adds **+2 pours** to the
   current level (persisted count, badge in the HUD, row in Settings).
+- Extra pours do not remove incorrect paint or increase canvas capacity.
+  Free Undo and Restart are always available; purchases are never required.
+- Remove Ads owners can request optional help without viewing an ad. Help
+  still caps that run at one star.
 - StoreKit 2 only: verification + `Transaction.finish()`,
   `Transaction.updates` listener, `AppStore.sync()` restore, refund revocation
   (revoked Remove Ads re-enables ads). No external billing, no web links.
@@ -83,7 +105,7 @@ helpers (ads + boosters + remove-ads), never a paywall.
 4. Paste the IDs into the `// TODO(Henry)` spots in
    `PourPaint/Game/AdsManager.swift` (release branch of the `#if DEBUG`).
 5. Replace `GADApplicationIdentifier` in `PourPaint/Info.plist` with the real
-   App ID (currently Google's sample test ID — fine for TestFlight testing).
+   App ID (currently Google's sample test ID).
 6. Debug builds always use Google's official test IDs — safe to develop with.
 
 Ad behavior: rewarded placements are **+2 pours** and **reveal next band**;
@@ -99,27 +121,27 @@ Banking). No payouts happen until these are done.
 
 ### Privacy labels
 
-`PrivacyInfo.xcprivacy` declares **Device ID** collected for **third-party
-advertising**, not linked to the user, tracking = false (no IDFA, no
-AppTrackingTransparency prompt). Mirror this in the App Store Connect privacy
-questionnaire: "Device ID — used for third-party advertising — not linked".
+`PrivacyInfo.xcprivacy` declares Device ID for third-party advertising and
+tracking=false. Those are declarations, not verification of SDK behavior.
+Reconcile the actual SDK configuration, required regional consent, network
+behavior and final signed-archive privacy report before completing App Store
+Connect privacy answers. Absence of an ATT prompt does not establish no tracking.
 
 ## Release
 
-The release pipeline mirrors Henry's other iOS apps:
+The repository and manual release workflow already exist. Release steps:
 
-1. Henry creates the GitHub repo `OverlordLoader/pour-paint` and pushes `main`.
-2. Henry uploads `~/workspace/your_files/pourpaint-apple-release.yml` to
-   `.github/workflows/apple-release.yml` via the GitHub web UI (subagents
-   can't push workflow files — GitHub requires the `workflows` permission).
-3. Henry fills the `app-store-release-pourpaint` environment secrets
+1. Verify the `app-store-release-pourpaint` environment secrets
    (`APPLE_DISTRIBUTION_P12_BASE64`, `APPLE_DISTRIBUTION_P12_PASSWORD`,
    `APPLE_PROFILE_BASE64`, `APP_STORE_CONNECT_KEY_BASE64`) with a provisioning
    profile for **`app.pourpaint.game`**.
-4. Run `python3 scripts/apple-release-check.py` any time for the safety gates
-   (bundle identity, portrait-only, no banned SDKs, no http:// URLs, AdMob
-   test-ID reminder).
-5. Trigger the workflow via **workflow_dispatch on main** → signs, validates
+2. Run `python3 scripts/apple-release-check.py` for source/configuration checks.
+   Run with `--production` before release; it rejects sample/placeholder AdMob
+   IDs and is enforced before signing material is accessed. Passing syntax
+   checks does not verify ad-account ownership or live serving.
+3. Complete physical-device, commerce and privacy acceptance, and verify the
+   current App Store Connect products and agreements.
+4. With release authorization, trigger **workflow_dispatch on main** → signs, validates
    with Apple, optionally uploads to App Store Connect (never submits).
 
 ## Changelog
