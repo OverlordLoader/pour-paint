@@ -1,5 +1,37 @@
 # VISION.md — Pour Paint
 
+## December 7, 2026 completion review
+
+PR1 and the approved icon PR2 are merged. This pass preserves the target-band
+puzzle, all 50 targets, and exact icon artwork. The supply rack is now sorted
+before seeded shuffling so its order is stable across processes.
+
+The completion branch adds interrupted-level recovery with undo history, safer
+consumable delivery with a durable transaction-ID ledger, live refund handling,
+unfinished purchase recovery, visible store outcomes, protected ad callbacks,
+correct first-three-win ad exemption, direct Next/Levels routing, adaptive
+controls, resize recovery, numbered paint bands, VoiceOver controls, Reduce
+Motion and in-game sound settings. Wrong-band hints now explain the required undo.
+Remove Ads owners receive optional ad help without viewing an ad; it still caps
+stars at one. All levels and free undo remain available without purchase.
+
+Verification is pending on the changed native source until the coordinated
+macOS CI run finishes. The native regression executable tests the real engine,
+generator and progress store, including all 50 solutions and separate-process
+determinism. A Debug-only scene harness exercises the actual animated SpriteKit
+queue and captures first/last-level and win screens. It does not simulate real
+touches, StoreKit purchases, ad SDK callbacks or physical-device acceptance.
+
+Release remains separate: release AdMob IDs are placeholders. App Store Connect
+products, signing, financial agreements and final archive privacy reports require
+live verification; absence of local evidence does not establish their account status.
+The historical Catalyst branch is preserved and is not a test of this new code.
+
+Known design limitation: undo refunds the pour counter, so an unassisted solved
+canvas always uses par pours and the nominal two-star tier is unreachable. Extra
+pours do not remove incorrect bands or increase canvas capacity. This completion
+pass preserves those rules rather than silently changing puzzle/scoring design.
+
 ## Vision
 
 Pour Paint is a calm, tactile pouring puzzle: study a target artwork, then

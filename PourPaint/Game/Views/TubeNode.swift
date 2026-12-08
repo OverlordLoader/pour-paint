@@ -131,6 +131,14 @@ final class TubeNode: SKNode {
             seg.fillColor = color.skColor
             seg.strokeColor = .clear
             liquidLayer.addChild(seg)
+            let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            mark.text = String(colorId + 1)
+            mark.fontSize = min(16, segH * 0.55)
+            mark.fontColor = UIColor.black.withAlphaComponent(0.8)
+            mark.verticalAlignmentMode = .center
+            mark.position = CGPoint(x: 0, y: y + (segH - 4) / 2)
+            mark.zPosition = 2
+            liquidLayer.addChild(mark)
             if i == bands.count - 1 {
                 // Bright liquid surface on the top band.
                 let surface = SKShapeNode(ellipseOf: CGSize(width: w - 32, height: 15))

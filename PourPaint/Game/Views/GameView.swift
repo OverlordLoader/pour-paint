@@ -4,22 +4,27 @@ import SpriteKit
 struct GameView: View {
     let levelIndex: Int
     let onNext: (() -> Void)?
+    let onLevels: (() -> Void)?
 
     @StateObject private var engine: PaintEngine
     @State private var scene: PaintScene?
-    @State private var soundOn: Bool
     @State private var showSettings = false
     @State private var showOutOfPours = false
     @State private var showHintOffer = false
     @State private var showExtraPoursOffer = false
+    @State private var transitioning = false
+    @State private var adMessage: String?
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var ads = AdsManager.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(levelIndex: Int, onNext: (() -> Void)? = nil) {
+    init(levelIndex: Int, onNext: (() -> Void)? = nil, onLevels: (() -> Void)? = nil) {
         self.levelIndex = levelIndex
         self.onNext = onNext
+        self.onLevels = onLevels
         _engine = StateObject(wrappedValue: PaintEngine(levelIndex: levelIndex))
-        _soundOn = State(initialValue: ProgressStore.shared.soundEnabled)
     }
 
     var body: some View {
@@ -27,12 +32,30 @@ struct GameView: View {
             ZStack {
                 Color(hex: 0x17102E).ignoresSafeArea()
                 if let scene {
-                    SpriteView(scene: scene)
-                        .ignoresSafeArea()
+                    SpriteView(scene: scene, isPaused: showSettings || ads.presentingAd || scenePhase != .active)
+                        .accessibilityRepresentation {
+                            VStack {
+                                Text("Target, bottom to top: \(bandNames(engine.level.target))")
+                                Text("Your canvas, bottom to top: \(bandNames(engine.canvas))")
+                                ForEach(engine.level.supplyColors.indices, id: \.self) { i in
+                                    Button("Pour \(Palette.color(id: engine.level.supplyColors[i]).name), color \(engine.level.supplyColors[i] + 1)") {
+                                        engine.tapSupply(i)
+                                    }
+                                    .disabled(engine.busy || engine.won)
+                                }
+                            }
+                        }
                 }
                 VStack(spacing: 0) {
                     hud
                     Spacer(minLength: 0)
+                    if !engine.hintText.isEmpty {
+                        Text(engine.hintText).font(.caption).foregroundColor(.white)
+                            .padding(6).background(.black.opacity(0.7))
+                    } else if (engine.outOfPours || engine.canvas.count == canvasCapacity) && !engine.won {
+                        Text("Canvas full — Undo to correct a band, or Restart.")
+                            .font(.caption).foregroundColor(.white).padding(6)
+                    }
                     bottomBar
                 }
                 if engine.showWinOverlay {
@@ -40,14 +63,17 @@ struct GameView: View {
                 }
             }
             .onAppear {
-                SoundManager.shared.enabled = soundOn
+                SoundManager.shared.enabled = ProgressStore.shared.soundEnabled
                 if scene == nil {
                     let s = PaintScene(size: geo.size, engine: engine)
                     s.scaleMode = .resizeFill
+                    s.reduceMotion = reduceMotion
                     engine.onEvent = { [weak s] event in s?.handle(event) }
                     scene = s
                 }
+                if engine.outOfPours { showOutOfPours = true }
             }
+            .onChange(of: reduceMotion) { _, value in scene?.reduceMotion = value }
             .onChange(of: engine.won) { _, won in
                 if won { AdsManager.shared.recordLevelCompleted() }
             }
@@ -55,10 +81,14 @@ struct GameView: View {
                 if out { showOutOfPours = true }
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .alert("Paint help", isPresented: Binding(get: { adMessage != nil }, set: { if !$0 { adMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(adMessage ?? "") }
             .alert("Out of Pours", isPresented: $showOutOfPours) {
-                Button("Watch Ad (+2 Pours)") {
+                Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
                     AdsManager.shared.showRewarded { earned in
                         if earned { engine.addPours(2) }
+                        else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
                     }
                 }
                 if store.extraPoursCount > 0 {
@@ -69,12 +99,13 @@ struct GameView: View {
                     Button("Get More") { showSettings = true }
                 }
                 Button("Restart Level") { engine.restart() }
+                Button("Undo Last Pour") { engine.undo() }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("You're out of pours. Watch a short ad for +2 pours, or use an Extra Pours refill.")
             }
             .alert("Reveal Next Band?", isPresented: $showHintOffer) {
-                Button("Watch Ad") {
+                Button(store.removeAds ? "Reveal Hint" : "Watch Ad") {
                     AdsManager.shared.showRewarded { _ in
                         // Graceful offline: the hint still reveals if no ad
                         // was available, and it always counts against stars.
@@ -86,9 +117,10 @@ struct GameView: View {
                 Text("Watch a short ad to reveal the next band you should pour. Using a hint caps this level at 1 star.")
             }
             .alert("No Extra Pours", isPresented: $showExtraPoursOffer) {
-                Button("Watch Ad (+2 Pours)") {
+                Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
                     AdsManager.shared.showRewarded { earned in
                         if earned { engine.addPours(2) }
+                        else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
                     }
                 }
                 Button("Get More") { showSettings = true }
@@ -100,6 +132,14 @@ struct GameView: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
+    private func bandNames(_ colors: [Int]) -> String {
+        colors.isEmpty ? "Empty" : colors.map { "\(Palette.color(id: $0).name), color \($0 + 1)" }.joined(separator: ", ")
+    }
+
+    private func returnToLevels() {
+        if let onLevels { onLevels() } else { dismiss() }
+    }
+
     // MARK: - HUD
 
     private var hud: some View {
@@ -107,7 +147,7 @@ struct GameView: View {
             Button {
                 SoundManager.shared.play(.click)
                 Haptics.tap()
-                dismiss()
+                returnToLevels()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.title2.bold())
@@ -116,6 +156,7 @@ struct GameView: View {
                     .background(Color.white.opacity(0.15))
                     .clipShape(Circle())
             }
+            .accessibilityLabel("Back to levels")
             Spacer()
             VStack(spacing: 2) {
                 Text("Level \(engine.levelNumber)")
@@ -138,6 +179,7 @@ struct GameView: View {
                     .background(Color.white.opacity(0.15))
                     .clipShape(Circle())
             }
+            .accessibilityLabel("Settings")
         }
         .padding(.horizontal)
         .padding(.top, 8)
@@ -146,7 +188,7 @@ struct GameView: View {
     // MARK: - Bottom controls
 
     private var bottomBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             controlButton(icon: "arrow.uturn.backward", label: "Undo",
                           disabled: !engine.canUndo) { engine.undo() }
             controlButton(icon: "lightbulb.fill", label: "Hint",
@@ -155,7 +197,8 @@ struct GameView: View {
             controlButton(icon: "arrow.counterclockwise", label: "Restart",
                           disabled: engine.busy || engine.won) { engine.restart() }
         }
-        .padding(.bottom, 30)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
     }
 
     /// Extra Pours booster: uses an owned refill (+2 pours), or offers a
@@ -177,7 +220,7 @@ struct GameView: View {
                     Text("+2 Pours").font(.caption.bold())
                 }
                 .foregroundColor(.white)
-                .frame(width: 80, height: 64)
+                .frame(maxWidth: .infinity, minHeight: 64)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 18))
                 .opacity(disabled ? 0.45 : 1)
@@ -203,7 +246,7 @@ struct GameView: View {
                 Text(label).font(.caption.bold())
             }
             .foregroundColor(.white)
-            .frame(width: 80, height: 64)
+            .frame(maxWidth: .infinity, minHeight: 64)
             .background(Color.white.opacity(disabled ? 0.06 : 0.16))
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .opacity(disabled ? 0.45 : 1)
@@ -229,22 +272,27 @@ struct GameView: View {
                 }
                 Text("Pours: \(engine.poursUsed) · Par: \(engine.par)")
                     .foregroundColor(.white.opacity(0.8))
-                HStack(spacing: 12) {
+                VStack(spacing: 12) {
                     Button("Replay") { engine.restart() }
                         .buttonStyle(WinButtonStyle())
                     if onNext != nil {
                         Button("Next") {
+                            guard !transitioning else { return }
+                            transitioning = true
                             SoundManager.shared.play(.click)
                             AdsManager.shared.showInterstitialIfDue { onNext?() }
                         }
                         .buttonStyle(WinButtonStyle(primary: true))
                     }
                     Button("Levels") {
+                        guard !transitioning else { return }
+                        transitioning = true
                         SoundManager.shared.play(.click)
-                        AdsManager.shared.showInterstitialIfDue { dismiss() }
+                        AdsManager.shared.showInterstitialIfDue { returnToLevels() }
                     }
                     .buttonStyle(WinButtonStyle())
                 }
+                .disabled(transitioning)
             }
             .padding(28)
             .background(RoundedRectangle(cornerRadius: 24).fill(Color(hex: 0x2B1B4D)))

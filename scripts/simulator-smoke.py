@@ -5,10 +5,10 @@ artifact runs on a compatible Mac simulator, not on an iPhone or Windows.
 """
 import json
 import os
-from pathlib import Path
 import plistlib
 import subprocess
 import time
+from pathlib import Path
 
 OUTPUT = Path("simulator-output")
 
@@ -43,7 +43,7 @@ def main():
                       for d in entries if d.get("isAvailable") and d["name"].startswith("iPhone")]
         if not candidates:
             raise RuntimeError("No installed iPhone simulator runtime")
-        device = next((d for d in candidates if d["state"] == "Booted"), candidates[0])
+        device = next((d for d in candidates if "SE" in d["name"]), candidates[0])
         device_id = device["udid"]
         if device["state"] != "Booted":
             run("xcrun", "simctl", "boot", device_id)
@@ -52,6 +52,32 @@ def main():
         proof["launch"] = run("xcrun", "simctl", "launch", device_id, bundle).strip()
         time.sleep(8)
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "startup.png"))
+        proof["gameplay_screens"] = []
+        for level in [0, 49]:
+            run("xcrun", "simctl", "terminate", device_id, bundle)
+            launch = run("xcrun", "simctl", "launch", device_id, bundle,
+                         "--smoke-level", str(level)).strip()
+            time.sleep(5)
+            if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
+                raise RuntimeError("Game exited before gameplay screenshot")
+            filename = f"level-{level + 1}.png"
+            run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / filename))
+            proof["gameplay_screens"].append({"level": level + 1, "launch": launch,
+                                              "screenshot": filename, "process_alive": True})
+        run("xcrun", "simctl", "terminate", device_id, bundle)
+        run("xcrun", "simctl", "launch", device_id, bundle,
+            "--smoke-level", "0", "--scene-regression")
+        container = Path(run("xcrun", "simctl", "get_app_container", device_id, bundle, "data").strip())
+        result_file = container / "Documents/scene-regression.json"
+        deadline = time.monotonic() + 55
+        while not result_file.exists() and time.monotonic() < deadline:
+            time.sleep(1)
+        result = json.loads(result_file.read_text())
+        (OUTPUT / "scene-regression.json").write_text(json.dumps(result, indent=2))
+        if result.get("status") != "passed":
+            raise RuntimeError(f"Scene integration failed: {result}")
+        run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "win.png"))
+        proof["scene_integration"] = result
         proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"])
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip PourPaint-Simulator.zip.\n"

@@ -79,7 +79,7 @@ enum PaintLevelGenerator {
 
         // The supply rack holds exactly the colors the target needs, shuffled
         // so tube position carries no information.
-        var supply = Array(Set(target))
+        var supply = Array(Set(target)).sorted()
         supply.shuffle(using: &rng)
 
         let par = target.count

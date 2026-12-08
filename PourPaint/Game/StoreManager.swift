@@ -23,6 +23,12 @@ final class StoreManager: ObservableObject {
     @Published private(set) var products: [Product] = []
     @Published var purchaseInProgress = false
     @Published var lastError: String?
+    @Published private(set) var loadingProducts = false
+    @Published private(set) var statusMessage: String?
+    private var ledger = PaintPurchaseLedger()
+    private var ledgerUnavailable = false
+    private let ledgerURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("PourPaint/purchase-ledger.json")
 
     private var updateListener: Task<Void, Error>?
 
@@ -34,7 +40,19 @@ final class StoreManager: ObservableObject {
     private init() {
         let d = UserDefaults.standard
         removeAds = d.bool(forKey: Keys.removeAds)
-        extraPoursCount = d.integer(forKey: Keys.extraPours)
+        if FileManager.default.fileExists(atPath: ledgerURL.path) {
+            do {
+                let saved = try JSONDecoder().decode(PaintPurchaseLedger.self, from: Data(contentsOf: ledgerURL))
+                guard saved.refills >= 0 else { throw StoreError.failedPersistence }
+                ledger = saved
+            } catch {
+                ledgerUnavailable = true
+                statusMessage = "Your purchase inventory could not be read. Purchases are paused to protect it. Please retry after restarting the app."
+            }
+        } else {
+            ledger.refills = max(0, d.integer(forKey: Keys.extraPours))
+        }
+        extraPoursCount = ledger.refills
         // Listen for transactions that complete outside the app
         // (e.g. approved on another device, Ask to Buy, refunds).
         updateListener = Task.detached { [weak self] in
@@ -42,15 +60,23 @@ final class StoreManager: ObservableObject {
                 await self?.handleUpdate(result)
             }
         }
-        Task { await refreshEntitlements() }
+        Task {
+            for await result in Transaction.unfinished { await handleUpdate(result) }
+            await refreshEntitlements()
+        }
     }
 
     // MARK: - Products
 
     @MainActor
     func requestProducts() async {
+        guard !loadingProducts else { return }
+        loadingProducts = true
+        defer { loadingProducts = false }
         do {
             products = try await Product.products(for: Self.allProductIDs)
+            statusMessage = products.count < Self.allProductIDs.count
+                ? "Some purchases are unavailable. You can still play every level for free." : nil
         } catch {
             lastError = "Couldn't load store products. Check your connection and try again."
         }
@@ -68,7 +94,12 @@ final class StoreManager: ObservableObject {
     @MainActor
     func purchase(_ product: Product) async {
         guard !purchaseInProgress else { return }
+        guard !ledgerUnavailable else {
+            lastError = "Purchase inventory is unavailable. Restart the app before trying again."
+            return
+        }
         purchaseInProgress = true
+        statusMessage = nil
         defer { purchaseInProgress = false }
         do {
             let result = try await product.purchase()
@@ -76,8 +107,10 @@ final class StoreManager: ObservableObject {
             case .success(let verification):
                 try await handleVerified(verification)
                 lastError = nil
-            case .userCancelled, .pending:
-                break // no error to show; pending resolves via Transaction.updates
+            case .userCancelled:
+                statusMessage = "Purchase cancelled. You were not charged."
+            case .pending:
+                statusMessage = "Awaiting App Store approval. Content will arrive when approved."
             @unknown default:
                 break
             }
@@ -88,9 +121,13 @@ final class StoreManager: ObservableObject {
 
     @MainActor
     func restorePurchases() async {
+        guard !purchaseInProgress else { return }
+        purchaseInProgress = true
+        defer { purchaseInProgress = false }
         do {
             try await AppStore.sync()
             await refreshEntitlements()
+            statusMessage = removeAds ? "Remove Ads restored." : "No Remove Ads purchase found for this Apple account."
         } catch {
             lastError = "Couldn't reach the App Store. Check your connection and try again."
         }
@@ -101,9 +138,9 @@ final class StoreManager: ObservableObject {
     /// Consumes one owned Extra Pours refill. Returns false if none owned.
     @MainActor
     func consumeExtraPours() -> Bool {
-        guard extraPoursCount > 0 else { return false }
-        extraPoursCount -= 1
-        UserDefaults.standard.set(extraPoursCount, forKey: Keys.extraPours)
+        guard !ledgerUnavailable else { return false }
+        var updated = ledger
+        guard updated.consume(), persist(updated) else { return false }
         return true
     }
 
@@ -120,7 +157,7 @@ final class StoreManager: ObservableObject {
     private func handleVerified(_ verification: VerificationResult<Transaction>) async throws {
         switch verification {
         case .verified(let transaction):
-            await MainActor.run { self.apply(transaction) }
+            try await MainActor.run { try self.apply(transaction) }
             await transaction.finish()
         case .unverified:
             throw StoreError.failedVerification
@@ -128,17 +165,33 @@ final class StoreManager: ObservableObject {
     }
 
     @MainActor
-    private func apply(_ transaction: Transaction) {
+    private func apply(_ transaction: Transaction) throws {
         switch transaction.productID {
         case Self.removeAdsID:
-            removeAds = true
-            UserDefaults.standard.set(true, forKey: Keys.removeAds)
+            removeAds = transaction.revocationDate == nil
+            UserDefaults.standard.set(removeAds, forKey: Keys.removeAds)
         case Self.extraPoursPackID:
-            extraPoursCount += Self.refillsPerPack
-            UserDefaults.standard.set(extraPoursCount, forKey: Keys.extraPours)
+            guard !ledgerUnavailable else { throw StoreError.failedPersistence }
+            var updated = ledger
+            if updated.grant(id: transaction.id, quantity: Self.refillsPerPack,
+                             revoked: transaction.revocationDate != nil) {
+                guard persist(updated) else { throw StoreError.failedPersistence }
+            }
         default:
             break
         }
+    }
+
+    @MainActor
+    private func persist(_ updated: PaintPurchaseLedger) -> Bool {
+        do { try updated.write(to: ledgerURL) }
+        catch {
+            lastError = "Purchase inventory could not be saved. Please free storage and retry."
+            return false
+        }
+        ledger = updated
+        extraPoursCount = updated.refills
+        return true
     }
 
     /// Re-reads current entitlements (covers restores and refunds).
@@ -164,4 +217,5 @@ final class StoreManager: ObservableObject {
 
 enum StoreError: Error {
     case failedVerification
+    case failedPersistence
 }
