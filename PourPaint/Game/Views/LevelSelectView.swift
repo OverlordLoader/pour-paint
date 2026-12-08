@@ -31,6 +31,12 @@ struct LevelSelectView: View {
         .navigationTitle("Levels")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Levels")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     SoundManager.shared.play(.click)
