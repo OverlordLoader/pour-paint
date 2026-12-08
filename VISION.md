@@ -19,8 +19,10 @@ Verification is pending on the changed native source until the coordinated
 macOS CI run finishes. The native regression executable tests the real engine,
 generator and progress store, including all 50 solutions and separate-process
 determinism. A Debug-only scene harness exercises the actual animated SpriteKit
-queue and captures first/last-level and win screens. It does not simulate real
-touches, StoreKit purchases, ad SDK callbacks or physical-device acceptance.
+queue and captures first/last-level and win screens. A separate XCTest journey
+uses actual screen-coordinate taps to exercise Play, Undo, interrupted-level
+recovery, win, Next and Levels. These checks do not establish StoreKit purchases,
+ad SDK callbacks, VoiceOver operation or physical-device acceptance.
 
 Release remains separate: release AdMob IDs are placeholders. App Store Connect
 products, signing, financial agreements and final archive privacy reports require
