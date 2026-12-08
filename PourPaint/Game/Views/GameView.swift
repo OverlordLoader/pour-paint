@@ -102,7 +102,9 @@ struct GameView: View {
                 Button("Undo Last Pour") { engine.undo() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("You're out of pours. Watch a short ad for +2 pours, or use an Extra Pours refill.")
+                Text(store.removeAds
+                     ? "Get +2 pours without an ad, or Undo or Restart for free. Extra pours do not remove incorrect paint."
+                     : "Watch a short ad for +2 pours, use a refill, or Undo or Restart for free. Extra pours do not remove incorrect paint.")
             }
             .alert("Reveal Next Band?", isPresented: $showHintOffer) {
                 Button(store.removeAds ? "Reveal Hint" : "Watch Ad") {
@@ -114,7 +116,9 @@ struct GameView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Watch a short ad to reveal the next band you should pour. Using a hint caps this level at 1 star.")
+                Text(store.removeAds
+                     ? "Reveal the next band or which band to undo. Using a hint caps this level at 1 star."
+                     : "Watch a short ad to reveal the next band or which band to undo. Using a hint caps this level at 1 star.")
             }
             .alert("No Extra Pours", isPresented: $showExtraPoursOffer) {
                 Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
@@ -126,7 +130,9 @@ struct GameView: View {
                 Button("Get More") { showSettings = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Watch a short ad for +2 free pours, or grab a 10-pack in Settings.")
+                Text(store.removeAds
+                     ? "Get +2 pours without an ad. Using extra pours caps this level at 1 star."
+                     : "Watch a short ad for +2 free pours, or grab a 10-pack in Settings. Using extra pours caps this level at 1 star.")
             }
         }
         .toolbar(.hidden, for: .navigationBar)

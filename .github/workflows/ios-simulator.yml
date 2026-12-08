@@ -27,7 +27,10 @@ jobs:
       - name: Compile and launch the actual game without signing
         run: python3 scripts/simulator-smoke.py
       - name: Test production game rules and recovery across all fifty levels
-        run: bash scripts/test-engine.sh | tee simulator-output/engine-tests.log
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/test-engine.sh | tee simulator-output/engine-tests.log
       - name: Preserve simulator app, startup screenshot and build log
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

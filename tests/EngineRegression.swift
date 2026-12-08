@@ -101,10 +101,14 @@ enum Haptics {
         precondition(ledger.grant(id: 100, quantity: 10, revoked: false))
         precondition(!ledger.grant(id: 100, quantity: 10, revoked: false))
         precondition(!ledger.grant(id: 101, quantity: 10, revoked: true))
+        precondition(ledger.recordRevocation(id: 101))
+        precondition(!ledger.recordRevocation(id: 101))
+        precondition(!ledger.grant(id: 101, quantity: 10, revoked: false))
         precondition(ledger.refills == 10)
         let data = try JSONEncoder().encode(ledger)
         var restored = try JSONDecoder().decode(PaintPurchaseLedger.self, from: data)
         precondition(!restored.grant(id: 100, quantity: 10, revoked: false))
+        precondition(!restored.grant(id: 101, quantity: 10, revoked: false))
         for _ in 0..<10 { precondition(restored.consume()) }
         precondition(!restored.consume() && restored.refills == 0)
         let ledgerURL = URL(fileURLWithPath: ".ai/tmp/ledger-\(UUID().uuidString).json")
@@ -112,6 +116,19 @@ enum Haptics {
         try ledger.write(to: ledgerURL)
         let durable = try JSONDecoder().decode(PaintPurchaseLedger.self, from: Data(contentsOf: ledgerURL))
         precondition(durable.refills == 10 && durable.delivered.contains(100))
+        precondition(durable.revokedIDs?.contains(101) == true)
+        let oldLedger = try JSONDecoder().decode(PaintPurchaseLedger.self,
+            from: Data(#"{"refills":4,"delivered":[90]}"#.utf8))
+        precondition(oldLedger.refills == 4 && oldLedger.revokedIDs == nil)
+        do {
+            try ledger.write(to: ledgerURL.appendingPathComponent("impossible.json"))
+            preconditionFailure("Writing below a regular file must fail")
+        } catch {
+            let unchanged = try Data(contentsOf: ledgerURL)
+            let preserved = try JSONDecoder().decode(PaintPurchaseLedger.self, from: unchanged)
+            precondition(preserved.refills == 10 && preserved.delivered == durable.delivered &&
+                         preserved.revokedIDs == durable.revokedIDs)
+        }
         print("PASS: 50 level solutions, run recovery/undo, hints/stars, capacity, progress, duplicate/revoked grants and inventory persistence")
     }
 }

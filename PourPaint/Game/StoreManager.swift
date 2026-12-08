@@ -71,6 +71,7 @@ final class StoreManager: ObservableObject {
     @MainActor
     func requestProducts() async {
         guard !loadingProducts else { return }
+        guard !ledgerUnavailable else { return }
         loadingProducts = true
         defer { loadingProducts = false }
         do {
@@ -100,6 +101,7 @@ final class StoreManager: ObservableObject {
         }
         purchaseInProgress = true
         statusMessage = nil
+        lastError = nil
         defer { purchaseInProgress = false }
         do {
             let result = try await product.purchase()
@@ -115,7 +117,7 @@ final class StoreManager: ObservableObject {
                 break
             }
         } catch {
-            lastError = "Purchase failed. Please try again."
+            if lastError == nil { lastError = "Purchase failed. Please try again." }
         }
     }
 
@@ -166,9 +168,24 @@ final class StoreManager: ObservableObject {
 
     @MainActor
     private func apply(_ transaction: Transaction) throws {
+        if Self.allProductIDs.contains(transaction.productID), transaction.revocationDate != nil {
+            // Preserve refund evidence before finish, so a stale delivery can
+            // never grant the same transaction after an app relaunch.
+            if transaction.productID == Self.removeAdsID {
+                removeAds = false
+                UserDefaults.standard.set(false, forKey: Keys.removeAds)
+            }
+            guard !ledgerUnavailable else { throw StoreError.failedPersistence }
+            var updated = ledger
+            if updated.recordRevocation(id: transaction.id) {
+                guard persist(updated) else { throw StoreError.failedPersistence }
+            }
+            return
+        }
         switch transaction.productID {
         case Self.removeAdsID:
-            removeAds = transaction.revocationDate == nil
+            guard !ledgerUnavailable else { throw StoreError.failedPersistence }
+            removeAds = ledger.revokedIDs?.contains(transaction.id) != true
             UserDefaults.standard.set(removeAds, forKey: Keys.removeAds)
         case Self.extraPoursPackID:
             guard !ledgerUnavailable else { throw StoreError.failedPersistence }
@@ -197,15 +214,16 @@ final class StoreManager: ObservableObject {
     /// Re-reads current entitlements (covers restores and refunds).
     /// Revoked remove-ads (refund) clears the flag so ads return.
     func refreshEntitlements() async {
-        var entitled = false
+        var entitlementIDs: [UInt64] = []
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result,
                transaction.productID == Self.removeAdsID,
                transaction.revocationDate == nil {
-                entitled = true
+                entitlementIDs.append(transaction.id)
             }
         }
         let changed = await MainActor.run { () -> Bool in
+            let entitled = entitlementIDs.contains { self.ledger.revokedIDs?.contains($0) != true }
             let changed = (self.removeAds != entitled)
             self.removeAds = entitled
             UserDefaults.standard.set(entitled, forKey: Keys.removeAds)

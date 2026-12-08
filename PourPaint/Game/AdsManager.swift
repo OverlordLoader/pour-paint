@@ -143,7 +143,7 @@ final class AdsManager: NSObject, ObservableObject {
     /// (immediately when no ad shows). Present it at a transition point
     /// (e.g. tapping Next/Levels on the win overlay), never mid-level.
     func showInterstitialIfDue(completion: @escaping () -> Void) {
-        guard !presentingAd else { return }
+        guard !presentingAd else { completion(); return }
         let d = UserDefaults.standard
         let total = d.integer(forKey: Keys.totalWins)
         let since = d.integer(forKey: Keys.winsSinceAd)

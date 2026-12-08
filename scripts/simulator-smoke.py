@@ -19,7 +19,7 @@ def run(*args):
 
 def main():
     OUTPUT.mkdir(exist_ok=True)
-    proof = {"status": "started", "scope": "native compile and simulator startup only",
+    proof = {"status": "started", "scope": "native compile, simulator screens and scene integration",
              "signing": False, "purchases_tested": False, "full_playtest": False,
              "revision": os.environ.get("GITHUB_SHA", "local")}
     device_id = None
@@ -78,7 +78,7 @@ def main():
             raise RuntimeError(f"Scene integration failed: {result}")
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "win.png"))
         proof["scene_integration"] = result
-        proof.update(status="startup_captured", bundle_id=bundle, simulator=device["name"])
+        proof.update(status="scene_integration_passed", bundle_id=bundle, simulator=device["name"])
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip PourPaint-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/PourPaint.app\n"

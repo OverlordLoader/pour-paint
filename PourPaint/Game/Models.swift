@@ -50,9 +50,18 @@ func correctPrefixLength(canvas: [Int], target: [Int]) -> Int {
 struct PaintPurchaseLedger: Codable {
     var refills = 0
     var delivered: Set<UInt64> = []
+    // Optional for compatibility with ledgers created before refund tracking.
+    var revokedIDs: Set<UInt64>?
+
+    mutating func recordRevocation(id: UInt64) -> Bool {
+        var ids = revokedIDs ?? []
+        let inserted = ids.insert(id).inserted
+        revokedIDs = ids
+        return inserted
+    }
 
     mutating func grant(id: UInt64, quantity: Int, revoked: Bool) -> Bool {
-        guard !revoked, quantity > 0, !delivered.contains(id),
+        guard !revoked, revokedIDs?.contains(id) != true, quantity > 0, !delivered.contains(id),
               refills <= Int.max - quantity else { return false }
         delivered.insert(id)
         refills += quantity
