@@ -119,7 +119,8 @@ final class PaintScene: SKScene {
         // Supply rack along the bottom: one full tube per color.
         let n = engine.level.supplyColors.count
         let spacing: CGFloat = 10
-        var w: CGFloat = 58 * k
+        // Keep the liquid interior and number wide enough on short screens.
+        var w: CGFloat = 58
         let maxW = size.width - 32
         let rowW = CGFloat(n) * w + CGFloat(max(0, n - 1)) * spacing
         if rowW > maxW {
@@ -378,6 +379,21 @@ final class PaintScene: SKScene {
     #if DEBUG
     private var regressionStarted = false
 
+    var uiProbe: String {
+        guard let engine, let view else { return "{}" }
+        let centers = supplyNodes.map { node -> [Double] in
+            let scenePoint = node.convert(CGPoint(x: 0, y: node.tubeH / 2), to: self)
+            let point = view.convert(view.convert(scenePoint, from: self), to: nil)
+            return [Double(point.x), Double(point.y)]
+        }
+        let values: [String: Any] = ["level": engine.levelNumber, "target": engine.level.target,
+            "canvas": engine.canvas, "supply": engine.level.supplyColors,
+            "centers": centers, "busy": engine.busy, "won": engine.won]
+        guard let data = try? JSONSerialization.data(withJSONObject: values),
+              let result = String(data: data, encoding: .utf8) else { return "{}" }
+        return result
+    }
+
     /// Drives the production engine and its real scene/animation queue. This
     /// validates integration, not UI tapping, live ads, purchases or a device.
     @MainActor
@@ -421,6 +437,7 @@ final class PaintScene: SKScene {
             try check(canvasNode.position.y + canvasNode.tubeH + 26 < size.height - 50,
                       "Small-screen board clears header")
             try check(supplyNodes.count == engine.level.supplyColors.count, "Resize does not duplicate tubes")
+            try check(supplyNodes.allSatisfy { $0.tubeW - 26 >= 12 }, "Small-screen supply paint remains visible")
             size = oldSize
             engine.restart()
             for color in engine.level.target {

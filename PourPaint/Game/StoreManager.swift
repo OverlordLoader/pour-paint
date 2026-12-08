@@ -62,8 +62,8 @@ final class StoreManager: ObservableObject {
         }
         Task {
             for await result in Transaction.unfinished { await handleUpdate(result) }
-            await refreshEntitlements()
         }
+        Task { await refreshEntitlements() }
     }
 
     // MARK: - Products

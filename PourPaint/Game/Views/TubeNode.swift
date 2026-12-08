@@ -134,7 +134,12 @@ final class TubeNode: SKNode {
             let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
             mark.text = String(colorId + 1)
             mark.fontSize = min(16, segH * 0.55)
-            mark.fontColor = UIColor.black.withAlphaComponent(0.8)
+            let channels = [16, 8, 0].map { shift -> Double in
+                let value = Double((color.hex >> shift) & 0xFF) / 255
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            let luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+            mark.fontColor = luminance > 0.179 ? .black : .white
             mark.verticalAlignmentMode = .center
             mark.position = CGPoint(x: 0, y: y + (segH - 4) / 2)
             mark.zPosition = 2

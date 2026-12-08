@@ -79,6 +79,18 @@ def main():
         run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "win.png"))
         proof["scene_integration"] = result
         proof.update(status="scene_integration_passed", bundle_id=bundle, simulator=device["name"])
+        subprocess.run(["python3", "scripts/prepare-ui-tests.py"], check=True)
+        with (OUTPUT / "ui-tests.log").open("w") as log:
+            subprocess.run([
+                "xcodebuild", "test", "-project", "PourPaint.xcodeproj",
+                "-scheme", "PourPaintUITests", "-configuration", "Debug",
+                "-destination", f"platform=iOS Simulator,id={device_id}",
+                "-derivedDataPath", ".ai/tmp/simulator-build", "-jobs", "2",
+                "-parallel-testing-enabled", "NO", "-maximum-concurrent-test-simulator-destinations", "1",
+                "-resultBundlePath", str(OUTPUT / "Gameplay.xcresult"),
+                "CODE_SIGNING_ALLOWED=NO",
+            ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=600)
+        proof.update(status="native_regressions_passed", ui_journey="passed")
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip PourPaint-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/PourPaint.app\n"

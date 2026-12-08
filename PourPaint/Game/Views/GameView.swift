@@ -48,6 +48,14 @@ struct GameView: View {
                 }
                 VStack(spacing: 0) {
                     hud
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("--ui-regression") {
+                        Text("Game test state").font(.system(size: 1)).opacity(0.01)
+                            .accessibilityIdentifier("game-probe")
+                            .accessibilityValue(scene?.uiProbe ?? "{}")
+                            .allowsHitTesting(false)
+                    }
+                    #endif
                     Spacer(minLength: 0)
                     if !engine.hintText.isEmpty {
                         Text(engine.hintText).font(.caption).foregroundColor(.white)
