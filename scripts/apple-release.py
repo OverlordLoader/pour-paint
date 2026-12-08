@@ -98,8 +98,6 @@ def run_apple_operation(ipa, operation):
 
 def validate_profile(profile, bundle):
     require(bundle in ALLOWED, "Unknown app identity")
-    # Fail before accessing any signing material if monetization is unconfigured.
-    run([sys.executable, str(ROOT / "scripts/apple-release-check.py"), "--production"])
     ent = profile["Entitlements"]
     require(profile["TeamIdentifier"] == [TEAM], "Profile belongs to another team")
     require(ent["application-identifier"] == TEAM + "." + bundle, "Profile belongs to another app")
@@ -159,6 +157,8 @@ def run_release():
     build = os.environ["RELEASE_BUILD_NUMBER"]
     upload = os.environ.get("UPLOAD_TO_APPLE", "false").lower() == "true"
     require(bundle in ALLOWED, "Unknown app identity")
+    # Fail before accessing any signing material if monetization is unconfigured.
+    run([sys.executable, str(ROOT / "scripts/apple-release-check.py"), "--production"])
 
     if WORK.exists():
         shutil.rmtree(WORK)

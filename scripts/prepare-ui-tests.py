@@ -14,6 +14,7 @@ def main():
         raise SystemExit("Only run in a disposable CI checkout")
     project = Path("PourPaint.xcodeproj/project.pbxproj")
     parsed = Path(".ai/tmp/ui-project.plist")
+    parsed.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["plutil", "-convert", "xml1", "-o", str(parsed), str(project)], check=True)
     data = plistlib.loads(parsed.read_bytes())
     objects = data["objects"]

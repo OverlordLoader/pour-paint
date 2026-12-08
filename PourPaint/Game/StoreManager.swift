@@ -160,7 +160,7 @@ final class StoreManager: ObservableObject {
         switch verification {
         case .verified(let transaction):
             try await MainActor.run { try self.apply(transaction) }
-            if transaction.productID == Self.removeAdsID {
+            if transaction.productID == Self.removeAdsID, transaction.revocationDate != nil {
                 // An old refunded purchase may arrive after a newer repurchase.
                 // Reconcile all current entitlements instead of letting the old
                 // event permanently revoke the newer valid ownership.
