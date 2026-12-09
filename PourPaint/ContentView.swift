@@ -33,6 +33,7 @@ struct ContentView: View {
         if args.contains("--ui-reset") {
             ProgressStore.shared.resetAll()
             RetentionStore.shared.resetAll()
+            AdsManager.shared.resetAdCountersForTests()
         }
         if args.contains("--smoke-unlock-all") {
             ProgressStore.shared.debugUnlockAll()

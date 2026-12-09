@@ -139,6 +139,20 @@ final class AdsManager: NSObject, ObservableObject {
         d.set(d.integer(forKey: Keys.winsSinceAd) + 1, forKey: Keys.winsSinceAd)
     }
 
+    /// Test support: zero the interstitial counters. They live in
+    /// UserDefaults, outside ProgressStore/RetentionStore, so their
+    /// resetAll() never touched them — the smoke launches' wins
+    /// (scene regression solves twice + the --smoke-solve result shot)
+    /// persisted across `--ui-reset` launches, pushed totalWins past 3,
+    /// and a test interstitial covered the game screen mid-test
+    /// (testPlayerJourney's Next tap, run 48320900498). Called from
+    /// ContentView's `--ui-reset` branch so UI tests start hermetic.
+    func resetAdCountersForTests() {
+        let d = UserDefaults.standard
+        d.set(0, forKey: Keys.totalWins)
+        d.set(0, forKey: Keys.winsSinceAd)
+    }
+
     /// Presents an interstitial if one is due, then always calls completion
     /// (immediately when no ad shows). Present it at a transition point
     /// (e.g. tapping Next/Levels on the win overlay), never mid-level.
