@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import plistlib
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -53,6 +54,37 @@ def capture_settled(device_id, path, wait=5, attempts=2):
         if path.stat().st_size >= 100_000 or attempt == attempts - 1:
             return
         time.sleep(wait)
+
+
+def start_recording(device_id, path):
+    """Start a simctl screen recording in the background.
+
+    Best effort: returns the Popen object, or None when recording is
+    unavailable — a missing recording must never fail the run.
+    """
+    try:
+        return subprocess.Popen(
+            ["xcrun", "simctl", "io", device_id, "recordVideo", str(path)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    except Exception as error:  # noqa: BLE001 - best effort only
+        print(f"gameplay recording unavailable: {error}")
+        return None
+
+
+def stop_recording(proc, path):
+    """Stop a recording started by start_recording (SIGINT finalizes
+    the file). Returns True when a non-trivial file exists."""
+    if proc is None:
+        return False
+    try:
+        proc.send_signal(signal.SIGINT)
+        proc.wait(timeout=10)
+    except Exception:  # noqa: BLE001 - fall back to kill
+        try:
+            proc.kill()
+        except Exception:
+            pass
+    return path.exists() and path.stat().st_size > 100_000
 
 
 def main():
@@ -177,12 +209,35 @@ def main():
             ("result-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh"], "result.png", 14),
         ]
         for name, args, filename, wait in v2:
-            run("xcrun", "simctl", "terminate", device_id, bundle)
-            launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
-            time.sleep(wait)
-            if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
-                raise RuntimeError(f"Game exited before {name} screenshot")
-            capture_settled(device_id, OUTPUT / filename, attempts=3)
+            # Gameplay recording (visual-scope evidence): one unedited
+            # ~20s clip of a real pour + swirl + settled win, recorded
+            # across the blend-settled launch (pour Sky, pour Lemon,
+            # swirl, settle to two Lime bands, win). The settled
+            # screenshot is taken at 8s as before; the settled screen is
+            # then held 12s longer so the clip is ~20s. Best effort — a
+            # failure is logged in the proof, never raised.
+            recorder = None
+            record_ok = None
+            if name == "blend-settled":
+                recorder = start_recording(device_id, OUTPUT / "gameplay.mp4")
+            captured = False
+            try:
+                run("xcrun", "simctl", "terminate", device_id, bundle)
+                launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
+                time.sleep(wait)
+                if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
+                    raise RuntimeError(f"Game exited before {name} screenshot")
+                capture_settled(device_id, OUTPUT / filename, attempts=3)
+                captured = True
+            finally:
+                if recorder is not None:
+                    if captured:
+                        time.sleep(12)
+                    record_ok = stop_recording(recorder, OUTPUT / "gameplay.mp4")
+            if name == "blend-settled":
+                proof["gameplay_recording"] = (
+                    {"file": "gameplay.mp4", "seconds": 20, "status": "recorded"}
+                    if record_ok else {"file": "gameplay.mp4", "status": "failed"})
             proof["v2_screens"].append({"screen": name, "launch": launch,
                                         "screenshot": filename, "process_alive": True})
         # Package C: starter-grant pricing in both states (fresh = free

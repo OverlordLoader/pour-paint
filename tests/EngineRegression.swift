@@ -580,6 +580,24 @@ func utcDate(_ string: String) -> Date {
         precondition(grid6.cols == 3 && grid6.rows == 2 && grid6.tiles.count == 6)
         let grid8 = PourLayout.rackGrid(count: 8)
         precondition(grid8.cols == 4 && grid8.rows == 2 && grid8.tiles.count == 8)
+        // Visual rebuild: contiguous liquid geometry (§4.2) + bigger
+        // beaker. Beaker band rows share boundaries exactly (no gaps,
+        // no overlap), target contiguous rows do the same and span the
+        // full card width, the beaker is 230x256 DU (was 192x213), and
+        // the 7-8-source rack clears the beaker's right edge (x425).
+        // (Epsilon, not ==: the row edges are computed from divisions,
+        // so adjacent edges can differ by 1 ulp; a real gap is ~0.007+.)
+        for j in 0..<5 {
+            precondition(abs(BatchOne.beakerBandRect(band: j).maxY
+                             - BatchOne.beakerBandRect(band: j + 1).minY) < 1e-9)
+            precondition(abs(BatchOne.targetContiguousRect(band: j).maxY
+                             - BatchOne.targetContiguousRect(band: j + 1).minY) < 1e-9)
+        }
+        precondition(BatchOne.targetContiguousRect(band: 0).minX == 88 / 1024)
+        precondition(BatchOne.targetContiguousRect(band: 0).width == (936 - 88) / 1024)
+        precondition(abs(seLayout.beakerRect.width / seLayout.scale - 230) < 0.01)
+        precondition(abs(seLayout.beakerRect.height / seLayout.scale - 256) < 0.01)
+        precondition((grid8.tiles.map(\.minX).min() ?? 0) >= 425)
         // Beaker inside the stage; nozzle + closed end clear the header
         // band (scene y-up: the header is the top 58pt).
         precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 499)

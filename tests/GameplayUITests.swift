@@ -145,6 +145,28 @@ final class GameplayUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Visual scope: Mix Lab shows player-facing puzzle names only —
+    /// never the internal test-fixture ids ("Density 12" / "pp_density_12")
+    /// — and Undo/Restart are on screen at first paint (no bottom
+    /// safe-area clipping) on the densest fixture.
+    @MainActor
+    func testMixLabPlayerFacingNames() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression", "--ui-reset", "--smoke-density"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Mix Lab"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Grand Canvas"].waitForExistence(timeout: 10),
+                      "The density fixture must show its player-facing name")
+        XCTAssertTrue(app.staticTexts["Blend Tutorial"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Density 12"].exists,
+                       "Internal test-fixture names must never appear on player-facing screens")
+        XCTAssertFalse(app.staticTexts["pp_density_12"].exists)
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 10),
+                      "Undo must be visible at first paint, not clipped below the fold")
+        XCTAssertTrue(app.buttons["Restart"].exists,
+                      "Restart must be visible at first paint, not clipped below the fold")
+    }
+
     /// Package C screens: the Weekly Race, Pigment Codex and
     /// Achievements entries exist on level select, and each screen opens
     /// (via the smoke routes) with live content. The entries sit below
