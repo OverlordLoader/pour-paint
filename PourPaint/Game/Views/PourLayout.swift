@@ -74,17 +74,6 @@ struct PourLayout {
     /// Rack heading center (514,166).
     var rackLabelCenter: CGPoint { point(x: 514, 166) }
 
-    /// Progress/history strip (20,350,580,82).
-    var historyRect: CGRect { rect(x: 20, 350, 580, 82) }
-    /// Six history slots: x36 + 67i, y380, 54 × 33 DU.
-    func historySlot(_ index: Int) -> CGRect {
-        rect(x: 36 + CGFloat(index) * 67, 380, 54, 33)
-    }
-    /// History title anchor (left edge, x34 y369) and status anchor
-    /// (x490–588, centered ~539, y396).
-    var historyTitlePoint: CGPoint { point(x: 34, 369) }
-    var historyStatusCenter: CGPoint { point(x: 539, 396) }
-
     // MARK: - Supply rack (§2.2)
 
     /// Rack grid for `count` sources, in design coords (y-down).

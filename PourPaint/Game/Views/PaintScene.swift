@@ -33,7 +33,6 @@ final class PaintScene: SKScene {
     /// The hint-revealed next color, shown dimmed in the history strip
     /// until the player pours (history shows ONLY committed moves plus
     /// this one requested hint — never the future solution, §2.1).
-    private var hintedColor: Int?
     /// The pour's presentation endpoints, captured at pour start so the
     /// stream and splash track the same geometry all the way through.
     private var pourStart: CGPoint = .zero
@@ -141,7 +140,6 @@ final class PaintScene: SKScene {
         streamHighlightNode = nil
         splashNode = nil
         pourCtx = nil
-        hintedColor = nil
         buildBackground()
         buildBoard()
         if let engine {
@@ -310,82 +308,75 @@ final class PaintScene: SKScene {
         addLabel("YOUR CANVAS", at: layout.canvasLabelCenter)
     }
 
-    /// POUR HISTORY strip (§1/§2.1): committed moves ONLY. Future slots
-    /// are blank outlines — the strip never displays the future solution.
-    /// The single exception is a player-requested hint: the hinted next
-    /// color shows dimmed with a ring in the next slot until the player
-    /// pours. Counts come from the PRESENTATION canvas (visualCanvas),
-    /// so the strip advances when the band lands, not when the tap fires.
-    /// No numerals on the chips (color-first default, §4.2).
+    /// Pour-order hint strip above the tray: the target bands in pour
+    /// order (left -> right = bottom -> top), the next band ringed in
+    /// yellow, completed bands dimmed. Rebuilt on every state change so
+    /// it always agrees with the target, the canvas, and the evaluator.
     private func renderHintStrip() {
         hintStrip?.removeFromParent()
         guard let engine else { return }
-        let layout = self.layout
         let strip = SKNode()
+        let n = engine.level.supplyColors.count
+        let rows = n <= 5 ? 1 : 2
+        let imageSize: CGFloat = rows == 1 ? 56 : 44
+        let pillH: CGFloat = rows == 1 ? 14 : 12
+        let trayH: CGFloat = rows == 1 ? imageSize + pillH : (imageSize + pillH) * 2 + 8
+        let y = trayH + 4
         let target = engine.level.target
-        let committed = visualCanvas
-        let nextHint = hintedColor
-        // Title, left-aligned.
-        let title = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
-        title.text = "POUR HISTORY"
-        title.fontSize = 10
-        title.fontColor = UIColor(white: 1, alpha: 0.6)
-        title.horizontalAlignmentMode = .left
-        title.verticalAlignmentMode = .center
-        title.position = layout.historyTitlePoint
-        strip.addChild(title)
-        for j in 0..<target.count {
-            let slot = layout.historySlot(j)
-            let center = CGPoint(x: slot.midX, y: slot.midY)
-            if j < committed.count {
-                // Committed move: solid glossy chip in the poured color.
-                let colorId = committed[j]
-                if let tex = BatchOne.bandTexture(for: colorId) {
-                    let chip = SKSpriteNode(texture: tex, size: slot.size)
-                    chip.position = center
-                    chip.zPosition = 1
-                    strip.addChild(chip)
-                } else {
-                    let chip = SKShapeNode(rect: slot, cornerRadius: 6)
-                    chip.fillColor = palette[colorId % palette.count].skColor
-                    chip.strokeColor = .clear
-                    chip.zPosition = 1
-                    strip.addChild(chip)
-                }
-            } else if j == committed.count, let hint = nextHint {
-                // Requested hint: the next legal action, dimmed + ringed.
-                if let tex = BatchOne.bandTexture(for: hint) {
-                    let chip = SKSpriteNode(texture: tex, size: slot.size)
-                    chip.position = center
-                    chip.alpha = 0.55
-                    chip.zPosition = 1
-                    strip.addChild(chip)
-                }
-                let ring = SKShapeNode(rect: slot.insetBy(dx: -3, dy: -3), cornerRadius: 9)
+        let prefix = correctPrefixLength(canvas: engine.canvas, target: target)
+        let chipW: CGFloat = 30
+        let chipH: CGFloat = 16
+        let gap: CGFloat = 4
+        let label = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+        label.text = "POUR ORDER"
+        label.fontSize = 10
+        label.fontColor = UIColor(white: 1, alpha: 0.6)
+        label.horizontalAlignmentMode = .left
+        label.verticalAlignmentMode = .center
+        let labelW: CGFloat = 72
+        let totalW = labelW + CGFloat(target.count) * chipW + CGFloat(max(0, target.count - 1)) * gap
+        var cx = (size.width - totalW) / 2
+        label.position = CGPoint(x: cx, y: y + 13)
+        strip.addChild(label)
+        cx += labelW
+        for (j, colorId) in target.enumerated() {
+            let center = CGPoint(x: cx + chipW / 2, y: y + 13)
+            if let tex = BatchOne.bandTexture(for: colorId) {
+                let chip = SKSpriteNode(texture: tex, size: CGSize(width: chipW, height: chipH))
+                chip.position = center
+                chip.zPosition = 1
+                if j < prefix { chip.alpha = 0.35 }
+                strip.addChild(chip)
+            } else {
+                let chip = SKShapeNode(rect: CGRect(x: center.x - chipW / 2, y: center.y - chipH / 2,
+                                                    width: chipW, height: chipH), cornerRadius: 6)
+                chip.fillColor = palette[colorId % palette.count].skColor
+                chip.strokeColor = .clear
+                chip.zPosition = 1
+                if j < prefix { chip.alpha = 0.35 }
+                strip.addChild(chip)
+            }
+            if j == prefix {
+                let ring = SKShapeNode(rect: CGRect(x: center.x - chipW / 2 - 3, y: center.y - chipH / 2 - 3,
+                                                    width: chipW + 6, height: chipH + 6), cornerRadius: 9)
                 ring.fillColor = .clear
                 ring.strokeColor = UIColor(hex: 0xFFD60A)
                 ring.lineWidth = 2.5
                 ring.zPosition = 2
                 strip.addChild(ring)
-            } else {
-                // Future slot: blank outline, no color, no answer.
-                let blank = SKShapeNode(rect: slot, cornerRadius: 6)
-                blank.fillColor = UIColor(white: 1, alpha: 0.05)
-                blank.strokeColor = UIColor(white: 1, alpha: 0.25)
-                blank.lineWidth = 1
-                blank.zPosition = 1
-                strip.addChild(blank)
             }
+            let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            mark.text = String(colorId + 1)
+            mark.fontSize = 9
+            mark.fontColor = BatchOneNodes.luminanceTextColor(for: palette[colorId % palette.count])
+            mark.verticalAlignmentMode = .center
+            mark.position = center
+            mark.zPosition = 3
+            if j < prefix { mark.alpha = 0.35 }
+            strip.addChild(mark)
+            cx += chipW + gap
         }
-        // Status: committed bands / target.
-        let status = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
-        status.text = "\(engine.displayedBands)/\(target.count) bands"
-        status.fontSize = 11
-        status.fontColor = UIColor(white: 1, alpha: 0.7)
-        status.verticalAlignmentMode = .center
-        status.position = layout.historyStatusCenter
-        strip.addChild(status)
-        strip.zPosition = 60
+        strip.zPosition = 25
         addChild(strip)
         hintStrip = strip
     }
@@ -463,7 +454,6 @@ final class PaintScene: SKScene {
             node.render(Array(repeating: color, count: 4), palette: palette)
             (node as? SupplyTubeNode)?.setGhost(false)
         }
-        hintedColor = nil
         renderHintStrip()
     }
 
@@ -571,7 +561,12 @@ final class PaintScene: SKScene {
         // scene shows the pre-pour canvas until the feed ends.
         let beforeCount = visualCanvas.count
         let afterCanvas = engine.canvas
-        hintedColor = nil
+        // The pour-order strip tracks the canvas from the moment
+        // the pour starts (the band counts as in), not only after
+        // it settles — otherwise the ring never moves and the
+        // completed bands never dim. (Unchanged by the V2 pass:
+        // the strip itself is on hold pending V3.)
+        renderHintStrip()
 
         // Geometry, captured once: nozzle in the pouring bay, impact on
         // the moving surface (right of center, §4.4 default ~(352,238)).
@@ -665,7 +660,9 @@ final class PaintScene: SKScene {
     /// Feed (0.30–0.62): arrival adds volume continuously, the surface
     /// rises, the splash sits at the real impact. At the end of the
     /// feed the presentation commits (§5.1, 0.70s with the tail): the
-    /// history strip and displayed counts flip to the new band.
+    /// displayed counts flip to the new band. (The pour-order strip
+    /// already refreshed at pour start, as before, and is untouched
+    /// by this pass.)
     private func startFeed() {
         guard let ctx = pourCtx else { return }
         // The fresh band grows in the beaker (never a whole-beaker
@@ -699,8 +696,7 @@ final class PaintScene: SKScene {
             guard let self, let ctx = self.pourCtx else { return }
             // PRESENTATION COMMIT (§5.1, 0.70s): the band has landed.
             // The authoritative state committed once in tapSupply; only
-            // now do the strip and counters show it.
-            self.renderHintStrip()
+            // now do the displayed counters show it.
             self.engine?.setPourInFlight(false)
             if self.holdNextPour {
                 // Freeze mid-pour for the smoke screenshot: the tilted
@@ -965,11 +961,6 @@ final class PaintScene: SKScene {
 
     private func animateHint(color: Int, completion: @escaping () -> Void) {
         guard let engine else { completion(); return }
-        // The hint is the ONE exception to history-only (§2.1): show the
-        // next legal color dimmed + ringed in the history strip until
-        // the player pours (a pour clears it; undo/restart clear it).
-        hintedColor = color
-        renderHintStrip()
         if let i = engine.level.supplyColors.firstIndex(of: color),
            i < supplyNodes.count {
             supplyNodes[i].flash()

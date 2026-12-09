@@ -580,7 +580,6 @@ func utcDate(_ string: String) -> Date {
         precondition(grid6.cols == 3 && grid6.rows == 2 && grid6.tiles.count == 6)
         let grid8 = PourLayout.rackGrid(count: 8)
         precondition(grid8.cols == 4 && grid8.rows == 2 && grid8.tiles.count == 8)
-        precondition(seLayout.historySlot(0).minX < seLayout.historySlot(5).minX)
         // Beaker inside the stage; nozzle + closed end clear the header
         // band (scene y-up: the header is the top 58pt).
         precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 499)
