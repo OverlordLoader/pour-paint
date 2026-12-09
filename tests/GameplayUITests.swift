@@ -111,6 +111,25 @@ final class GameplayUITests: XCTestCase {
     /// Every entry point is tapped and its destination shown; the reward
     /// claim and the unaffordable shop buy are exercised, not just rendered.
     @MainActor
+    func testMixLabOpens() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression", "--ui-reset"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        app.buttons["Play"].tap()
+        let mixLab = app.buttons["mixlab-entry"]
+        XCTAssertTrue(mixLab.waitForExistence(timeout: 10))
+        mixLab.tap()
+        XCTAssertTrue(app.staticTexts["Mix Lab"].waitForExistence(timeout: 10),
+                      "Mix Lab must open from the level select screen")
+        XCTAssertTrue(app.staticTexts["TARGET · BLEND COLOR"].waitForExistence(timeout: 10))
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "mix-lab-blend-tutorial"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
     func testRetentionScreens() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-regression", "--ui-reset"]

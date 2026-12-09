@@ -160,6 +160,27 @@ def main():
                 capture(device_id, shot)
             proof["retention_screens"].append({"screen": name, "launch": launch,
                                                "screenshot": filename, "process_alive": True})
+        # V2 pour visuals: Mix Lab fixtures (blend mid-swirl, 8-source
+        # density, inventory), the settled 3/6 Level 50, and the solved
+        # Level 50 result. The solve capture waits 14s: 0.6s start delay
+        # + six ~0.95s pours + the 2.4s win celebration.
+        proof["v2_screens"] = []
+        v2 = [
+            ("blend", ["--smoke-blend"], "blend.png", 8),
+            ("density", ["--smoke-density"], "density.png", 8),
+            ("inventory", ["--smoke-inventory"], "inventory.png", 8),
+            ("settled-50", ["--smoke-level", "49", "--smoke-settled"], "settled.png", 8),
+            ("result-50", ["--smoke-level", "49", "--smoke-solve"], "result.png", 14),
+        ]
+        for name, args, filename, wait in v2:
+            run("xcrun", "simctl", "terminate", device_id, bundle)
+            launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
+            time.sleep(wait)
+            if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
+                raise RuntimeError(f"Game exited before {name} screenshot")
+            capture_settled(device_id, OUTPUT / filename, attempts=3)
+            proof["v2_screens"].append({"screen": name, "launch": launch,
+                                        "screenshot": filename, "process_alive": True})
         run("xcrun", "simctl", "terminate", device_id, bundle)
         run("xcrun", "simctl", "launch", device_id, bundle,
             "--smoke-level", "0", "--scene-regression")

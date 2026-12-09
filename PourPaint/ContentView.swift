@@ -10,6 +10,9 @@ enum Route: Hashable {
     case endlessHub
     case endlessGame(Int)
     case stats
+    /// Mix Lab fixture (v2 spec §6.3): "pp_blend_tutorial",
+    /// "pp_inventory_advanced" or "pp_density_12".
+    case blendLab(String)
 }
 
 struct ContentView: View {
@@ -39,6 +42,12 @@ struct ContentView: View {
            let level = Int(args[position + 1]),
            (0..<PaintLevelGenerator.totalLevels).contains(level) {
             _path = State(initialValue: [.levels, .game(level)])
+        } else if args.contains("--smoke-blend") {
+            _path = State(initialValue: [.blendLab(BlendFixtures.blendTutorial.id)])
+        } else if args.contains("--smoke-density") {
+            _path = State(initialValue: [.blendLab(BlendFixtures.density12.id)])
+        } else if args.contains("--smoke-inventory") {
+            _path = State(initialValue: [.blendLab(BlendFixtures.inventoryAdvanced.id)])
         } else if args.contains("--smoke-daily") {
             _path = State(initialValue: [.daily])
         } else if args.contains("--smoke-rewards") {
@@ -218,6 +227,8 @@ struct ContentView: View {
                         .id("endless-\(n)")
                 case .stats:
                     StatsView()
+                case .blendLab(let id):
+                    BlendLabView(fixtureID: id)
                 }
             }
             .sheet(isPresented: $showHowTo) { howToSheet }

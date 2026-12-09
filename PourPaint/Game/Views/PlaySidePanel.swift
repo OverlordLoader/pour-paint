@@ -22,12 +22,14 @@ struct PlaySidePanel: View {
     var onRestart: () -> Void
 
     var body: some View {
-        // The panel must fit the 375pt landscape height at first paint:
-        // the 2x2 control grid pushed the second row below the fold, so
-        // the controls are one row of four. ScrollView stays as a safety
-        // net for larger text sizes, not as the layout.
+        // The panel must fit the 375pt landscape height at first paint
+        // with Blobbi FULLY visible (v2 spec §2.2: Blobbi y374–425 in the
+        // 800×450 DU dock): 160pt wide, compact cards, no net height
+        // added by any row. ScrollView stays as a safety net for larger
+        // text sizes, not as the layout — at default metrics everything
+        // fits without scrolling.
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 questCard
                 nextCard
                 streakRow
@@ -38,7 +40,7 @@ struct PlaySidePanel: View {
             }
             .padding(8)
         }
-        .frame(width: 188)
+        .frame(width: 160)
         .background(Color(hex: 0x241640))
         .overlay(
             Rectangle().fill(Color.white.opacity(0.10)).frame(width: 1),
@@ -51,23 +53,32 @@ struct PlaySidePanel: View {
     // MARK: - Quest
 
     private var questCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(questEyebrow)
-                .font(.caption2.bold())
-                .foregroundColor(Color(hex: 0xFFD60A))
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Text(questEyebrow)
+                    .font(.caption2.bold())
+                    .foregroundColor(Color(hex: 0xFFD60A))
+                Spacer()
+                // V2 spec §6.2 — the mode label lives in the quest area.
+                Text(engine.modeLabel)
+                    .font(.caption2.bold())
+                    .foregroundColor(Color(hex: 0x3AB6FF))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
             Text(engine.displayTitle)
                 .font(.headline)
                 .foregroundColor(.white)
             ProgressView(
-                value: Double(engine.canvas.count),
+                value: Double(engine.displayedBands),
                 total: Double(max(engine.level.target.count, 1))
             )
             .tint(Color(hex: 0xFFD60A))
-            Text("\(engine.canvas.count)/\(engine.level.target.count) bands · \(engine.poursUsed) pours · Par \(engine.par)")
+            Text("\(engine.displayedBands)/\(engine.level.target.count) bands · \(engine.displayedPours) pours · Par \(engine.par)\(engine.pourInFlight ? " · pouring…" : "")")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.75))
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .minimumScaleFactor(0.8)
             if let stuck = engine.stuckReason, !engine.isChallenge {
                 // MATCH 11 — stuck means "must undo", never "must pay".
                 // On challenge levels the fail state pre-empts this.
@@ -127,12 +138,14 @@ struct PlaySidePanel: View {
     }
 
     /// Challenge status line: one heart glyph per heart held, then the
-    /// count and the hard-limit pours. At 3 hearts this reads
-    /// "♥♥♥ 3 hearts · 0/6 pours (hard limit)".
+    /// count and the hard-limit pours. The "(hard limit)" parenthetical
+    /// truncated at the panel edge, so it is dropped — the hard limit is
+    /// already implied by the challenge rules. Reads e.g.
+    /// "♥♥♥ 3 hearts · 0/6 pours".
     private var challengeHeartsLine: String {
         let glyphs = String(repeating: "♥", count: max(retention.challengeHearts, 0))
         let prefix = glyphs.isEmpty ? "" : glyphs + " "
-        return "\(prefix)\(retention.challengeHearts) hearts · \(engine.poursUsed)/\(engine.pourLimit) pours (hard limit)"
+        return "\(prefix)\(retention.challengeHearts) hearts · \(engine.displayedPours)/\(engine.pourLimit) pours"
     }
 
     // MARK: - Next unlock
@@ -145,9 +158,14 @@ struct PlaySidePanel: View {
             Text(nextUnlockText)
                 .font(.subheadline.bold())
                 .foregroundColor(.white)
-            Text("Rewards: Day \(retention.rewardTrackDay) of 7")
+            // V2 spec §6.4 — mastery rank and the next milestone stay
+            // visible during play (unique completed artworks only;
+            // replays never inflate it).
+            Text(PaletteRank.line(forCompleted: completedCount))
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
@@ -224,7 +242,7 @@ struct PlaySidePanel: View {
                     .foregroundColor(.white.opacity(0.6))
             }
             .padding(.horizontal, 4)
-            .frame(height: 40)
+            .frame(height: 36)
             .background(Color.white.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
@@ -248,7 +266,7 @@ struct PlaySidePanel: View {
                     .foregroundColor(.white.opacity(0.6))
             }
             .padding(.horizontal, 4)
-            .frame(height: 40)
+            .frame(height: 36)
             .background(Color.white.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }

@@ -73,6 +73,9 @@ final class BeakerNode: BoardTubeNode {
     private let height: CGFloat
     private let finish: Cosmetic
     private var bandLayer: SKNode!
+    /// Empty-state interior tint (hidden once paint lands) and the
+    /// foreground glass (ticks + highlights, drawn OVER the fill, §4.1).
+    private var emptyTint: SKShapeNode!
 
     init(width: CGFloat, height: CGFloat, finish: Cosmetic) {
         self.width = width
@@ -93,6 +96,43 @@ final class BeakerNode: BoardTubeNode {
             glass.zPosition = 0
             addChild(glass)
         }
+        // Empty glass reads as glass, not as a missing render: a faint
+        // lavender interior tint, visible only while the beaker is empty.
+        let tintRect = CGRect(x: -width / 2 + 8, y: 8, width: width - 16, height: height - 16)
+        let tint = SKShapeNode(rect: tintRect, cornerRadius: width * 0.22)
+        tint.fillColor = UIColor(hex: 0xB6E8FF).withAlphaComponent(0.06)
+        tint.strokeColor = .clear
+        tint.zPosition = 0.5
+        addChild(tint)
+        emptyTint = tint
+        // Foreground glass: unit ticks at the real band boundaries
+        // (right side) + a soft left highlight + thin glint. z 5, above
+        // the fill, so reflections overlay the paint (§4.1).
+        let glassLayer = SKNode()
+        glassLayer.zPosition = 5
+        for boundary in 1...6 {
+            let rect = BatchOne.beakerBandRect(band: min(boundary, 5))
+            let y = boundary <= 5 ? rect.minY * height : rect.maxY * height
+            let tick = SKShapeNode(rect: CGRect(x: width * 0.36, y: y - 1,
+                                                width: width * 0.09, height: 2),
+                                   cornerRadius: 1)
+            tick.fillColor = UIColor(white: 1, alpha: 0.5)
+            tick.strokeColor = .clear
+            glassLayer.addChild(tick)
+        }
+        let highlight = SKShapeNode(rect: CGRect(x: -width / 2 + 5, y: 14,
+                                                 width: 6, height: height - 28),
+                                    cornerRadius: 3)
+        highlight.fillColor = UIColor(white: 1, alpha: 0.22)
+        highlight.strokeColor = .clear
+        glassLayer.addChild(highlight)
+        let glint = SKShapeNode(rect: CGRect(x: -width / 2 + 14, y: 18,
+                                             width: 2, height: height - 36),
+                                cornerRadius: 1)
+        glint.fillColor = UIColor(white: 1, alpha: 0.5)
+        glint.strokeColor = .clear
+        glassLayer.addChild(glint)
+        addChild(glassLayer)
         bandLayer = SKNode()
         bandLayer.zPosition = 1
         addChild(bandLayer)
@@ -102,11 +142,28 @@ final class BeakerNode: BoardTubeNode {
 
     override func render(_ bands: [Int], palette: [GameColor]) {
         bandLayer.removeAllChildren()
+        emptyTint.isHidden = !bands.isEmpty
         for (j, colorId) in bands.enumerated() {
             let rect = BatchOne.beakerBandRect(band: j)
             BatchOneNodes.addBand(to: bandLayer, colorId: colorId, palette: palette,
                                   unitRect: rect, size: CGSize(width: width, height: height),
                                   finishID: finish.id)
+        }
+        // One free top meniscus on the settled stack (§4.2). Internal
+        // boundaries get no exposed surface.
+        if let top = bands.indices.last {
+            let rect = BatchOne.beakerBandRect(band: top)
+            let frame = CGRect(x: -width / 2 + rect.minX * width,
+                               y: rect.minY * height,
+                               width: rect.width * width,
+                               height: rect.height * height)
+            let meniscus = SKShapeNode(ellipseOf: CGSize(width: frame.width * 0.72, height: 7))
+            meniscus.name = "meniscus"
+            meniscus.position = CGPoint(x: frame.midX, y: frame.maxY - 3)
+            meniscus.fillColor = UIColor(white: 1, alpha: 0.45)
+            meniscus.strokeColor = .clear
+            meniscus.zPosition = 2
+            bandLayer.addChild(meniscus)
         }
     }
 
@@ -123,6 +180,9 @@ final class BeakerNode: BoardTubeNode {
                            height: rect.height * size.height)
         let color = palette[colorId % palette.count]
         guard let tex = BatchOne.bandTexture(for: colorId) else {
+            // Procedural fallback: the old top's meniscus is now an
+            // internal boundary, so drop it with the old surface.
+            bandLayer.children.filter { $0.name == "meniscus" }.forEach { $0.removeFromParent() }
             BatchOneNodes.addBand(to: bandLayer, colorId: colorId, palette: palette,
                                   unitRect: rect, size: size, finishID: finish.id)
             return
@@ -141,18 +201,26 @@ final class BeakerNode: BoardTubeNode {
         ])
         grow.timingMode = .easeOut
         band.run(grow)
-        let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        mark.text = String(colorId + 1)
-        mark.fontSize = min(14, frame.height * 0.6)
-        mark.fontColor = BatchOneNodes.luminanceTextColor(for: color)
-        mark.verticalAlignmentMode = .center
-        mark.position = CGPoint(x: frame.midX, y: frame.midY)
-        mark.zPosition = 3
-        mark.alpha = 0
-        bandLayer.addChild(mark)
-        mark.run(.fadeAlpha(to: 1, duration: duration))
+        // Numerals only in color-ID accessibility mode (§4.2 default:
+        // color-first, no digits in the liquid).
+        if ProgressStore.shared.colorIDsEnabled {
+            let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            mark.text = String(colorId + 1)
+            mark.fontSize = min(14, frame.height * 0.6)
+            mark.fontColor = BatchOneNodes.luminanceTextColor(for: color)
+            mark.verticalAlignmentMode = .center
+            mark.position = CGPoint(x: frame.midX, y: frame.midY)
+            mark.zPosition = 3
+            mark.alpha = 0
+            bandLayer.addChild(mark)
+            mark.run(.fadeAlpha(to: 1, duration: duration))
+        }
+        // The previous top band's meniscus is now an internal boundary:
+        // remove it before adding the fresh top surface.
+        bandLayer.children.filter { $0.name == "meniscus" }.forEach { $0.removeFromParent() }
         // Meniscus: a pale rounded surface on the fresh band's top.
         let meniscus = SKShapeNode(ellipseOf: CGSize(width: frame.width * 0.72, height: 7))
+        meniscus.name = "meniscus"
         meniscus.position = CGPoint(x: frame.midX, y: frame.maxY - 3)
         meniscus.fillColor = UIColor(white: 1, alpha: 0.45)
         meniscus.strokeColor = .clear
@@ -215,17 +283,22 @@ final class SupplyTubeNode: BoardTubeNode {
             addChild(tube)
         }
 
-        // Number pill: the color id + 1, the same number the bands carry.
+        // Pill: the color number in color-ID accessibility mode;
+        // otherwise a solid swatch of the color with its distinct shape
+        // symbol (§4.2: color-first default, no black numerals).
+        // The pill is built once; toggling the setting rebuilds the
+        // board on the next level / resize.
+        let colorIDsOn = ProgressStore.shared.colorIDsEnabled
         let pill = SKShapeNode(rect: CGRect(x: -11, y: 0, width: 22, height: pillH),
                                cornerRadius: pillH / 2)
-        pill.fillColor = UIColor(white: 1, alpha: 0.92)
+        pill.fillColor = colorIDsOn ? UIColor(white: 1, alpha: 0.92) : color.skColor
         pill.strokeColor = .clear
         pill.zPosition = 2
         addChild(pill)
         let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        mark.text = String(colorId + 1)
+        mark.text = colorIDsOn ? String(colorId + 1) : color.symbol
         mark.fontSize = 10
-        mark.fontColor = .black
+        mark.fontColor = colorIDsOn ? .black : BatchOneNodes.luminanceTextColor(for: color)
         mark.verticalAlignmentMode = .center
         mark.position = CGPoint(x: 0, y: pillH / 2)
         mark.zPosition = 3
@@ -233,6 +306,33 @@ final class SupplyTubeNode: BoardTubeNode {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+    /// The "in use" ghost (§2.1): while this supply is pouring, its slot
+    /// stays occupied — dimmed with a dashed outline — so it reads as an
+    /// intentional ghost, never a broken empty slot.
+    private var ghostNode: SKShapeNode?
+
+    func setGhost(_ ghost: Bool) {
+        alpha = ghost ? 0.35 : 1.0
+        if ghost {
+            if ghostNode == nil {
+                let rect = CGRect(x: -imageSize / 2 - 4, y: -4,
+                                  width: imageSize + 8, height: tubeH + 8)
+                let base = CGPath(rect: rect, transform: nil)
+                let dashed = base.copy(dashingWithPhase: 0, lengths: [6, 5]) ?? base
+                let outline = SKShapeNode(path: dashed)
+                outline.fillColor = .clear
+                outline.strokeColor = UIColor(white: 1, alpha: 0.6)
+                outline.lineWidth = 2
+                outline.zPosition = 4
+                ghostNode = outline
+                addChild(outline)
+            }
+            ghostNode?.isHidden = false
+        } else {
+            ghostNode?.isHidden = true
+        }
+    }
 
     /// The supply is bottomless and always full: nothing to redraw.
     override func render(_ bands: [Int], palette: [GameColor]) {}
@@ -301,14 +401,18 @@ enum BatchOneNodes {
                 layer.addChild(dot)
             }
         }
-        let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        mark.text = String(colorId + 1)
-        mark.fontSize = min(14, rect.height * 0.6)
-        mark.fontColor = luminanceTextColor(for: color)
-        mark.verticalAlignmentMode = .center
-        mark.position = center
-        mark.zPosition = 3
-        layer.addChild(mark)
+        // Numerals only in color-ID accessibility mode (§4.2 default:
+        // color-first, no digits in the liquid).
+        if ProgressStore.shared.colorIDsEnabled {
+            let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            mark.text = String(colorId + 1)
+            mark.fontSize = min(14, rect.height * 0.6)
+            mark.fontColor = luminanceTextColor(for: color)
+            mark.verticalAlignmentMode = .center
+            mark.position = center
+            mark.zPosition = 3
+            layer.addChild(mark)
+        }
     }
 
     /// Black or white number text, by the band color's luminance

@@ -73,6 +73,12 @@ struct LevelSelectView: View {
                                          subtitle: "Lv \(retention.artistLevel) · \(retention.winStreak)-win streak")
                             }
                             .accessibilityIdentifier("stats-entry")
+                            NavigationLink(value: Route.blendLab(BlendFixtures.blendTutorial.id)) {
+                                entryRow(icon: "flask.fill", color: Color(hex: 0x7ED957),
+                                         title: "Mix Lab",
+                                         subtitle: "Blend, mix & layer — 3 puzzles")
+                            }
+                            .accessibilityIdentifier("mixlab-entry")
                         }
                         .frame(width: 200)
                     }

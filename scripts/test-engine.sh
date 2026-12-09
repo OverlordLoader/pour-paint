@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 mkdir -p .ai/tmp
 swiftc PourPaint/Game/Models.swift PourPaint/Game/LevelGenerator.swift \
   PourPaint/Game/ProgressStore.swift PourPaint/Game/PaintEngine.swift \
+  PourPaint/Game/Palette.swift PourPaint/Game/BlendPuzzles.swift \
+  PourPaint/Game/Views/PourLayout.swift PourPaint/Game/Views/PourStream.swift \
   PourPaint/Game/DailyPuzzle.swift PourPaint/Game/CoinRules.swift \
   PourPaint/Game/Cosmetics.swift PourPaint/Game/RetentionStore.swift \
   tests/EngineRegression.swift -o .ai/tmp/engine-regression

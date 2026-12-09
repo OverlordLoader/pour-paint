@@ -41,6 +41,10 @@ struct GameColor: Identifiable, Equatable, Hashable {
     let id: Int
     let name: String
     let hex: UInt32
+    /// Distinct shape per color (v2 spec §4.2): color-independent
+    /// identification without numerals. Default mode shows the symbol on
+    /// supply pills; numerals appear only in color-ID accessibility mode.
+    let symbol: String
 
     var swiftUIColor: Color { Color(hex: hex) }
     var skColor: SKColor { SKColor(hex: hex) }
@@ -50,19 +54,24 @@ struct GameColor: Identifiable, Equatable, Hashable {
 
 enum Palette {
     static let all: [GameColor] = [
-        GameColor(id: 0, name: "Cherry", hex: 0xFF3B5C),
-        GameColor(id: 1, name: "Tangerine", hex: 0xFF8A00),
-        GameColor(id: 2, name: "Lemon", hex: 0xFFD60A),
-        GameColor(id: 3, name: "Lime", hex: 0x7ED957),
-        GameColor(id: 4, name: "Mint", hex: 0x00C2A8),
-        GameColor(id: 5, name: "Sky", hex: 0x3AB6FF),
-        GameColor(id: 6, name: "Blueberry", hex: 0x5B5FE9),
-        GameColor(id: 7, name: "Grape", hex: 0xA259FF),
-        GameColor(id: 8, name: "Bubblegum", hex: 0xFF5FD2),
-        GameColor(id: 9, name: "Lagoon", hex: 0x00B4D8),
+        GameColor(id: 0, name: "Cherry", hex: 0xFF3B5C, symbol: "●"),
+        GameColor(id: 1, name: "Tangerine", hex: 0xFF8A00, symbol: "▲"),
+        GameColor(id: 2, name: "Lemon", hex: 0xFFD60A, symbol: "■"),
+        GameColor(id: 3, name: "Lime", hex: 0x7ED957, symbol: "◆"),
+        GameColor(id: 4, name: "Mint", hex: 0x00C2A8, symbol: "★"),
+        GameColor(id: 5, name: "Sky", hex: 0x3AB6FF, symbol: "♥"),
+        GameColor(id: 6, name: "Blueberry", hex: 0x5B5FE9, symbol: "♦"),
+        GameColor(id: 7, name: "Grape", hex: 0xA259FF, symbol: "♣"),
+        GameColor(id: 8, name: "Bubblegum", hex: 0xFF5FD2, symbol: "♠"),
+        GameColor(id: 9, name: "Lagoon", hex: 0x00B4D8, symbol: "✚"),
     ]
 
     static func color(id: Int) -> GameColor {
         all[id % all.count]
+    }
+
+    /// Distinct shape for a color id (see GameColor.symbol).
+    static func symbol(id: Int) -> String {
+        color(id: id).symbol
     }
 }

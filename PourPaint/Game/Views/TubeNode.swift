@@ -223,7 +223,11 @@ final class TubeNode: BoardTubeNode {
             mark.verticalAlignmentMode = .center
             mark.position = CGPoint(x: 0, y: y + (segH - 4) / 2)
             mark.zPosition = 2
-            liquidLayer.addChild(mark)
+            // Numerals only in color-ID accessibility mode (§4.2 default:
+            // color-first). The portrait TubeNode path is the same rule.
+            if ProgressStore.shared.colorIDsEnabled {
+                liquidLayer.addChild(mark)
+            }
             if i == bands.count - 1 && finish.id != "finish-matte" {
                 // Bright liquid surface on the top band.
                 let surface = SKShapeNode(ellipseOf: CGSize(width: w - 32, height: 15))

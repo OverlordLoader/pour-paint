@@ -323,7 +323,7 @@ struct GameView: View {
                 Text(engine.displayTitle)
                     .font(.headline)
                     .foregroundColor(.white)
-                Text("\(engine.canvas.count)/\(engine.level.target.count) bands · \(engine.poursUsed) pours · Par \(engine.par)")
+                Text("\(engine.displayedBands)/\(engine.level.target.count) bands · \(engine.displayedPours) pours · Par \(engine.par)\(engine.pourInFlight ? " · pouring…" : "")")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.7))
                 // Hearts + hard-limit pours live in the side panel's

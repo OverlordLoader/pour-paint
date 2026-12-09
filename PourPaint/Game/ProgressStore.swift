@@ -15,6 +15,12 @@ final class ProgressStore: ObservableObject {
     @Published var fastPour: Bool {
         didSet { defaults.set(fastPour, forKey: Keys.fastPour) }
     }
+    /// Color-ID accessibility mode (v2 spec §4.2): when ON, bands,
+    /// target and supply pills carry their color number. Default OFF —
+    /// color-first, with a distinct shape per color instead.
+    @Published var colorIDsEnabled: Bool {
+        didSet { defaults.set(colorIDsEnabled, forKey: Keys.colorIDs) }
+    }
     private let defaults: UserDefaults
 
     private enum Keys {
@@ -22,6 +28,7 @@ final class ProgressStore: ObservableObject {
         static let stars = "pourpaint.stars"
         static let sound = "pourpaint.sound"
         static let fastPour = "pourpaint.fast-pour"
+        static let colorIDs = "pourpaint.color-ids"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -36,6 +43,7 @@ final class ProgressStore: ObservableObject {
         }
         self.soundEnabled = defaults.object(forKey: Keys.sound) as? Bool ?? true
         self.fastPour = defaults.object(forKey: Keys.fastPour) as? Bool ?? false
+        self.colorIDsEnabled = defaults.object(forKey: Keys.colorIDs) as? Bool ?? false
     }
 
     func stars(for level: Int) -> Int { stars[level] ?? 0 }

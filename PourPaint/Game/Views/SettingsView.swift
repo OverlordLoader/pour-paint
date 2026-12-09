@@ -20,6 +20,14 @@ struct SettingsView: View {
                         Toggle("Fast pour animations", isOn: $progress.fastPour)
                     }
                     Section {
+                        Toggle("Color ID numbers on paint", isOn: $progress.colorIDsEnabled)
+                        Text("Off by default: paint is color-first, with a distinct shape per color. Turn on to show each color's number on bands, targets and supply tubes.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } header: {
+                        Text("Accessibility").foregroundColor(.white.opacity(0.6))
+                    }
+                    Section {
                         removeAdsRow
                         boosterRow
                     } header: {

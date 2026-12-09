@@ -7,116 +7,120 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		000000000000000000000001 /* PourPaintApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001E /* PourPaintApp.swift */; };
-		000000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000001F /* ContentView.swift */; };
-		000000000000000000000003 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000020 /* Models.swift */; };
-		000000000000000000000004 /* LevelGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000021 /* LevelGenerator.swift */; };
-		000000000000000000000005 /* PaintEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000022 /* PaintEngine.swift */; };
-		000000000000000000000006 /* ProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* ProgressStore.swift */; };
-		000000000000000000000007 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000024 /* Palette.swift */; };
-		000000000000000000000008 /* SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025 /* SoundManager.swift */; };
-		000000000000000000000009 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000026 /* Haptics.swift */; };
-		00000000000000000000000A /* AdsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000027 /* AdsManager.swift */; };
-		00000000000000000000000B /* StoreManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000028 /* StoreManager.swift */; };
-		00000000000000000000000C /* DailyPuzzle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000029 /* DailyPuzzle.swift */; };
-		00000000000000000000000D /* CoinRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002A /* CoinRules.swift */; };
-		00000000000000000000000E /* Cosmetics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002B /* Cosmetics.swift */; };
-		00000000000000000000000F /* RetentionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002C /* RetentionStore.swift */; };
-		000000000000000000000010 /* BatchOneAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002D /* BatchOneAssets.swift */; };
-		000000000000000000000011 /* TubeNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002E /* TubeNode.swift */; };
-		000000000000000000000012 /* BatchOneNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002F /* BatchOneNodes.swift */; };
-		000000000000000000000013 /* PaintScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000030 /* PaintScene.swift */; };
-		000000000000000000000014 /* GameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000031 /* GameView.swift */; };
-		000000000000000000000015 /* PlaySidePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000032 /* PlaySidePanel.swift */; };
-		000000000000000000000016 /* LevelSelectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000033 /* LevelSelectView.swift */; };
-		000000000000000000000017 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000034 /* SettingsView.swift */; };
-		000000000000000000000018 /* RetentionBits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000035 /* RetentionBits.swift */; };
-		000000000000000000000019 /* DailyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000036 /* DailyView.swift */; };
-		00000000000000000000001A /* RewardTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000037 /* RewardTrackView.swift */; };
-		00000000000000000000001B /* ShopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000038 /* ShopView.swift */; };
-		00000000000000000000001C /* EndlessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000039 /* EndlessView.swift */; };
-		00000000000000000000001D /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003A /* StatsView.swift */; };
-		000000000000000000000043 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000042 /* GoogleMobileAds */; };
-		00000000000000000000003E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003C /* PrivacyInfo.xcprivacy */; };
-		00000000000000000000003F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003D /* Assets.xcassets */; };
+		000000000000000000000001 /* PourPaintApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000022 /* PourPaintApp.swift */; };
+		000000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023 /* ContentView.swift */; };
+		000000000000000000000003 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000024 /* Models.swift */; };
+		000000000000000000000004 /* LevelGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025 /* LevelGenerator.swift */; };
+		000000000000000000000005 /* PaintEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000026 /* PaintEngine.swift */; };
+		000000000000000000000006 /* ProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000027 /* ProgressStore.swift */; };
+		000000000000000000000007 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000028 /* Palette.swift */; };
+		000000000000000000000008 /* SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000029 /* SoundManager.swift */; };
+		000000000000000000000009 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002A /* Haptics.swift */; };
+		00000000000000000000000A /* AdsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002B /* AdsManager.swift */; };
+		00000000000000000000000B /* StoreManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002C /* StoreManager.swift */; };
+		00000000000000000000000C /* DailyPuzzle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002D /* DailyPuzzle.swift */; };
+		00000000000000000000000D /* CoinRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002E /* CoinRules.swift */; };
+		00000000000000000000000E /* Cosmetics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002F /* Cosmetics.swift */; };
+		00000000000000000000000F /* RetentionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000030 /* RetentionStore.swift */; };
+		000000000000000000000010 /* BatchOneAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000031 /* BatchOneAssets.swift */; };
+		000000000000000000000011 /* BlendPuzzles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000032 /* BlendPuzzles.swift */; };
+		000000000000000000000012 /* TubeNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000033 /* TubeNode.swift */; };
+		000000000000000000000013 /* BatchOneNodes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000034 /* BatchOneNodes.swift */; };
+		000000000000000000000014 /* PourLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000035 /* PourLayout.swift */; };
+		000000000000000000000015 /* PourStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000036 /* PourStream.swift */; };
+		000000000000000000000016 /* PaintScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000037 /* PaintScene.swift */; };
+		000000000000000000000017 /* GameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000038 /* GameView.swift */; };
+		000000000000000000000018 /* PlaySidePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000039 /* PlaySidePanel.swift */; };
+		000000000000000000000019 /* BlendLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003A /* BlendLabView.swift */; };
+		00000000000000000000001A /* LevelSelectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003B /* LevelSelectView.swift */; };
+		00000000000000000000001B /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003C /* SettingsView.swift */; };
+		00000000000000000000001C /* RetentionBits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003D /* RetentionBits.swift */; };
+		00000000000000000000001D /* DailyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003E /* DailyView.swift */; };
+		00000000000000000000001E /* RewardTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003F /* RewardTrackView.swift */; };
+		00000000000000000000001F /* ShopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000040 /* ShopView.swift */; };
+		000000000000000000000020 /* EndlessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000041 /* EndlessView.swift */; };
+		000000000000000000000021 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000042 /* StatsView.swift */; };
+		00000000000000000000004B /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 00000000000000000000004A /* GoogleMobileAds */; };
+		000000000000000000000046 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000044 /* PrivacyInfo.xcprivacy */; };
+		000000000000000000000047 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000045 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		00000000000000000000001E /* PourPaintApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PourPaintApp.swift; sourceTree = "<group>"; };
-		00000000000000000000001F /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		000000000000000000000020 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
-		000000000000000000000021 /* LevelGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelGenerator.swift; sourceTree = "<group>"; };
-		000000000000000000000022 /* PaintEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintEngine.swift; sourceTree = "<group>"; };
-		000000000000000000000023 /* ProgressStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressStore.swift; sourceTree = "<group>"; };
-		000000000000000000000024 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
-		000000000000000000000025 /* SoundManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundManager.swift; sourceTree = "<group>"; };
-		000000000000000000000026 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
-		000000000000000000000027 /* AdsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsManager.swift; sourceTree = "<group>"; };
-		000000000000000000000028 /* StoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreManager.swift; sourceTree = "<group>"; };
-		000000000000000000000029 /* DailyPuzzle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyPuzzle.swift; sourceTree = "<group>"; };
-		00000000000000000000002A /* CoinRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoinRules.swift; sourceTree = "<group>"; };
-		00000000000000000000002B /* Cosmetics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cosmetics.swift; sourceTree = "<group>"; };
-		00000000000000000000002C /* RetentionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetentionStore.swift; sourceTree = "<group>"; };
-		00000000000000000000002D /* BatchOneAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchOneAssets.swift; sourceTree = "<group>"; };
-		00000000000000000000002E /* TubeNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TubeNode.swift; sourceTree = "<group>"; };
-		00000000000000000000002F /* BatchOneNodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchOneNodes.swift; sourceTree = "<group>"; };
-		000000000000000000000030 /* PaintScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintScene.swift; sourceTree = "<group>"; };
-		000000000000000000000031 /* GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameView.swift; sourceTree = "<group>"; };
-		000000000000000000000032 /* PlaySidePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaySidePanel.swift; sourceTree = "<group>"; };
-		000000000000000000000033 /* LevelSelectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelSelectView.swift; sourceTree = "<group>"; };
-		000000000000000000000034 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		000000000000000000000035 /* RetentionBits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetentionBits.swift; sourceTree = "<group>"; };
-		000000000000000000000036 /* DailyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyView.swift; sourceTree = "<group>"; };
-		000000000000000000000037 /* RewardTrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewardTrackView.swift; sourceTree = "<group>"; };
-		000000000000000000000038 /* ShopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopView.swift; sourceTree = "<group>"; };
-		000000000000000000000039 /* EndlessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndlessView.swift; sourceTree = "<group>"; };
-		00000000000000000000003A /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
-		00000000000000000000003B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		00000000000000000000003C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		00000000000000000000003D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = wrapper.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		000000000000000000000040 /* PourPaint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PourPaint.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000022 /* PourPaintApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PourPaintApp.swift; sourceTree = "<group>"; };
+		000000000000000000000023 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		000000000000000000000024 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		000000000000000000000025 /* LevelGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelGenerator.swift; sourceTree = "<group>"; };
+		000000000000000000000026 /* PaintEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintEngine.swift; sourceTree = "<group>"; };
+		000000000000000000000027 /* ProgressStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressStore.swift; sourceTree = "<group>"; };
+		000000000000000000000028 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
+		000000000000000000000029 /* SoundManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundManager.swift; sourceTree = "<group>"; };
+		00000000000000000000002A /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+		00000000000000000000002B /* AdsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsManager.swift; sourceTree = "<group>"; };
+		00000000000000000000002C /* StoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreManager.swift; sourceTree = "<group>"; };
+		00000000000000000000002D /* DailyPuzzle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyPuzzle.swift; sourceTree = "<group>"; };
+		00000000000000000000002E /* CoinRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoinRules.swift; sourceTree = "<group>"; };
+		00000000000000000000002F /* Cosmetics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cosmetics.swift; sourceTree = "<group>"; };
+		000000000000000000000030 /* RetentionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetentionStore.swift; sourceTree = "<group>"; };
+		000000000000000000000031 /* BatchOneAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchOneAssets.swift; sourceTree = "<group>"; };
+		000000000000000000000032 /* BlendPuzzles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlendPuzzles.swift; sourceTree = "<group>"; };
+		000000000000000000000033 /* TubeNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TubeNode.swift; sourceTree = "<group>"; };
+		000000000000000000000034 /* BatchOneNodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchOneNodes.swift; sourceTree = "<group>"; };
+		000000000000000000000035 /* PourLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PourLayout.swift; sourceTree = "<group>"; };
+		000000000000000000000036 /* PourStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PourStream.swift; sourceTree = "<group>"; };
+		000000000000000000000037 /* PaintScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintScene.swift; sourceTree = "<group>"; };
+		000000000000000000000038 /* GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameView.swift; sourceTree = "<group>"; };
+		000000000000000000000039 /* PlaySidePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaySidePanel.swift; sourceTree = "<group>"; };
+		00000000000000000000003A /* BlendLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlendLabView.swift; sourceTree = "<group>"; };
+		00000000000000000000003B /* LevelSelectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelSelectView.swift; sourceTree = "<group>"; };
+		00000000000000000000003C /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		00000000000000000000003D /* RetentionBits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetentionBits.swift; sourceTree = "<group>"; };
+		00000000000000000000003E /* DailyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyView.swift; sourceTree = "<group>"; };
+		00000000000000000000003F /* RewardTrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewardTrackView.swift; sourceTree = "<group>"; };
+		000000000000000000000040 /* ShopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopView.swift; sourceTree = "<group>"; };
+		000000000000000000000041 /* EndlessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndlessView.swift; sourceTree = "<group>"; };
+		000000000000000000000042 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
+		000000000000000000000043 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		000000000000000000000044 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		000000000000000000000045 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = wrapper.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		000000000000000000000048 /* PourPaint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PourPaint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		00000000000000000000004A /* Frameworks */ = {
+		000000000000000000000052 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				000000000000000000000043 /* GoogleMobileAds in Frameworks */,
+				00000000000000000000004B /* GoogleMobileAds in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		000000000000000000000044 = {
+		00000000000000000000004C = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000045 /* PourPaint */,
-				000000000000000000000048 /* Products */,
+				00000000000000000000004D /* PourPaint */,
+				000000000000000000000050 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		000000000000000000000045 /* PourPaint */ = {
+		00000000000000000000004D /* PourPaint */ = {
 			isa = PBXGroup;
 			children = (
-				00000000000000000000001E,
-				00000000000000000000001F,
-				00000000000000000000003B,
-				00000000000000000000003C,
-				00000000000000000000003D,
-				000000000000000000000046,
+				000000000000000000000022,
+				000000000000000000000023,
+				000000000000000000000043,
+				000000000000000000000044,
+				000000000000000000000045,
+				00000000000000000000004E,
 			);
 			path = PourPaint;
 			sourceTree = "<group>";
 		};
-		000000000000000000000046 /* Game */ = {
+		00000000000000000000004E /* Game */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000020,
-				000000000000000000000021,
-				000000000000000000000022,
-				000000000000000000000023,
 				000000000000000000000024,
 				000000000000000000000025,
 				000000000000000000000026,
@@ -127,19 +131,19 @@
 				00000000000000000000002B,
 				00000000000000000000002C,
 				00000000000000000000002D,
-				000000000000000000000047,
-			);
-			path = Game;
-			sourceTree = "<group>";
-		};
-		000000000000000000000047 /* Views */ = {
-			isa = PBXGroup;
-			children = (
 				00000000000000000000002E,
 				00000000000000000000002F,
 				000000000000000000000030,
 				000000000000000000000031,
 				000000000000000000000032,
+				00000000000000000000004F,
+			);
+			path = Game;
+			sourceTree = "<group>";
+		};
+		00000000000000000000004F /* Views */ = {
+			isa = PBXGroup;
+			children = (
 				000000000000000000000033,
 				000000000000000000000034,
 				000000000000000000000035,
@@ -148,14 +152,22 @@
 				000000000000000000000038,
 				000000000000000000000039,
 				00000000000000000000003A,
+				00000000000000000000003B,
+				00000000000000000000003C,
+				00000000000000000000003D,
+				00000000000000000000003E,
+				00000000000000000000003F,
+				000000000000000000000040,
+				000000000000000000000041,
+				000000000000000000000042,
 			);
 			path = Views;
 			sourceTree = "<group>";
 		};
-		000000000000000000000048 /* Products */ = {
+		000000000000000000000050 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000040 /* PourPaint.app */,
+				000000000000000000000048 /* PourPaint.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -163,13 +175,13 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		00000000000000000000004C /* PourPaint */ = {
+		000000000000000000000054 /* PourPaint */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 000000000000000000000053 /* Build configuration list for PBXNativeTarget "PourPaint" */;
+			buildConfigurationList = 00000000000000000000005B /* Build configuration list for PBXNativeTarget "PourPaint" */;
 			buildPhases = (
-				000000000000000000000049 /* Sources */,
-				00000000000000000000004A /* Frameworks */,
-				00000000000000000000004B /* Resources */,
+				000000000000000000000051 /* Sources */,
+				000000000000000000000052 /* Frameworks */,
+				000000000000000000000053 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -177,24 +189,24 @@
 			);
 			name = PourPaint;
 			productName = PourPaint;
-			productReference = 000000000000000000000040 /* PourPaint.app */;
+			productReference = 000000000000000000000048 /* PourPaint.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		00000000000000000000004D /* Project object */ = {
+		000000000000000000000055 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					00000000000000000000004C = {
+					000000000000000000000054 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
 			};
-			buildConfigurationList = 000000000000000000000052 /* Build configuration list for PBXProject "PourPaint" */;
+			buildConfigurationList = 00000000000000000000005A /* Build configuration list for PBXProject "PourPaint" */;
 			compatibilityVersion = "Xcode 16.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -202,33 +214,33 @@
 				en,
 				Base,
 			);
-			mainGroup = 000000000000000000000044;
+			mainGroup = 00000000000000000000004C;
 			packageReferences = (
-				000000000000000000000041 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+				000000000000000000000049 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 			);
-			productRefGroup = 000000000000000000000048 /* Products */;
+			productRefGroup = 000000000000000000000050 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				00000000000000000000004C /* PourPaint */,
+				000000000000000000000054 /* PourPaint */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		00000000000000000000004B /* Resources */ = {
+		000000000000000000000053 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				00000000000000000000003E /* PrivacyInfo.xcprivacy in Resources */,
-				00000000000000000000003F /* Assets.xcassets in Resources */,
+				000000000000000000000046 /* PrivacyInfo.xcprivacy in Resources */,
+				000000000000000000000047 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		000000000000000000000049 /* Sources */ = {
+		000000000000000000000051 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -248,26 +260,30 @@
 				00000000000000000000000E /* Cosmetics.swift in Sources */,
 				00000000000000000000000F /* RetentionStore.swift in Sources */,
 				000000000000000000000010 /* BatchOneAssets.swift in Sources */,
-				000000000000000000000011 /* TubeNode.swift in Sources */,
-				000000000000000000000012 /* BatchOneNodes.swift in Sources */,
-				000000000000000000000013 /* PaintScene.swift in Sources */,
-				000000000000000000000014 /* GameView.swift in Sources */,
-				000000000000000000000015 /* PlaySidePanel.swift in Sources */,
-				000000000000000000000016 /* LevelSelectView.swift in Sources */,
-				000000000000000000000017 /* SettingsView.swift in Sources */,
-				000000000000000000000018 /* RetentionBits.swift in Sources */,
-				000000000000000000000019 /* DailyView.swift in Sources */,
-				00000000000000000000001A /* RewardTrackView.swift in Sources */,
-				00000000000000000000001B /* ShopView.swift in Sources */,
-				00000000000000000000001C /* EndlessView.swift in Sources */,
-				00000000000000000000001D /* StatsView.swift in Sources */,
+				000000000000000000000011 /* BlendPuzzles.swift in Sources */,
+				000000000000000000000012 /* TubeNode.swift in Sources */,
+				000000000000000000000013 /* BatchOneNodes.swift in Sources */,
+				000000000000000000000014 /* PourLayout.swift in Sources */,
+				000000000000000000000015 /* PourStream.swift in Sources */,
+				000000000000000000000016 /* PaintScene.swift in Sources */,
+				000000000000000000000017 /* GameView.swift in Sources */,
+				000000000000000000000018 /* PlaySidePanel.swift in Sources */,
+				000000000000000000000019 /* BlendLabView.swift in Sources */,
+				00000000000000000000001A /* LevelSelectView.swift in Sources */,
+				00000000000000000000001B /* SettingsView.swift in Sources */,
+				00000000000000000000001C /* RetentionBits.swift in Sources */,
+				00000000000000000000001D /* DailyView.swift in Sources */,
+				00000000000000000000001E /* RewardTrackView.swift in Sources */,
+				00000000000000000000001F /* ShopView.swift in Sources */,
+				000000000000000000000020 /* EndlessView.swift in Sources */,
+				000000000000000000000021 /* StatsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		000000000000000000000041 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+		000000000000000000000049 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
 			requirement = {
@@ -278,15 +294,15 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		000000000000000000000042 /* GoogleMobileAds */ = {
+		00000000000000000000004A /* GoogleMobileAds */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 000000000000000000000041 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
+			package = 000000000000000000000049 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
 			productName = GoogleMobileAds;
 		};
 /* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
-		00000000000000000000004E /* Debug */ = {
+		000000000000000000000056 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -305,7 +321,7 @@
 			};
 			name = Debug;
 		};
-		00000000000000000000004F /* Release */ = {
+		000000000000000000000057 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -324,7 +340,7 @@
 			};
 			name = Release;
 		};
-		000000000000000000000050 /* Debug */ = {
+		000000000000000000000058 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -355,7 +371,7 @@
 			};
 			name = Debug;
 		};
-		000000000000000000000051 /* Release */ = {
+		000000000000000000000059 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -389,25 +405,25 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		000000000000000000000052 /* Build configuration list for PBXProject "PourPaint" */ = {
+		00000000000000000000005A /* Build configuration list for PBXProject "PourPaint" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				00000000000000000000004E /* Debug */,
-				00000000000000000000004F /* Release */,
+				000000000000000000000056 /* Debug */,
+				000000000000000000000057 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		000000000000000000000053 /* Build configuration list for PBXNativeTarget "PourPaint" */ = {
+		00000000000000000000005B /* Build configuration list for PBXNativeTarget "PourPaint" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				000000000000000000000050 /* Debug */,
-				000000000000000000000051 /* Release */,
+				000000000000000000000058 /* Debug */,
+				000000000000000000000059 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};
-	rootObject = 00000000000000000000004D /* Project object */;
+	rootObject = 000000000000000000000055 /* Project object */;
 }

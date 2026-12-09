@@ -1,0 +1,136 @@
+import CoreGraphics
+
+// MARK: - V2 spec §2.2–2.3: measured landscape layout.
+//
+// The reference stage is 800 × 450 design units (DU), origin top-left,
+// x right, y down — header, target card, beaker, pouring bay, right
+// supply rack, bottom history strip, and the side dock. The SpriteKit
+// scene owns the stage (dock included in the 800 DU width is a SwiftUI
+// panel in this app, so the scene maps the 614 DU-wide stage region:
+// target + beaker + rack + history). The mapper converts design coords
+// to scene coords (y-up) once, with one uniform scale, centered.
+//
+// Deviation, documented: the rack tile is 56 DU wide on a 57 DU pitch
+// (spec §2.2: 54 DU). On the smallest supported landscape play area
+// (iPhone SE, 499 × 375 pt after the 168 pt side panel) a 54 DU tile
+// scales to 43.9 pt — under the 44 pt minimum touch target. 56 DU
+// scales to 45.5 pt and keeps the pitch.
+
+struct PourLayout {
+    /// Stage width in DU (the 800 DU reference minus the dock).
+    static let stageWidth: CGFloat = 614
+    static let stageHeight: CGFloat = 450
+
+    let scale: CGFloat
+    /// Scene coords of design (0, 0) — top-left of the stage.
+    let originX: CGFloat
+    let originY: CGFloat
+
+    static func make(for size: CGSize) -> PourLayout {
+        let scale = min(size.width / stageWidth, size.height / stageHeight)
+        return PourLayout(
+            scale: scale,
+            originX: (size.width - stageWidth * scale) / 2,
+            originY: (size.height - stageHeight * scale) / 2)
+    }
+
+    /// Design point (y-down) → scene point (y-up).
+    func point(x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: originX + x * scale, y: originY + (Self.stageHeight - y) * scale)
+    }
+
+    func size(_ width: CGFloat, _ height: CGFloat) -> CGSize {
+        CGSize(width: width * scale, height: height * scale)
+    }
+
+    /// Design rect (x, y, w, h, y-down) → scene rect (y-up).
+    func rect(x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CGRect {
+        let bottomLeft = point(x: x, y + height)
+        return CGRect(origin: bottomLeft, size: size(width, height))
+    }
+
+    // MARK: - Named regions (§2.2)
+
+    /// Target card (20,100,142,225). The Batch 1 card art is square, so
+    /// the card is drawn square at the spec width; the height is the
+    /// art's, not the spec's 225 DU.
+    var targetCardRect: CGRect { rect(x: 20, 100, 142, 142) }
+
+    /// Main beaker outer (214,117,192,213); mouth center (310,130).
+    var beakerRect: CGRect { rect(x: 214, 117, 192, 213) }
+    var beakerMouthCenter: CGPoint { point(x: 310, 130) }
+
+    /// Pouring bay (349,59,251,108): nozzle center (376,109), closed-end
+    /// center (462,79). The active bottle lives here, clear of the
+    /// canvas label (ends x345) and the header (ends y58).
+    var nozzleCenter: CGPoint { point(x: 376, 109) }
+    var closedEndCenter: CGPoint { point(x: 462, 79) }
+
+    /// Canvas label rect center (205,68,140,20) — left of the bay, never
+    /// overlapped by the tube.
+    var canvasLabelCenter: CGPoint { point(x: 275, 78) }
+    /// Target label center, above the card.
+    var targetLabelCenter: CGPoint { point(x: 91, 88) }
+    /// Rack heading center (514,166).
+    var rackLabelCenter: CGPoint { point(x: 514, 166) }
+
+    /// Progress/history strip (20,350,580,82).
+    var historyRect: CGRect { rect(x: 20, 350, 580, 82) }
+    /// Six history slots: x36 + 67i, y380, 54 × 33 DU.
+    func historySlot(_ index: Int) -> CGRect {
+        rect(x: 36 + CGFloat(index) * 67, 380, 54, 33)
+    }
+    /// History title anchor (left edge, x34 y369) and status anchor
+    /// (x490–588, centered ~539, y396).
+    var historyTitlePoint: CGPoint { point(x: 34, 369) }
+    var historyStatusCenter: CGPoint { point(x: 539, 396) }
+
+    // MARK: - Supply rack (§2.2)
+
+    /// Rack grid for `count` sources, in design coords (y-down).
+    /// 1–3 sources: one row. 4–6: 3 cols × 2 rows, pitch 57 × 78, tiles
+    /// 56 × 73 at (428,175). 7–8: 4 cols × 2 rows, pitch 46 × 78, tiles
+    /// 44 × 73 at (416,175). 9–10: paged, 8 per page (same 4 × 2 grid).
+    /// Returns tile rects in supply order (row-major), plus paging info.
+    static func rackGrid(count: Int) -> (tiles: [CGRect], cols: Int, rows: Int, pageSize: Int) {
+        let rows: Int
+        let cols: Int
+        let tileW: CGFloat
+        let tileH: CGFloat = 73
+        let pitchX: CGFloat
+        let pitchY: CGFloat = 78
+        let originX: CGFloat
+        let originY: CGFloat = 175
+        switch count {
+        case ...3:
+            rows = 1; cols = max(count, 1); tileW = 56; pitchX = 57; originX = 428
+        case 4...6:
+            rows = 2; cols = 3; tileW = 56; pitchX = 57; originX = 428
+        default:
+            rows = 2; cols = 4; tileW = 44; pitchX = 46; originX = 416
+        }
+        let pageSize = cols * rows
+        let shown = min(count, pageSize)
+        var tiles: [CGRect] = []
+        for i in 0..<shown {
+            let col = i % cols
+            let row = i / cols
+            tiles.append(CGRect(x: originX + CGFloat(col) * pitchX,
+                                y: originY + CGFloat(row) * pitchY,
+                                width: tileW, height: tileH))
+        }
+        return (tiles, cols, rows, pageSize)
+    }
+
+    /// Smallest rack tile hit width (pt) for a scene of this size, at the
+    /// densest grid (8 sources, 44 DU tiles). Must stay ≥ 44 pt.
+    func minRackTileHitWidth() -> CGFloat {
+        44 * scale
+    }
+
+    /// Rack tile hit width (pt) for a given source count.
+    func rackTileHitWidth(count: Int) -> CGFloat {
+        let tileW = Self.rackGrid(count: count).tiles.first?.width ?? 56
+        return tileW * scale
+    }
+}

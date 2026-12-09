@@ -26,6 +26,33 @@ final class PaintEngine: ObservableObject {
     /// MATCH 7 — a challenge attempt that ran out of pours without
     /// winning. Input locks until Retry (restart) or Leave.
     @Published private(set) var challengeFailed: Bool = false
+    /// V2 spec §5.1 — a pour is in flight between the tap and the
+    /// presentation commit (the band landing, ~0.70s into the pour).
+    /// The authoritative state commits once, synchronously, in
+    /// tapSupply (single applyCanvasPour + single save, busy-locked
+    /// against double-commit — see the note there); this flag only
+    /// drives the PRESENTATION counts, so the HUD, quest card and
+    /// history strip show the committed count plus a "pouring…" marker
+    /// until the band actually lands, never the new count early.
+    /// The scene clears it at the feed end; restart/undo clear it too.
+    @Published private(set) var pourInFlight: Bool = false
+
+    /// Committed bands/pours for display: the in-flight pour is not
+    /// counted until it lands.
+    var displayedBands: Int { max(0, canvas.count - (pourInFlight ? 1 : 0)) }
+    var displayedPours: Int { max(0, poursUsed - (pourInFlight ? 1 : 0)) }
+
+    /// V2 spec §6.2 — the mode label shown in the quest area. All 50
+    /// ladder levels (and daily/endless) are layer-artwork levels;
+    /// blend / mix-then-layer levels live in the Mix Lab fixtures.
+    var modeLabel: String { "Layer artwork" }
+
+    /// Called by the scene to mark the presentation commit / clear the
+    /// in-flight marker.
+    func setPourInFlight(_ value: Bool) {
+        pourInFlight = value
+    }
+
     /// MATCH 12 — per-attempt booster allowances, in memory only.
     /// 2 hints and 1 extra-pours refill per attempt. Undo is unlimited
     /// and free and never counted.
@@ -168,6 +195,13 @@ final class PaintEngine: ObservableObject {
         hintText = ""
         saveRun()
         busy = true
+        // Commit-once (§3.2/§5.1): the state above is the single commit.
+        // The scene animates a presentation snapshot from the pre-state
+        // and only flips its displayed counts at the feed end; the
+        // busy lock + this single apply/save make a double-commit
+        // impossible (a second tap is rejected while busy, and the
+        // scene replays nothing after commit).
+        pourInFlight = true
         onEvent?(.poured(supplyIndex: i, color: color))
         if canvasMatches(canvas, target: level.target) {
             won = true
@@ -220,6 +254,7 @@ final class PaintEngine: ObservableObject {
         history = []
         lastStars = 0
         hintText = ""
+        pourInFlight = false
         defaults.removeObject(forKey: saveKey)
         SoundManager.shared.play(.click)
         Haptics.tap()

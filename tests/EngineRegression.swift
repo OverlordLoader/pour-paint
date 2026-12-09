@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 // Only device feedback is stubbed; the engine, rules, generator and progress
 // persistence below are the production sources compiled with real Combine.
@@ -530,6 +531,144 @@ func utcDate(_ string: String) -> Date {
         precondition(allow.canvas.isEmpty && allow.poursUsed == 0)
         allow.restart()
         precondition(allow.hintsRemaining == 2 && allow.extraPoursRemaining == 1)
+
+        // MARK: - V2 pour visuals (§5.1, §4.4, §2.2-2.3, §6.2-6.4)
+        // Pour-transaction math: emission/arrival and conservation —
+        // source + destination + in-flight always equals the total.
+        precondition(abs(PourProgress.emitted(at: 0.22)) < 0.001)
+        precondition(abs(PourProgress.emitted(at: 0.62) - 1) < 0.001)
+        precondition(abs(PourProgress.arrived(at: 0.30)) < 0.001)
+        precondition(abs(PourProgress.arrived(at: 0.70) - 1) < 0.001)
+        for t in [0.0, 0.22, 0.30, 0.45, 0.62, 0.70, 0.88] {
+            let e = PourProgress.emitted(at: t)
+            let a = PourProgress.arrived(at: t)
+            let inFlight = PourProgress.inFlight(amount: 1, at: t)
+            precondition(abs(inFlight - (e - a)) < 0.001)
+            precondition(abs((1 - e) + a + inFlight - 1) < 0.001)
+        }
+        // Stream geometry (§4.4), in scene coords (y-up): nozzle
+        // (376,341), closed end (462,371), surface (352,212), rim y=320.
+        let streamP0 = CGPoint(x: 376, y: 341)
+        let streamP3 = CGPoint(x: 352, y: 212)
+        let streamDir = CGVector(dx: streamP0.x - 462, dy: streamP0.y - 371)
+        let (streamC1, streamC2) = PourStreamGeometry.controlPoints(
+            from: streamP0, nozzleDirection: streamDir, to: streamP3, unit: 1)
+        precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 0) == streamP0)
+        precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 1) == streamP3)
+        for u in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let w = PourStreamGeometry.width(at: u, time: 0.5)
+            precondition(w >= 8 && w <= 19)
+        }
+        if let crossX = PourStreamGeometry.crossingX(
+            p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, atY: 320) {
+            precondition(crossX > 222 + 19 && crossX < 398 - 19)
+        } else {
+            preconditionFailure("Stream never crosses the rim plane")
+        }
+        precondition(PourStreamGeometry.outlinePath(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, head: 1, tail: 0, time: 0, unit: 1) != nil)
+        precondition(PourStreamGeometry.outlinePath(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, head: 0.5, tail: 0, time: 0, unit: 1) != nil)
+        precondition(PourStreamGeometry.outlinePath(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, head: 0, tail: 0, time: 0, unit: 1) == nil)
+        // Measured layout (§2.2-2.3): iPhone SE play area after the
+        // 168pt side panel is 499 × 375 pt.
+        let seLayout = PourLayout.make(for: CGSize(width: 499, height: 375))
+        precondition(seLayout.scale > 0.8 && seLayout.scale < 0.84)
+        precondition(seLayout.rackTileHitWidth(count: 5) >= 44)
+        precondition(seLayout.rackTileHitWidth(count: 6) >= 44)
+        let grid5 = PourLayout.rackGrid(count: 5)
+        precondition(grid5.cols == 3 && grid5.rows == 2 && grid5.tiles.count == 5)
+        let grid6 = PourLayout.rackGrid(count: 6)
+        precondition(grid6.cols == 3 && grid6.rows == 2 && grid6.tiles.count == 6)
+        let grid8 = PourLayout.rackGrid(count: 8)
+        precondition(grid8.cols == 4 && grid8.rows == 2 && grid8.tiles.count == 8)
+        precondition(seLayout.historySlot(0).minX < seLayout.historySlot(5).minX)
+        // Beaker inside the stage; nozzle + closed end clear the header
+        // band (scene y-up: the header is the top 58pt).
+        precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 499)
+        precondition(seLayout.nozzleCenter.y < 375 - 58)
+        precondition(seLayout.closedEndCenter.y < 375 - 58)
+        // Blend fixtures (§6.3): recipes, solver, conservation, undo.
+        precondition(BlendRecipes.match(for: [Ingredient(5, 1), Ingredient(2, 1)])?.outputColorID == 3)
+        precondition(BlendRecipes.match(for: [Ingredient(5, 2), Ingredient(2, 2)])?.outputUnits == 4)
+        precondition(BlendRecipes.match(for: [Ingredient(5, 1), Ingredient(0, 1)]) == nil)
+        // pp_blend_tutorial: 2 transfers + 1 swirl = 3 actions.
+        var tutorial = BlendPuzzle(fixture: BlendFixtures.blendTutorial)
+        precondition(tutorial.pourSupply(0, dose: 1, toCup: false))
+        precondition(tutorial.pourSupply(1, dose: 1, toCup: false))
+        precondition(tutorial.state.heldUnits == tutorial.fixture.totalSupplyUnits)
+        precondition(tutorial.swirlCanvas() == .blended(colorID: 3, units: 2))
+        precondition(tutorial.won && tutorial.state.actions == 3)
+        precondition(BlendSolver.minimumActions(for: BlendFixtures.blendTutorial) == 3)
+        // Undo restores the exact pre-swirl state, then the fresh state.
+        precondition(tutorial.undo())
+        precondition(tutorial.state.canvas.isEmpty && tutorial.state.canvasMixture.count == 2)
+        precondition(tutorial.undo() && tutorial.undo())
+        precondition(tutorial.state.canvas.isEmpty && tutorial.state.supplies == tutorial.fixture.supplies)
+        // Unsupported mix: Custom blend preview, free undo, never a win.
+        var custom = BlendPuzzle(fixture: BlendFixtures.blendTutorial)
+        precondition(custom.pourSupply(0, dose: 1, toCup: false))
+        precondition(custom.swirlCanvas() == .custom(units: 1))
+        precondition(!custom.won)
+        precondition(custom.undo())
+        precondition(custom.state.canvasMixture.count == 1)
+        // pp_inventory_advanced: the par-9 route replays exactly.
+        var inv = BlendPuzzle(fixture: BlendFixtures.inventoryAdvanced)
+        precondition(inv.pourSupply(0, dose: 2, toCup: true)) // cyan
+        precondition(inv.pourSupply(1, dose: 2, toCup: true)) // yellow
+        precondition(inv.state.heldUnits == inv.fixture.totalSupplyUnits)
+        precondition(inv.swirlCup() == .blended(colorID: 3, units: 4))
+        precondition(inv.pourCupToCanvas(dose: 2))
+        precondition(inv.pourSupply(1, dose: 1, toCup: false)) // yellow
+        precondition(inv.pourSupply(0, dose: 1, toCup: false)) // cyan
+        precondition(inv.pourSupply(2, dose: 1, toCup: false)) // violet
+        precondition(inv.pourSupply(3, dose: 1, toCup: false)) // red
+        precondition(inv.pourCupToCanvas(dose: 2))
+        precondition(inv.won && inv.state.actions == 9)
+        precondition(BlendSolver.minimumActions(for: BlendFixtures.inventoryAdvanced) == 9)
+        // The 12-action alternative (two small blends) also wins.
+        var alt = BlendPuzzle(fixture: BlendFixtures.inventoryAdvanced)
+        precondition(alt.pourSupply(0, dose: 1, toCup: true))
+        precondition(alt.pourSupply(1, dose: 1, toCup: true))
+        precondition(alt.swirlCup() == .blended(colorID: 3, units: 2))
+        precondition(alt.pourCupToCanvas(dose: 2))
+        precondition(alt.pourSupply(1, dose: 1, toCup: false))
+        precondition(alt.pourSupply(0, dose: 1, toCup: false))
+        precondition(alt.pourSupply(2, dose: 1, toCup: false))
+        precondition(alt.pourSupply(3, dose: 1, toCup: false))
+        precondition(alt.pourSupply(0, dose: 1, toCup: true))
+        precondition(alt.pourSupply(1, dose: 1, toCup: true))
+        precondition(alt.swirlCup() == .blended(colorID: 3, units: 2))
+        precondition(alt.pourCupToCanvas(dose: 2))
+        precondition(alt.won && alt.state.actions == 12)
+        // pp_density_12: 12-unit target, 8 sources, direct pours win.
+        var dense = BlendPuzzle(fixture: BlendFixtures.density12)
+        for colorID in BlendFixtures.density12.target {
+            let index = BlendFixtures.density12.supplies.firstIndex { $0.colorID == colorID }!
+            precondition(dense.pourSupply(index, dose: 1, toCup: false))
+        }
+        precondition(dense.won && dense.state.actions == 12)
+        precondition(BlendSolver.minimumActions(for: BlendFixtures.density12) == 12)
+        precondition(dense.state.heldUnits == dense.fixture.totalSupplyUnits)
+        // Palette rank (§6.4): milestones 0/5/15/30/50.
+        precondition(PaletteRank.title(forCompleted: 0) == "Apprentice")
+        precondition(PaletteRank.title(forCompleted: 4) == "Apprentice")
+        precondition(PaletteRank.title(forCompleted: 5) == "Colorist")
+        precondition(PaletteRank.title(forCompleted: 15) == "Artist")
+        precondition(PaletteRank.title(forCompleted: 30) == "Studio Artist")
+        precondition(PaletteRank.title(forCompleted: 50) == "Master Painter")
+        precondition(PaletteRank.line(forCompleted: 0) == "Palette rank: Apprentice · 5 to next")
+        precondition(PaletteRank.line(forCompleted: 3) == "Palette rank: Apprentice · 2 to next")
+        precondition(PaletteRank.line(forCompleted: 50) == "Palette rank: Master Painter · complete")
+        // Color symbols: one distinct shape per color (§4.2).
+        precondition(Set(Palette.all.map(\.symbol)).count == Palette.all.count)
+        precondition(Palette.symbol(id: 3) == "◆")
+        // Presentation counts (§5.1): an in-flight pour is not counted
+        // until it lands.
+        let disp = engine(0)
+        disp.tapSupply(disp.level.supplyColors.firstIndex(of: disp.level.target[0])!)
+        precondition(disp.pourInFlight && disp.displayedBands == 0 && disp.displayedPours == 0)
+        disp.setPourInFlight(false)
+        precondition(disp.displayedBands == 1 && disp.displayedPours == 1)
+        disp.restart()
 
         // No new star paths: the ladder still holds exactly 150.
         precondition(progress.totalStars == 150)
