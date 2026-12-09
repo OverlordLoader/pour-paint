@@ -1201,6 +1201,24 @@ final class PaintScene: SKScene {
         do {
             guard let engine else { throw Failure(message: "Missing engine") }
             engine.restart()
+            // Visual rebuild (§4.2): contiguous liquid geometry — beaker
+            // band rows and target contiguous rows share boundaries
+            // exactly (no gaps, no overlap), and the target rows span
+            // the full card width. (Epsilon, not ==: the row edges come
+            // from divisions, so adjacent edges can differ by 1 ulp; a
+            // real gap is ~0.007+.)
+            for j in 0..<5 {
+                try check(abs(BatchOne.beakerBandRect(band: j).maxY
+                              - BatchOne.beakerBandRect(band: j + 1).minY) < 1e-9,
+                          "Beaker band rows share boundaries")
+                try check(abs(BatchOne.targetContiguousRect(band: j).maxY
+                              - BatchOne.targetContiguousRect(band: j + 1).minY) < 1e-9,
+                          "Target rows share boundaries")
+            }
+            try check(abs(BatchOne.targetContiguousRect(band: 0).minX - 88 / 1024) < 1e-9,
+                      "Target rows span the full card width")
+            try check(abs(BatchOne.targetContiguousRect(band: 0).width - (936 - 88) / 1024) < 1e-9,
+                      "Target rows span the full card width")
             let first = engine.level.target[0]
             engine.tapSupply(engine.level.supplyColors.firstIndex(of: first)!)
             try check(engine.busy, "Pour locks input during animation")
