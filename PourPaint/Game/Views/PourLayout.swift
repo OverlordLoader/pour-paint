@@ -82,48 +82,6 @@ struct PourLayout {
     var historyStatusPoint: CGPoint { point(x: 588, 369) }
     /// Slot i (54×33 DU at x36+67i, y380), left -> right = bottom -> top.
     func historySlot(_ i: Int) -> CGRect { rect(x: 36 + CGFloat(i) * 67, 380, 54, 33) }
-}
-
-// MARK: - History-only strip model (V3 §4)
-//
-// The strip is a record of actions ALREADY taken — never a recipe. It is
-// derived from one committed snapshot (the settled canvas + the committed
-// pour count), so the strip, the count and the matched progress can never
-// disagree, and no solver output can leak into it: the only inputs are
-// what the player actually poured.
-
-struct PourHistory: Equatable {
-    /// "YOUR POURS" in layer mode; "YOUR MOVES" in modes with Swirl.
-    let title: String
-    /// Committed colors, bottom -> top (the settled canvas).
-    let committed: [Int]
-    let target: [Int]
-    let pours: Int
-
-    init(title: String = "YOUR POURS", committed: [Int], target: [Int], pours: Int) {
-        self.title = title
-        self.committed = committed
-        self.target = target
-        self.pours = pours
-    }
-
-    /// Slots: one per target band — the committed colors, then empty
-    /// neutral slots for the bands not yet poured. A filled sixth slot
-    /// does not mean no moves remain: pours can exceed the target count
-    /// (undo / re-pour), and the status line always shows the real count.
-    var slots: [Int?] {
-        committed.map { Optional($0) }
-            + Array(repeating: nil, count: max(0, target.count - committed.count))
-    }
-
-    /// Correct-prefix progress: a wrong committed pour counts as a move
-    /// but does NOT increase matched bands.
-    var bandsMatched: Int { correctPrefixLength(canvas: committed, target: target) }
-
-    var status: String {
-        "\(bandsMatched)/\(target.count) bands matched · \(pours) \(pours == 1 ? "pour" : "pours")"
-    }
-}
 
     // MARK: - Supply rack (§2.2)
 
@@ -172,5 +130,46 @@ struct PourHistory: Equatable {
     func rackTileHitWidth(count: Int) -> CGFloat {
         let tileW = Self.rackGrid(count: count).tiles.first?.width ?? 56
         return tileW * scale
+    }
+}
+
+// MARK: - History-only strip model (V3 §4)
+//
+// The strip is a record of actions ALREADY taken — never a recipe. It is
+// derived from one committed snapshot (the settled canvas + the committed
+// pour count), so the strip, the count and the matched progress can never
+// disagree, and no solver output can leak into it: the only inputs are
+// what the player actually poured.
+
+struct PourHistory: Equatable {
+    /// "YOUR POURS" in layer mode; "YOUR MOVES" in modes with Swirl.
+    let title: String
+    /// Committed colors, bottom -> top (the settled canvas).
+    let committed: [Int]
+    let target: [Int]
+    let pours: Int
+
+    init(title: String = "YOUR POURS", committed: [Int], target: [Int], pours: Int) {
+        self.title = title
+        self.committed = committed
+        self.target = target
+        self.pours = pours
+    }
+
+    /// Slots: one per target band — the committed colors, then empty
+    /// neutral slots for the bands not yet poured. A filled sixth slot
+    /// does not mean no moves remain: pours can exceed the target count
+    /// (undo / re-pour), and the status line always shows the real count.
+    var slots: [Int?] {
+        committed.map { Optional($0) }
+            + Array(repeating: nil, count: max(0, target.count - committed.count))
+    }
+
+    /// Correct-prefix progress: a wrong committed pour counts as a move
+    /// but does NOT increase matched bands.
+    var bandsMatched: Int { correctPrefixLength(canvas: committed, target: target) }
+
+    var status: String {
+        "\(bandsMatched)/\(target.count) bands matched · \(pours) \(pours == 1 ? "pour" : "pours")"
     }
 }
