@@ -117,6 +117,73 @@ final class PaintScene: SKScene {
         // Equipped cosmetics (Package A, MATCH 5) dress the tubes.
         let tubeStyle = RetentionStore.shared.equippedTubeStyle
         let paintFinish = RetentionStore.shared.equippedFinish
+        // Landscape (Henry decision Dec 9): target + beaker + supply rail
+        // side by side. Portrait keeps the original stacked layout — the
+        // scene regression still exercises it at 320x480.
+        if size.width >= size.height {
+            buildBoardLandscape(tubeStyle: tubeStyle, paintFinish: paintFinish)
+        } else {
+            buildBoardPortrait(tubeStyle: tubeStyle, paintFinish: paintFinish)
+        }
+    }
+
+    /// Landscape board: target tube (left) + canvas beaker (center) side
+    /// by side, supply rail (right) as 1-2 columns of compact tubes.
+    /// The SwiftUI HUD covers the top ~56pt, so art stays below it.
+    private func buildBoardLandscape(tubeStyle: Cosmetic, paintFinish: Cosmetic) {
+        guard let engine else { return }
+        // Short side is height: scale the board off it, not the width.
+        let k = min(1.0, max(0.35, (size.height - 120) / 300))
+        let topLimit = size.height - 58
+        let bottomLimit: CGFloat = 14
+        let centerY = (topLimit + bottomLimit) / 2
+
+        // Target artwork tube (left, smaller, not tappable).
+        targetNode = TubeNode(index: -1, tubeW: 62, segH: 34 * k, capacity: canvasCapacity,
+                              style: tubeStyle, finish: paintFinish)
+        targetNode.homePosition = CGPoint(x: size.width * 0.15, y: centerY - targetNode.tubeH / 2)
+        addChild(targetNode)
+        addLabel("TARGET", above: targetNode)
+
+        // Player canvas tube (center, larger).
+        canvasNode = TubeNode(index: -2, tubeW: 86, segH: 40 * k, capacity: canvasCapacity,
+                              style: tubeStyle, finish: paintFinish)
+        canvasNode.homePosition = CGPoint(x: size.width * 0.42, y: centerY - canvasNode.tubeH / 2)
+        addChild(canvasNode)
+        addLabel("YOUR CANVAS", above: canvasNode)
+
+        // Supply rail (right): compact tubes in 1-2 columns. Tube height
+        // is capped to the available band so 8 colors still fit.
+        let n = engine.level.supplyColors.count
+        let cols = n <= 4 ? 1 : 2
+        let rows = (n + cols - 1) / cols
+        let railH = topLimit - bottomLimit
+        let tubeH = min(74, (railH - CGFloat(max(0, rows - 1)) * 10) / CGFloat(rows))
+        let segH = max(8, (tubeH - 30) / 4)
+        let colX: [CGFloat] = cols == 1
+            ? [size.width * 0.86]
+            : [size.width * 0.78, size.width * 0.93]
+        // Rows fill top -> bottom.
+        let totalH = CGFloat(rows) * tubeH + CGFloat(max(0, rows - 1)) * 10
+        var y = centerY + totalH / 2 - tubeH // bottom of the top row
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let i = row * cols + col
+                guard i < n else { break }
+                let node = TubeNode(index: i, tubeW: 52, segH: segH, capacity: 4,
+                                    style: tubeStyle, finish: paintFinish)
+                node.homePosition = CGPoint(x: colX[col], y: y)
+                addChild(node)
+                supplyNodes.append(node)
+            }
+            y -= tubeH + 10
+        }
+        // No "PAINT SUPPLY" label here: the rail tops out under the HUD,
+        // so the side panel carries the "tap a tube to pour" instruction.
+    }
+
+    private func buildBoardPortrait(tubeStyle: Cosmetic, paintFinish: Cosmetic) {
+        guard let engine else { return }
         // Scale the whole board down on short screens (e.g. iPhone SE)
         // so the canvas tube, labels, and supply rack never overlap.
         let k = min(1.0, max(0.2, (size.height - 140) / 650))
