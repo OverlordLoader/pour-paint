@@ -299,6 +299,7 @@ final class BlendPuzzleSession: ObservableObject {
 struct BlendLabView: View {
     let fixtureID: String
     @StateObject private var session: BlendPuzzleSession
+    @ObservedObject private var retention = RetentionStore.shared
     @Environment(\.dismiss) private var dismiss
 
     init(fixtureID: String) {
@@ -309,16 +310,31 @@ struct BlendLabView: View {
 
     var body: some View {
         ZStack {
-            Color(hex: 0x17102E).ignoresSafeArea()
-            HStack(alignment: .top, spacing: 16) {
-                targetColumn
-                canvasColumn
-                supplyColumn
+            // Skinned with the main-stage material system: the equipped
+            // background, not the flat dark Mix Lab fill.
+            RetentionBackground(background: retention.equippedBackground)
+            // ScrollView is a safety net, not the layout: the compressed
+            // columns fit the 375pt landscape height at first paint, and
+            // the win state's taller target column still reaches its
+            // Undo/Restart by scrolling.
+            ScrollView {
+                HStack(alignment: .top, spacing: 16) {
+                    targetColumn
+                    canvasColumn
+                    supplyColumn
+                }
+                .padding(12)
             }
-            .padding(12)
         }
         .navigationTitle("Mix Lab")
         .navigationBarTitleDisplayMode(.inline)
+        // The nav bar is translucent over the dark background, so the
+        // title had no contrast in light mode: a solid studio-violet
+        // bar with dark content scheme (white title) fixes it, and
+        // matches the other screens' inline-title pattern.
+        .toolbarBackground(Color(hex: Studio.studioViolet), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .onAppear {
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
@@ -412,51 +428,78 @@ struct BlendLabView: View {
         .frame(width: 150)
     }
 
-    /// Contiguous stacked bands (unit heights by capacity), color-first.
+    /// Contiguous stacked bands (unit heights by capacity), color-first,
+    /// with one free top meniscus and a column gloss stripe (V2 §4.2 —
+    /// the same liquid language as the main stage).
     private func targetStack(colors: [Int], capacity: Int) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(colors.enumerated().reversed()), id: \.offset) { _, colorID in
-                Rectangle()
-                    .fill(Palette.color(id: colorID).swiftUIColor)
-                    .frame(height: 150 / CGFloat(max(capacity, 1)))
+        let unitH = 150 / CGFloat(max(capacity, 1))
+        let filledH = unitH * CGFloat(colors.count)
+        return ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                ForEach(Array(colors.enumerated().reversed()), id: \.offset) { _, colorID in
+                    Rectangle()
+                        .fill(Palette.color(id: colorID).swiftUIColor)
+                        .frame(height: unitH)
+                }
+                if colors.count < capacity {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.06))
+                        .frame(height: unitH * CGFloat(capacity - colors.count))
+                }
             }
-            if colors.count < capacity {
-                Rectangle()
-                    .fill(Color.white.opacity(0.06))
-                    .frame(height: 150 / CGFloat(max(capacity, 1)) * CGFloat(capacity - colors.count))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.35), lineWidth: 1.5))
+            if !colors.isEmpty {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.white.opacity(0.07))
+                    .frame(width: 11, height: filledH)
+                    .offset(x: -24, y: -filledH / 2)
+                Ellipse()
+                    .fill(Color.white.opacity(0.45))
+                    .frame(width: 60, height: 5)
+                    .offset(y: -filledH + 2)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.35), lineWidth: 1.5))
+        .frame(width: 110, height: 150)
     }
 
     // MARK: - Canvas + cup
-
+    //
+    // The beaker and the mixing cup sit SIDE BY SIDE (the old stacked
+    // beaker 190 + cup 90 + buttons was ~420pt tall in a 375pt screen,
+    // which clipped Undo/Restart at the bottom). The row is 190pt tall,
+    // so the whole screen fits at first paint.
     private var canvasColumn: some View {
         VStack(spacing: 8) {
             Text("YOUR CANVAS")
                 .font(.caption2.bold())
                 .foregroundColor(.white.opacity(0.6))
-            beakerView(
-                settled: session.state.canvas,
-                mixture: session.state.canvasMixture,
-                blended: nil,
-                capacity: session.fixture.canvasCapacity,
-                width: 130, height: 190)
-            if session.fixture.cupCapacity != nil {
-                Text("MIXING CUP · cap \(session.fixture.cupCapacity ?? 0)")
-                    .font(.caption2.bold())
-                    .foregroundColor(.white.opacity(0.6))
+            HStack(alignment: .top, spacing: 12) {
                 beakerView(
-                    settled: [],
-                    mixture: session.state.cup,
-                    blended: session.state.cupBlended,
-                    capacity: session.fixture.cupCapacity ?? 4,
-                    width: 90, height: 90)
-                if session.state.cupBlended != nil {
-                    Button("Pour cup → canvas (×\(session.dose))") { session.pourCup() }
-                        .buttonStyle(LabButtonStyle(primary: true))
-                        .disabled(session.swirling)
+                    settled: session.state.canvas,
+                    mixture: session.state.canvasMixture,
+                    blended: nil,
+                    capacity: session.fixture.canvasCapacity,
+                    width: 130, height: 190)
+                if session.fixture.cupCapacity != nil {
+                    VStack(spacing: 8) {
+                        Text("MIXING CUP · cap \(session.fixture.cupCapacity ?? 0)")
+                            .font(.caption2.bold())
+                            .foregroundColor(.white.opacity(0.6))
+                        beakerView(
+                            settled: [],
+                            mixture: session.state.cup,
+                            blended: session.state.cupBlended,
+                            capacity: session.fixture.cupCapacity ?? 4,
+                            width: 90, height: 90)
+                        if session.state.cupBlended != nil {
+                            Button("Pour cup →") { session.pourCup() }
+                                .buttonStyle(LabButtonStyle(primary: true))
+                                .disabled(session.swirling)
+                                .accessibilityLabel("Pour cup to canvas, dose \(session.dose)")
+                        }
+                    }
                 }
             }
             if session.state.cupBlended != nil || !session.state.canvasMixture.isEmpty || !session.state.cup.isEmpty {
@@ -469,14 +512,19 @@ struct BlendLabView: View {
 
     /// A beaker: settled bands bottom→top, unswirled mixture as two
     /// side-by-side lobes (rotating + diffusing while swirling), and a
-    /// blended result as one uniform fill.
+    /// blended result as one uniform fill. Same material language as
+    /// the main stage: studio-panel glass, left highlight, curved
+    /// floor, warm bottom reflection, one free top meniscus and one
+    /// column gloss stripe over the liquid (V2 §4.2).
     private func beakerView(settled: [Int], mixture: [Ingredient],
                             blended: Ingredient?, capacity: Int,
                             width: CGFloat, height: CGFloat) -> some View {
         let unitH = height / CGFloat(max(capacity, 1))
+        let mixtureUnits = mixture.reduce(0) { $0 + $1.units }
+        let columnTop = unitH * CGFloat(settled.count + mixtureUnits + (blended?.units ?? 0))
         return ZStack(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 14)
-                .fill(Color.white.opacity(0.08))
+                .fill(Color(hex: Studio.panel).opacity(0.55))
                 .overlay(RoundedRectangle(cornerRadius: 14)
                     .stroke(Color.white.opacity(0.5), lineWidth: 2))
             VStack(spacing: 0) {
@@ -490,7 +538,7 @@ struct BlendLabView: View {
                 // — never flat stacked rectangles.
                 if !mixture.isEmpty {
                     mixtureLobes(mixture: mixture, unitH: unitH, width: width)
-                        .frame(height: unitH * CGFloat(mixture.reduce(0) { $0 + $1.units }))
+                        .frame(height: unitH * CGFloat(mixtureUnits))
                 }
                 // Blended cup result: uniform fill.
                 if let blended {
@@ -507,6 +555,34 @@ struct BlendLabView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            // One free top meniscus + one column gloss stripe over the
+            // liquid, at the real column top.
+            if columnTop > 0 {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.white.opacity(0.07))
+                    .frame(width: width * 0.10, height: columnTop)
+                    .offset(x: -width * 0.22, y: -columnTop / 2)
+                Ellipse()
+                    .fill(Color.white.opacity(0.45))
+                    .frame(width: width * 0.55, height: 5)
+                    .offset(y: -columnTop + 2)
+            }
+            // Foreground glass, over the liquid: left highlight, curved
+            // floor, warm bottom reflection.
+            HStack {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Color.white.opacity(0.22))
+                    .frame(width: 6, height: height - 28)
+                    .padding(.leading, 5)
+                Spacer()
+            }
+            .padding(.vertical, 14)
+            Ellipse()
+                .stroke(Color.white.opacity(0.15), lineWidth: 2)
+                .frame(width: width * 0.62, height: height * 0.09)
+            Ellipse()
+                .fill(Color(hex: 0xFFD9A0).opacity(0.08))
+                .frame(width: width * 0.5, height: height * 0.05)
             // Unit ticks (right side, at real band boundaries).
             HStack {
                 Spacer()
@@ -521,6 +597,7 @@ struct BlendLabView: View {
                 .padding(.trailing, 4)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .frame(width: width, height: height)
     }
 
@@ -624,7 +701,9 @@ struct BlendLabView: View {
             Text("PAINT SUPPLY — TAP TO POUR")
                 .font(.caption2.bold())
                 .foregroundColor(.white.opacity(0.6))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
+            // The supplies share one rack background (Studio panel), so
+            // the bottles read as one rack, not loose tiles.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 8)], spacing: 8) {
                 ForEach(Array(session.fixture.supplies.enumerated()), id: \.offset) { index, supply in
                     let remaining = session.state.supplies[index].units
                     Button { session.pourSupply(index) } label: {
@@ -641,7 +720,7 @@ struct BlendLabView: View {
                                 .foregroundColor(.white.opacity(0.7))
                         }
                         .foregroundColor(.white)
-                        .frame(width: 64, height: 64)
+                        .frame(width: 56, height: 56)
                         .background(Palette.color(id: supply.colorID).swiftUIColor.opacity(remaining > 0 ? 0.85 : 0.25))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12)
@@ -652,6 +731,9 @@ struct BlendLabView: View {
                     .accessibilityLabel("Pour \(Palette.color(id: supply.colorID).name), \(remaining > 0 ? "×\(remaining) left" : "empty")")
                 }
             }
+            .padding(8)
+            .background(Color(hex: Studio.panel).opacity(0.85))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
             if session.fixture.doses.count > 1 {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -690,32 +772,42 @@ struct BlendLabView: View {
             }
             Spacer()
             // Fixture picker — all three runnable puzzles, always real.
+            // A horizontal row of three compact buttons: the old vertical
+            // stack (3 × 36pt + header) pushed the column past the
+            // 375pt screen and clipped Undo/Restart.
             VStack(alignment: .leading, spacing: 6) {
                 Text("PUZZLES")
                     .font(.caption2.bold())
                     .foregroundColor(.white.opacity(0.6))
-                ForEach(BlendFixtures.all, id: \.id) { fixture in
-                    Button {
-                        session.selectFixture(fixture)
-                    } label: {
-                        HStack {
-                            Text(fixture.id == BlendFixtures.blendTutorial.id ? "Blend Tutorial"
-                                 : fixture.id == BlendFixtures.inventoryAdvanced.id ? "Inventory · Mix + Layer"
-                                 : "Density 12")
-                                .font(.caption.bold())
-                            Spacer()
-                            if fixture.id == session.fixture.id {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(.green)
+                HStack(spacing: 6) {
+                    ForEach(BlendFixtures.all, id: \.id) { fixture in
+                        Button {
+                            session.selectFixture(fixture)
+                        } label: {
+                            VStack(spacing: 2) {
+                                Text(fixture.displayName)
+                                    .font(.caption2.bold())
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                                    .minimumScaleFactor(0.8)
+                                if fixture.id == session.fixture.id {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.caption2)
+                                        .foregroundColor(.green)
+                                } else {
+                                    Image(systemName: "circle")
+                                        .font(.caption2)
+                                        .foregroundColor(.white.opacity(0.3))
+                                }
                             }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(fixture.id == session.fixture.id ? 0.18 : 0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 8)
-                        .frame(height: 36)
-                        .background(Color.white.opacity(fixture.id == session.fixture.id ? 0.18 : 0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .accessibilityIdentifier("mixlab-\(fixture.id)")
                     }
-                    .accessibilityIdentifier("mixlab-\(fixture.id)")
                 }
             }
         }
@@ -734,8 +826,10 @@ struct LabButtonStyle: ButtonStyle {
             .foregroundColor(.white)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(primary ? Color(hex: 0xFF8A00)
-                        : selected ? Color(hex: 0x9865C2)
+            // Plum buttons, shared with the main stage (Studio.plum):
+            // the old orange primary did not belong to the palette.
+            .background(primary ? Color(hex: Studio.plum)
+                        : selected ? Color(hex: Studio.plum)
                         : Color.white.opacity(0.16))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)

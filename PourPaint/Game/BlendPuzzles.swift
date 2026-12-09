@@ -65,6 +65,9 @@ enum PuzzleMode: Equatable {
 /// are never lost when adjacent layers share a color).
 struct PuzzleFixture: Equatable {
     let id: String
+    /// Player-facing name. The id ("pp_density_12") is internal and
+    /// must never appear on a player-facing screen.
+    let displayName: String
     let mode: PuzzleMode
     let modeLabel: String
     let target: [Int]
@@ -84,7 +87,8 @@ enum BlendFixtures {
     /// §6.3: capacity 2; cyan1 + yellow1 → green2. Two transfers + one
     /// swirl (3 actions). Blend happens in the working beaker.
     static let blendTutorial = PuzzleFixture(
-        id: "pp_blend_tutorial", mode: .blend, modeLabel: "Blend color",
+        id: "pp_blend_tutorial", displayName: "Blend Tutorial",
+        mode: .blend, modeLabel: "Blend color",
         target: [3, 3], canvasCapacity: 2, cupCapacity: nil,
         supplies: [Ingredient(5, 1), Ingredient(2, 1)], par: 3, doses: [1],
         objective: "Create the missing green.")
@@ -96,7 +100,8 @@ enum BlendFixtures {
     /// yellow/cyan/violet/red (4), transfer remaining 2 green (1).
     /// Alternative: two separate small blends = 12 actions.
     static let inventoryAdvanced = PuzzleFixture(
-        id: "pp_inventory_advanced", mode: .mixThenLayer, modeLabel: "Mix + layer",
+        id: "pp_inventory_advanced", displayName: "Inventory · Mix + Layer",
+        mode: .mixThenLayer, modeLabel: "Mix + layer",
         target: [3, 3, 2, 5, 7, 0, 3, 3], canvasCapacity: 8, cupCapacity: 4,
         supplies: [Ingredient(5, 3), Ingredient(2, 3), Ingredient(7, 1), Ingredient(0, 1)],
         par: 9, doses: [1, 2, 4],
@@ -107,7 +112,8 @@ enum BlendFixtures {
     /// least ten readable target units. A/C/E/G two units each, B/D/F/H
     /// one each.
     static let density12 = PuzzleFixture(
-        id: "pp_density_12", mode: .layer, modeLabel: "Layer artwork",
+        id: "pp_density_12", displayName: "Grand Canvas",
+        mode: .layer, modeLabel: "Layer artwork",
         target: [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 4, 6], canvasCapacity: 12, cupCapacity: nil,
         supplies: [Ingredient(0, 2), Ingredient(1, 1), Ingredient(2, 2), Ingredient(3, 1),
                    Ingredient(4, 2), Ingredient(5, 1), Ingredient(6, 2), Ingredient(7, 1)],
