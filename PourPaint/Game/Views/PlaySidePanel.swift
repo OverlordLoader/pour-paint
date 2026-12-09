@@ -38,7 +38,7 @@ struct PlaySidePanel: View {
                 galleryRow
                 blobbiRow
             }
-            .padding(6)
+            .padding(4)
         }
         .frame(width: 160)
         .background(Color(hex: 0x241640))
@@ -303,7 +303,7 @@ struct PlaySidePanel: View {
     /// shows hintsRemaining, +2 shows the owned-refill count, or the
     /// allowance when no refill is owned.
     private var controlsRow: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 2) {
             panelButton(icon: "arrow.uturn.backward", label: "Undo",
                         disabled: !engine.canUndo, action: onUndo)
             panelButton(icon: "lightbulb.fill", label: "Hint",
