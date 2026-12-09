@@ -24,10 +24,13 @@ final class PaintScene: SKScene {
     /// --smoke-settled / --smoke-solve auto-pour without the freeze.
     private var smokeHoldPour = false
     /// V2 pour presentation (§5.1): the dynamic Bézier stream, its
-    /// highlight strip, and the impact splash. Rebuilt every frame of a
+    /// nested strips, and the impact splash. Rebuilt every frame of a
     /// pour from the real nozzle marker and the moving surface — never a
-    /// static ribbon asset.
+    /// static ribbon asset. The stream is three nested strips: the
+    /// pigment body, a lightened-pigment mid strip (0.68 wide), and a
+    /// thin white highlight toward the upper-left third (§4.4).
     private var streamNode: SKShapeNode?
+    private var streamMidNode: SKShapeNode?
     private var streamHighlightNode: SKShapeNode?
     private var splashNode: SKNode?
     /// The hint-revealed next color, shown dimmed in the history strip
@@ -144,6 +147,7 @@ final class PaintScene: SKScene {
         eventQueue.removeAll()
         animating = false
         streamNode = nil
+        streamMidNode = nil
         streamHighlightNode = nil
         splashNode = nil
         pourCtx = nil
@@ -166,7 +170,9 @@ final class PaintScene: SKScene {
         // Batch 1 starfield as the base (aspect-fill, no distortion),
         // with the equipped background's gradient over it at half
         // strength — the review's "lower its contrast" — so the bright
-        // nebula stays visible but never fights the paint.
+        // nebula stays visible but never fights the paint. The field
+        // itself is dimmed to 0.55: its large baked-in stars are too
+        // loud at full strength next to the paint.
         if let tex = BatchOne.starfieldTexture() {
             let imageAspect = tex.size().width / max(tex.size().height, 1)
             let sceneAspect = size.width / max(size.height, 1)
@@ -177,6 +183,7 @@ final class PaintScene: SKScene {
                                      size: CGSize(width: tex.size().width * scale,
                                                   height: tex.size().height * scale))
             field.position = CGPoint(x: size.width / 2, y: size.height / 2)
+            field.alpha = 0.55
             field.zPosition = -11
             addChild(field)
         }
@@ -206,12 +213,15 @@ final class PaintScene: SKScene {
         }
     }
 
+    /// Eight small ambient bubbles (10–25% opacity, 18pt): the old ten
+    /// 26pt bubbles at 0.10 read as extra stars and cluttered the
+    /// backdrop. They drift slowly and recycle.
     private func startAmbientBubbles() {
-        for _ in 0..<10 {
+        for _ in 0..<8 {
             let b = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
-                                 size: CGSize(width: 26, height: 26))
+                                 size: CGSize(width: 18, height: 18))
             b.colorBlendFactor = 1
-            b.alpha = 0.10
+            b.alpha = 0.07
             b.position = CGPoint(x: CGFloat.random(in: 0...size.width),
                                  y: CGFloat.random(in: 0...size.height))
             b.zPosition = -8
@@ -223,7 +233,7 @@ final class PaintScene: SKScene {
                 .fadeAlpha(to: 0, duration: 1.0),
                 .run { [weak b, weak self] in
                     b?.position = CGPoint(x: CGFloat.random(in: 0...(self?.size.width ?? 300)), y: -30)
-                    b?.alpha = 0.10
+                    b?.alpha = 0.07
                 },
             ])
             b.run(.repeatForever(drift))
@@ -270,6 +280,16 @@ final class PaintScene: SKScene {
 
         // Supply rack (right): persistent slots, one node per source.
         // Tiles are 56 DU wide on SE (45.5 pt) — see PourLayout.
+        // The rack sits on a shared panel background (Studio panel),
+        // so the tubes read as one rack, not loose bottles. The panel
+        // starts at the rack's left edge (x428) so it clears the
+        // enlarged beaker's right edge (x425).
+        let rackPanel = SKShapeNode(rect: layout.rect(x: 428, 156, 186, 180), cornerRadius: 14)
+        rackPanel.fillColor = UIColor(hex: Studio.panel).withAlphaComponent(0.85)
+        rackPanel.strokeColor = UIColor(white: 1, alpha: 0.06)
+        rackPanel.lineWidth = 1
+        rackPanel.zPosition = 28
+        addChild(rackPanel)
         let grid = PourLayout.rackGrid(count: n)
         for (i, tile) in grid.tiles.enumerated() {
             guard i < n else { break }
@@ -287,12 +307,35 @@ final class PaintScene: SKScene {
         }
         addLabel("PAINT SUPPLY", at: layout.rackLabelCenter)
 
-        // Contact shadow under the beaker, on the shared floor plane.
+        // Soft violet light pool behind the beaker (upper-left light's
+        // bounce) + a subtle working surface the beaker sits on. Both
+        // sit at z -7: above the background and bubbles, but behind the
+        // beaker, the rack panel, and the history strip (z 0–2) — the
+        // pool's glow reaches down to y393, so a higher z would wash
+        // over the strip. The surface is a low ground-violet band
+        // behind the beaker's base and the rack's bottom, ending above
+        // the history strip title (y369).
+        let surface = SKShapeNode(rect: layout.rect(x: 12, 342, 590, 24), cornerRadius: 12)
+        surface.fillColor = UIColor(hex: Studio.groundViolet).withAlphaComponent(0.55)
+        surface.strokeColor = .clear
+        surface.zPosition = -7
+        addChild(surface)
+        let pool = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: 0x7A5CFF),
+                                size: layout.size(340, 340))
+        pool.colorBlendFactor = 1
+        pool.alpha = 0.30
+        pool.position = layout.point(x: 310, 223)
+        pool.zPosition = -7
+        addChild(pool)
+
+        // Contact shadow under the beaker, on the shared floor plane —
+        // softened (alpha 0.30, wider, flatter) so it grounds the glass
+        // without the hard black ellipse.
         let beakerRect = layout.beakerRect
-        let shadow = SKShapeNode(ellipseOf: CGSize(width: beakerRect.width * 1.1,
-                                                   height: 16 * layout.scale))
+        let shadow = SKShapeNode(ellipseOf: CGSize(width: beakerRect.width * 1.25,
+                                                   height: 12 * layout.scale))
         shadow.position = CGPoint(x: beakerRect.midX, y: beakerRect.minY + 2)
-        shadow.fillColor = UIColor(hex: 0x0A0719).withAlphaComponent(0.5)
+        shadow.fillColor = UIColor(hex: 0x0A0719).withAlphaComponent(0.30)
         shadow.strokeColor = .clear
         shadow.zPosition = 5
         addChild(shadow)
@@ -478,7 +521,9 @@ final class PaintScene: SKScene {
         }
         guard lessonRing == nil else { return }
         let side = layout.targetCardRect.width
-        let slot = BatchOne.targetSlotRect(slotFromTop: 5)
+        // The ring circles the BOTTOM target band (the first pour) —
+        // the contiguous row, not the delivered pill slot.
+        let slot = BatchOne.targetContiguousRect(band: 0)
         let frame = CGRect(x: (slot.minX - 0.5) * side - 4, y: slot.minY * side - 4,
                            width: slot.width * side + 8, height: slot.height * side + 8)
         let ring = SKShapeNode(rect: frame, cornerRadius: 8)
@@ -644,19 +689,26 @@ final class PaintScene: SKScene {
         tilted.zPosition = 45
         tilted.alpha = 0
 
-        // The dynamic stream: one outline shape (mid color) + a thinner
-        // lit strip toward the upper-left third. Rebuilt every frame.
+        // The dynamic stream: one outline shape (mid color) + a
+        // lightened-pigment mid strip + a thinner lit strip toward the
+        // upper-left third. Three nested strips, rebuilt every frame.
         let stream = SKShapeNode()
         stream.fillColor = colorSK
         stream.strokeColor = .clear
         stream.zPosition = 40
         stream.alpha = 0
+        let mid = SKShapeNode()
+        mid.fillColor = colorSK.lightened(0.35)
+        mid.strokeColor = .clear
+        mid.zPosition = 40
+        mid.alpha = 0
         let highlight = SKShapeNode()
         highlight.fillColor = UIColor(white: 1, alpha: 0.55)
         highlight.strokeColor = .clear
         highlight.zPosition = 41
         highlight.alpha = 0
         streamNode = stream
+        streamMidNode = mid
         streamHighlightNode = highlight
 
         pourCtx = PourContext(
@@ -694,10 +746,13 @@ final class PaintScene: SKScene {
     private func runTravel() {
         guard let ctx = pourCtx,
               let stream = streamNode,
+              let mid = streamMidNode,
               let highlight = streamHighlightNode else { return }
         addChild(stream)
+        addChild(mid)
         addChild(highlight)
         stream.alpha = 1
+        mid.alpha = 0.85
         highlight.alpha = 1
         let travelDur = ctx.travelDur
         let travel = SKAction.customAction(withDuration: travelDur) { [weak self] _, elapsed in
@@ -779,11 +834,12 @@ final class PaintScene: SKScene {
         run(tail) { [weak self] in self?.finishPour() }
     }
 
-    /// Rebuild the stream outline + highlight strip for the current
+    /// Rebuild the stream outline + nested strips for the current
     /// head/tail interval and surface point (§4.4).
     private func updateStream(head: CGFloat, tail: CGFloat, time: CGFloat, end: CGPoint) {
         guard let ctx = pourCtx,
               let stream = streamNode,
+              let mid = streamMidNode,
               let highlight = streamHighlightNode else { return }
         let unit = layout.scale
         let dir = CGVector(dx: ctx.mouth.x - ctx.closedEnd.x,
@@ -793,16 +849,25 @@ final class PaintScene: SKScene {
         stream.path = PourStreamGeometry.outlinePath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
+        // Mid strip: centered on the centerline, 0.68 of the stream
+        // width — the inner flow inside the pigment body.
+        mid.path = highlightPath(
+            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
+            head: head, tail: tail, time: time, unit: unit,
+            offsetFactor: 0, halfWidthFactor: 0.34)
         highlight.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
     }
 
     /// The lit strip: a thin outline along the stream's upper-left
-    /// third, offset toward the key light (§4.4).
+    /// third, offset toward the key light (§4.4). The same builder
+    /// makes the centered mid strip (offset 0, half-width 0.34).
     private func highlightPath(p0: CGPoint, p1: CGPoint, p2: CGPoint, p3: CGPoint,
                                head: CGFloat, tail: CGFloat, time: CGFloat,
-                               unit: CGFloat) -> CGPath? {
+                               unit: CGFloat,
+                               offsetFactor: CGFloat = 0.22,
+                               halfWidthFactor: CGFloat = 0.11) -> CGPath? {
         let samples = PourStreamGeometry.sample(
             p0: p0, p1: p1, p2: p2, p3: p3,
             head: head, tail: tail, time: time, unit: unit)
@@ -815,9 +880,9 @@ final class PaintScene: SKScene {
             let d = PourStreamGeometry.derivative(p0: p0, p1: p1, p2: p2, p3: p3, at: u)
             let len = hypot(d.dx, d.dy)
             if len > 0.001 { normal = CGVector(dx: -d.dy / len, dy: d.dx / len) }
-            let center = CGPoint(x: sample.point.x + normal.dx * sample.width * 0.22,
-                                 y: sample.point.y + normal.dy * sample.width * 0.22)
-            let half = sample.width * 0.11
+            let center = CGPoint(x: sample.point.x + normal.dx * sample.width * offsetFactor,
+                                 y: sample.point.y + normal.dy * sample.width * offsetFactor)
+            let half = sample.width * halfWidthFactor
             left.append(CGPoint(x: center.x + normal.dx * half,
                                 y: center.y + normal.dy * half))
             right.append(CGPoint(x: center.x - normal.dx * half,
@@ -843,9 +908,12 @@ final class PaintScene: SKScene {
         crown.fillColor = color
         crown.strokeColor = .clear
         node.addChild(crown)
-        for dx in [-10, 0, 10] {
-            let lobe = SKShapeNode(circleOfRadius: 4 * s)
-            lobe.position = CGPoint(x: CGFloat(dx) * s, y: 4 * s)
+        // Four irregular lobes (§4.5: 3–5, never a symmetric row) —
+        // varied offsets, radii and heights so the crown reads as a
+        // splash, not a sticker.
+        for (dx, r, dy) in [(-13, 3.5, 3.0), (-4, 5.0, 5.0), (5, 4.0, 4.0), (12, 3.0, 3.0)] as [(CGFloat, CGFloat, CGFloat)] {
+            let lobe = SKShapeNode(circleOfRadius: r * s)
+            lobe.position = CGPoint(x: dx * s, y: dy * s)
             lobe.fillColor = color
             lobe.strokeColor = .clear
             node.addChild(lobe)
@@ -886,8 +954,10 @@ final class PaintScene: SKScene {
         let tilted = ctx.tilted
         let completion = ctx.completion
         let returnDur = ctx.returnDur
-        // Ripple on the fresh surface.
-        let ripple = SKShapeNode(ellipseOf: CGSize(width: 56, height: 12))
+        // Ripple on the fresh surface, damped (§4.5): a small ring that
+        // expands only ~15% and fades — the old 56-wide ring scaling to
+        // 1.6× read as a shockwave, not a ripple.
+        let ripple = SKShapeNode(ellipseOf: CGSize(width: 48, height: 8))
         ripple.position = landing
         ripple.fillColor = .clear
         ripple.strokeColor = colorSK.withAlphaComponent(0.7)
@@ -895,7 +965,7 @@ final class PaintScene: SKScene {
         ripple.zPosition = 27
         addChild(ripple)
         ripple.run(.sequence([
-            .group([.scale(to: 1.6, duration: returnDur * 2),
+            .group([.scale(to: 1.15, duration: returnDur * 2),
                     .fadeAlpha(to: 0, duration: returnDur * 2)]),
             .removeFromParent(),
         ]))
@@ -914,7 +984,8 @@ final class PaintScene: SKScene {
                 .removeFromParent(),
             ]))
         }
-        // Droplets at impact (4–8 per pour, bounded inside the beaker).
+        // Droplets at impact (4–8 per pour, bounded inside the beaker):
+        // five, with irregular spreads so they don't read as a row.
         for k in 0..<5 {
             let drop = SKSpriteNode(texture: NodeTextures.softCircle, color: colorSK,
                                     size: CGSize(width: 9, height: 9))
@@ -922,7 +993,7 @@ final class PaintScene: SKScene {
             drop.position = landing
             drop.zPosition = 48
             addChild(drop)
-            let dx = CGFloat(k - 2) * 8
+            let dx: CGFloat = [-14, -6, 3, 8, 14][k]
             drop.run(.sequence([
                 .group([.moveBy(x: dx, y: 18, duration: 0.18),
                         .fadeAlpha(to: 0.9, duration: 0.18)]),
@@ -940,12 +1011,14 @@ final class PaintScene: SKScene {
         // The stream, splash and tilted tube leave; the supply tube
         // returns from its ghost to its slot, full.
         streamNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        streamMidNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         streamHighlightNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         splashNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         tilted.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         (fromNode as? SupplyTubeNode)?.setGhost(false)
         pourCtx = nil
         streamNode = nil
+        streamMidNode = nil
         streamHighlightNode = nil
         splashNode = nil
         run(.sequence([

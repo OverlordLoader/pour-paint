@@ -79,3 +79,31 @@ enum Palette {
         color(id: id).symbol
     }
 }
+
+// MARK: - Studio tokens (V2 spec §2.1)
+//
+// The premium paint-studio surfaces, used consistently for structural
+// chrome — backgrounds, panels, raised cards, the gold accent. The
+// functional gold 0xFFD60A (stars, lessons, progress) stays where it
+// is: it is the legible call-to-action gold, while the token gold
+// 0xF0D384 is the softer decorative accent. Pigments keep their V2
+// hexes (e.g. Lime highlight 0x9FF081 / body 0x35BC48 / shadow
+// 0x116A35); no extra neon is introduced.
+enum Studio {
+    /// Deep indigo — the app's darkest background.
+    static let deepIndigo: UInt32 = 0x100D2A
+    /// Studio violet — navigation bars, secondary surfaces.
+    static let studioViolet: UInt32 = 0x28154B
+    /// Ground violet — the working surface behind the beaker.
+    static let groundViolet: UInt32 = 0x160E35
+    /// Panel — side panel, rack and card backgrounds.
+    static let panel: UInt32 = 0x2B1E43
+    /// Raised panel — cards sitting on a panel.
+    static let raised: UInt32 = 0x35244F
+    /// Gold accent — the soft decorative gold (see note above).
+    static let goldAccent: UInt32 = 0xF0D384
+    /// Plum — the primary button purple (was 0x9865C2 inline in
+    /// LabButtonStyle; now named so Mix Lab and the main stage share
+    /// the same button color).
+    static let plum: UInt32 = 0x9865C2
+}

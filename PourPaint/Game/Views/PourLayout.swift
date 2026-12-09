@@ -56,8 +56,14 @@ struct PourLayout {
     /// art's, not the spec's 225 DU.
     var targetCardRect: CGRect { rect(x: 20, 100, 142, 142) }
 
-    /// Main beaker outer (214,117,192,213); mouth center (310,130).
-    var beakerRect: CGRect { rect(x: 214, 117, 192, 213) }
+    /// Main beaker outer (195,95,230,256); mouth center (310,130).
+    /// ~20% larger than the original (214,117,192,213): the real beaker
+    /// was undersized vs the V2/V3 reference. Centered on the old
+    /// center (310,223.5) so the nozzle, canvas label (bottom y88,
+    /// beaker top y95) and history strip (title y369, beaker bottom
+    /// y351) all still clear. The 7–8-source rack moves to x428 so its
+    /// left edge (428) clears the beaker's right edge (425).
+    var beakerRect: CGRect { rect(x: 195, 95, 230, 256) }
     var beakerMouthCenter: CGPoint { point(x: 310, 130) }
 
     /// Pouring bay (349,59,251,108): nozzle center (376,109), closed-end
@@ -105,7 +111,10 @@ struct PourLayout {
         case 4...6:
             rows = 2; cols = 3; tileW = 56; pitchX = 57; originX = 428
         default:
-            rows = 2; cols = 4; tileW = 44; pitchX = 46; originX = 416
+            // 7–8 sources share the 428 left edge: the enlarged beaker
+            // (right edge x425) leaves a 3 DU gap, and the 4-col grid
+            // still ends at 610 < 614.
+            rows = 2; cols = 4; tileW = 44; pitchX = 46; originX = 428
         }
         let pageSize = cols * rows
         let shown = min(count, pageSize)

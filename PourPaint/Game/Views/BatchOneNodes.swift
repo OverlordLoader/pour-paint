@@ -6,14 +6,19 @@ import UIKit
 /// BoardTubeNode interface with the procedural TubeNode, so the scene
 /// drives them the same way; the portrait board keeps TubeNode.
 ///
-/// The game palette has ten colors and the batch has six hues, so the
-/// bands are hue-rotated to each game color's exact hue (BatchOne). The
-/// supply tubes use the six named files directly (rotating them would
-/// recolor their tan corks), so each carries a number pill below it —
-/// the color id + 1, the same number the bands carry — to tell the
-/// colliding blues apart. Every texture accessor returns nil when an
-/// asset is missing; the nodes then fall back to a procedural shape in
-/// the game's flat color, so the game stays playable.
+/// The liquid itself is procedural, not the delivered band image: the
+/// band image is a beveled pill with transparent margins, and drawing
+/// it per band read as separate pills with dark gaps. The scene's
+/// target stack and beaker now draw flat full-width contiguous volumes
+/// (V2 spec §4.2) in the palette's exact colors — no hue rotation is
+/// needed for them. The hue-rotated band image still serves the small
+/// SwiftUI thumbnails (MiniPaintTube) via `BatchOne.bandImage`, and
+/// the supply tubes use the six named files directly (rotating them
+/// would recolor their tan corks), so each carries a number pill below
+/// it — the color id + 1, the same number the bands carry — to tell
+/// the colliding blues apart. Every texture accessor returns nil when
+/// an asset is missing; the nodes then fall back to a procedural shape
+/// in the game's flat color, so the game stays playable.
 final class TargetCardNode: BoardTubeNode {
     private let side: CGFloat
     private let finish: Cosmetic
@@ -43,14 +48,22 @@ final class TargetCardNode: BoardTubeNode {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
-    /// Target band j (bottom -> top) sits in slot (5 - j) of the card.
+    /// Target band j (bottom -> top) sits in contiguous row j of the
+    /// card (V2 spec §4.2: full-width volumes, shared boundaries, one
+    /// free top meniscus — not the delivered pills with gaps).
     override func render(_ bands: [Int], palette: [GameColor]) {
         bandLayer.removeAllChildren()
         for (j, colorId) in bands.enumerated() {
-            let rect = BatchOne.targetSlotRect(slotFromTop: 5 - j)
+            let rect = BatchOne.targetContiguousRect(band: j)
             BatchOneNodes.addBand(to: bandLayer, colorId: colorId, palette: palette,
                                   unitRect: rect, size: CGSize(width: side, height: side),
-                                  finishID: finish.id)
+                                  finishID: finish.id, isTop: j == bands.count - 1)
+        }
+        if !bands.isEmpty {
+            let column = bands.indices.map { BatchOne.targetContiguousRect(band: $0) }
+                .reduce(CGRect.null) { $0.union($1) }
+            BatchOneNodes.addColumnGloss(to: bandLayer, columnUnitRect: column,
+                                         size: CGSize(width: side, height: side))
         }
     }
 
@@ -132,8 +145,12 @@ final class BeakerNode: BoardTubeNode {
         addChild(tint)
         emptyTint = tint
         // Foreground glass: unit ticks at the real band boundaries
-        // (right side) + a soft left highlight + thin glint. z 5, above
-        // the fill, so reflections overlay the paint (§4.1).
+        // (right side) + a soft left highlight + thin glint + the
+        // curved glass floor + a warm bottom reflection + a faint
+        // right-edge highlight. z 5, above the fill, so reflections
+        // overlay the paint (§4.1). The three glass layers are: the
+        // rear glass (the Batch 1 beaker texture, z 0), the liquid
+        // (z 1), and this foreground glass (z 5).
         let glassLayer = SKNode()
         glassLayer.zPosition = 5
         for boundary in 1...6 {
@@ -158,6 +175,29 @@ final class BeakerNode: BoardTubeNode {
         glint.fillColor = UIColor(white: 1, alpha: 0.5)
         glint.strokeColor = .clear
         glassLayer.addChild(glint)
+        // Curved glass floor: the front edge of the beaker's base, a
+        // shallow arc across the bottom interior (upper-left light, so
+        // the arc reads as glass, not as a band boundary).
+        let floor = SKShapeNode(ellipseOf: CGSize(width: width * 0.62, height: height * 0.09))
+        floor.position = CGPoint(x: 0, y: height * 0.055)
+        floor.fillColor = .clear
+        floor.strokeColor = UIColor(white: 1, alpha: 0.15)
+        floor.lineWidth = 2
+        glassLayer.addChild(floor)
+        // Warm bottom reflection: the studio's warm light pooling at
+        // the base of the glass.
+        let warm = SKShapeNode(ellipseOf: CGSize(width: width * 0.5, height: height * 0.05))
+        warm.position = CGPoint(x: 0, y: height * 0.05)
+        warm.fillColor = UIColor(hex: 0xFFD9A0).withAlphaComponent(0.08)
+        warm.strokeColor = .clear
+        glassLayer.addChild(warm)
+        // Faint right-edge highlight, balancing the left one.
+        let rightHighlight = SKShapeNode(rect: CGRect(x: width / 2 - 11, y: 14,
+                                                      width: 3, height: height - 28),
+                                         cornerRadius: 1.5)
+        rightHighlight.fillColor = UIColor(white: 1, alpha: 0.08)
+        rightHighlight.strokeColor = .clear
+        glassLayer.addChild(rightHighlight)
         addChild(glassLayer)
         bandLayer = SKNode()
         bandLayer.zPosition = 1
@@ -166,6 +206,9 @@ final class BeakerNode: BoardTubeNode {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
+    /// Contiguous liquid volumes (V2 spec §4.2): full interior width,
+    /// shared boundaries, one free top meniscus — the meniscus comes
+    /// from addBand's isTop, and the gloss stripe unifies the column.
     override func render(_ bands: [Int], palette: [GameColor]) {
         bandLayer.removeAllChildren()
         emptyTint.isHidden = !bands.isEmpty
@@ -173,23 +216,13 @@ final class BeakerNode: BoardTubeNode {
             let rect = BatchOne.beakerBandRect(band: j)
             BatchOneNodes.addBand(to: bandLayer, colorId: colorId, palette: palette,
                                   unitRect: rect, size: CGSize(width: width, height: height),
-                                  finishID: finish.id)
+                                  finishID: finish.id, isTop: j == bands.count - 1)
         }
-        // One free top meniscus on the settled stack (§4.2). Internal
-        // boundaries get no exposed surface.
-        if let top = bands.indices.last {
-            let rect = BatchOne.beakerBandRect(band: top)
-            let frame = CGRect(x: -width / 2 + rect.minX * width,
-                               y: rect.minY * height,
-                               width: rect.width * width,
-                               height: rect.height * height)
-            let meniscus = SKShapeNode(ellipseOf: CGSize(width: frame.width * 0.72, height: 7))
-            meniscus.name = "meniscus"
-            meniscus.position = CGPoint(x: frame.midX, y: frame.maxY - 3)
-            meniscus.fillColor = UIColor(white: 1, alpha: 0.45)
-            meniscus.strokeColor = .clear
-            meniscus.zPosition = 2
-            bandLayer.addChild(meniscus)
+        if !bands.isEmpty {
+            let column = bands.indices.map { BatchOne.beakerBandRect(band: $0) }
+                .reduce(CGRect.null) { $0.union($1) }
+            BatchOneNodes.addColumnGloss(to: bandLayer, columnUnitRect: column,
+                                         size: CGSize(width: width, height: height))
         }
     }
 
@@ -197,6 +230,11 @@ final class BeakerNode: BoardTubeNode {
     /// layer to its full height, with a meniscus at the surface and a soft
     /// overshoot wobble as it settles. The caller renders the lower bands
     /// first (render with the new band dropped), so this only adds the top.
+    /// The band is a procedural contiguous volume (V2 §4.2), not the
+    /// delivered pill texture: it grows from the floor of its row, the
+    /// meniscus rides on it as a child, and the old top's meniscus is
+    /// dropped (its surface is now an internal boundary) with a hairline
+    /// seam drawn in its place.
     func landBand(colorId: Int, palette: [GameColor], bandIndex: Int, duration: TimeInterval) {
         let rect = BatchOne.beakerBandRect(band: bandIndex)
         let size = CGSize(width: width, height: height)
@@ -205,22 +243,46 @@ final class BeakerNode: BoardTubeNode {
                            width: rect.width * size.width,
                            height: rect.height * size.height)
         let color = palette[colorId % palette.count]
-        guard let tex = BatchOne.bandTexture(for: colorId) else {
-            // Procedural fallback: the old top's meniscus is now an
-            // internal boundary, so drop it with the old surface.
-            bandLayer.children.filter { $0.name == "meniscus" }.forEach { $0.removeFromParent() }
-            BatchOneNodes.addBand(to: bandLayer, colorId: colorId, palette: palette,
-                                  unitRect: rect, size: size, finishID: finish.id)
-            return
+        // The previous top band's meniscus is now an internal boundary:
+        // remove it (recursively — the meniscus rides inside its band)
+        // and draw the hairline seam in its place (not under the first
+        // band: there is no boundary below it).
+        bandLayer.enumerateChildNodes(withName: "//meniscus") { node, _ in node.removeFromParent() }
+        if bandIndex > 0 {
+            let seam = SKShapeNode(rect: CGRect(x: frame.minX, y: frame.minY - 1.5,
+                                                width: frame.width, height: 1.5))
+            seam.fillColor = UIColor(white: 0, alpha: 0.12)
+            seam.strokeColor = .clear
+            seam.zPosition = 2
+            bandLayer.addChild(seam)
         }
-        let band = SKSpriteNode(texture: tex, size: frame.size)
-        band.anchorPoint = CGPoint(x: 0.5, y: 0)
-        band.position = CGPoint(x: frame.midX, y: frame.minY)
+        if finish.id == "finish-neon" {
+            let glow = SKSpriteNode(texture: NodeTextures.softCircle, color: color.skColor,
+                                    size: CGSize(width: frame.width * 1.15, height: frame.height * 2.2))
+            glow.colorBlendFactor = 1
+            glow.alpha = 0.45
+            glow.position = CGPoint(x: frame.midX, y: frame.midY)
+            glow.zPosition = 0
+            bandLayer.addChild(glow)
+        }
+        let band = SKShapeNode(rect: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
+        band.fillColor = color.skColor
+        band.strokeColor = .clear
+        band.position = CGPoint(x: frame.minX, y: frame.minY)
         band.zPosition = 1
-        band.setScale(1.0)
-        band.yScale = 0.15
         if finish.id == "finish-matte" { band.alpha = 0.92 }
+        band.yScale = 0.15
         bandLayer.addChild(band)
+        if finish.id == "finish-glitter" {
+            for (dx, dy) in [(-0.22, 0.3), (0.18, 0.55), (0.0, 0.75)] as [(CGFloat, CGFloat)] {
+                let dot = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
+                                       size: CGSize(width: 5, height: 5))
+                dot.colorBlendFactor = 1
+                dot.position = CGPoint(x: frame.width * (0.5 + dx), y: frame.height * dy)
+                dot.zPosition = 2
+                band.addChild(dot)
+            }
+        }
         let grow = SKAction.sequence([
             .scaleY(to: 1.08, duration: duration * 0.7),
             .scaleY(to: 1.0, duration: duration * 0.3),
@@ -241,19 +303,17 @@ final class BeakerNode: BoardTubeNode {
             bandLayer.addChild(mark)
             mark.run(.fadeAlpha(to: 1, duration: duration))
         }
-        // The previous top band's meniscus is now an internal boundary:
-        // remove it before adding the fresh top surface.
-        bandLayer.children.filter { $0.name == "meniscus" }.forEach { $0.removeFromParent() }
-        // Meniscus: a pale rounded surface on the fresh band's top.
-        let meniscus = SKShapeNode(ellipseOf: CGSize(width: frame.width * 0.72, height: 7))
+        // Meniscus: a pale rounded surface on the fresh band's top,
+        // riding the band so it rises with the liquid instead of
+        // floating at the final height while the band is still short.
+        let meniscus = SKShapeNode(ellipseOf: CGSize(width: frame.width * 0.72,
+                                                     height: max(4, frame.height * 0.2)))
         meniscus.name = "meniscus"
-        meniscus.position = CGPoint(x: frame.midX, y: frame.maxY - 3)
+        meniscus.position = CGPoint(x: frame.width / 2, y: frame.height - 3)
         meniscus.fillColor = UIColor(white: 1, alpha: 0.45)
         meniscus.strokeColor = .clear
         meniscus.zPosition = 2
-        meniscus.alpha = 0
-        bandLayer.addChild(meniscus)
-        meniscus.run(.fadeAlpha(to: 1, duration: duration))
+        band.addChild(meniscus)
     }
 
     override func popTop() {
@@ -385,12 +445,21 @@ final class SupplyTubeNode: BoardTubeNode {
 // MARK: - Shared band drawing
 
 enum BatchOneNodes {
-    /// A glossy band (hue-rotated image, or a flat fallback) plus its
-    /// number, placed in a unit rect of a node of the given size.
-    /// The node's origin is its bottom-center; `layer` is the node's
-    /// band layer.
+    /// One contiguous liquid volume (V2 spec §4.2): a flat full-width
+    /// rect with square corners, placed in a unit rect of a node of the
+    /// given size. The node's origin is its bottom-center; `layer` is
+    /// the node's band layer.
+    ///
+    /// The delivered glossy band image is a beveled pill with
+    /// transparent margins — drawing it per band is what read as
+    /// separate rounded pills with dark gaps. The gloss now comes from
+    /// the single column stripe (`addColumnGloss`, one per stack) and
+    /// the single top meniscus (`isTop`), not per-band bevels.
+    /// Internal boundaries get a hairline shade at the band's top edge
+    /// so adjacent bands read as separate layers without a gap.
     static func addBand(to layer: SKNode, colorId: Int, palette: [GameColor],
-                        unitRect: CGRect, size: CGSize, finishID: String) {
+                        unitRect: CGRect, size: CGSize, finishID: String,
+                        isTop: Bool = false) {
         let color = palette[colorId % palette.count]
         let rect = CGRect(x: -size.width / 2 + unitRect.minX * size.width,
                           y: unitRect.minY * size.height,
@@ -406,18 +475,31 @@ enum BatchOneNodes {
             glow.zPosition = 0
             layer.addChild(glow)
         }
-        if let tex = BatchOne.bandTexture(for: colorId) {
-            let band = SKSpriteNode(texture: tex, size: rect.size)
-            band.position = center
-            band.zPosition = 1
-            if finishID == "finish-matte" { band.alpha = 0.92 }
-            layer.addChild(band)
-        } else {
-            let band = SKShapeNode(rect: rect, cornerRadius: 6)
-            band.fillColor = color.skColor
-            band.strokeColor = .clear
-            band.zPosition = 1
-            layer.addChild(band)
+        let band = SKShapeNode(rect: rect)
+        band.fillColor = color.skColor
+        band.strokeColor = .clear
+        band.zPosition = 1
+        if finishID == "finish-matte" { band.alpha = 0.92 }
+        layer.addChild(band)
+        if !isTop {
+            let seam = SKShapeNode(rect: CGRect(x: rect.minX, y: rect.maxY - 1.5,
+                                                width: rect.width, height: 1.5))
+            seam.fillColor = UIColor(white: 0, alpha: 0.12)
+            seam.strokeColor = .clear
+            seam.zPosition = 2
+            layer.addChild(seam)
+        }
+        if isTop {
+            // One free top meniscus on the settled stack (§4.2).
+            // Internal boundaries get no exposed surface.
+            let meniscus = SKShapeNode(ellipseOf: CGSize(width: rect.width * 0.72,
+                                                         height: max(4, rect.height * 0.2)))
+            meniscus.name = "meniscus"
+            meniscus.position = CGPoint(x: rect.midX, y: rect.maxY - 3)
+            meniscus.fillColor = UIColor(white: 1, alpha: 0.45)
+            meniscus.strokeColor = .clear
+            meniscus.zPosition = 2
+            layer.addChild(meniscus)
         }
         if finishID == "finish-glitter" {
             for (dx, dy) in [(-0.22, 0.3), (0.18, 0.55), (0.0, 0.75)] as [(CGFloat, CGFloat)] {
@@ -441,6 +523,25 @@ enum BatchOneNodes {
             mark.zPosition = 3
             layer.addChild(mark)
         }
+    }
+
+    /// One soft vertical gloss stripe over a whole liquid column
+    /// (upper-left light, §4.2): the gloss lives on the column, not
+    /// per band, so the stack reads as one glossy volume. `columnUnitRect`
+    /// is the union of the stack's band rects, in the node's unit coords.
+    static func addColumnGloss(to layer: SKNode, columnUnitRect: CGRect, size: CGSize) {
+        let rect = CGRect(x: -size.width / 2 + columnUnitRect.minX * size.width,
+                          y: columnUnitRect.minY * size.height,
+                          width: columnUnitRect.width * size.width,
+                          height: columnUnitRect.height * size.height)
+        let stripe = SKShapeNode(rect: CGRect(x: rect.minX + rect.width * 0.16,
+                                              y: rect.minY, width: rect.width * 0.10,
+                                              height: rect.height),
+                                 cornerRadius: rect.width * 0.05)
+        stripe.fillColor = UIColor(white: 1, alpha: 0.07)
+        stripe.strokeColor = .clear
+        stripe.zPosition = 2
+        layer.addChild(stripe)
     }
 
     /// Black or white number text, by the band color's luminance

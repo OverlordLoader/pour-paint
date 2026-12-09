@@ -176,6 +176,21 @@ enum BatchOne {
                       width: (936 - 88) / 1024, height: 107 / 1024)
     }
 
+    /// Contiguous target slots (V2 spec §4.2): the same band area
+    /// x [88,936], y [135,872] split into six equal rows with NO gaps —
+    /// the delivered pills have 7–22px gaps between them, which is the
+    /// pill look. Band j (bottom -> top) is row j of six; adjacent rows
+    /// share a boundary, and only the top band gets a meniscus.
+    static func targetContiguousRect(band: Int) -> CGRect {
+        let top: CGFloat = 135
+        let total: CGFloat = 872 - 135
+        let row = total / 6
+        // Band j (0 = bottom) starts row (5 - j) from the top.
+        let bandTop = top + CGFloat(5 - (band % 6)) * row
+        return CGRect(x: 88 / 1024, y: (1024 - (bandTop + row)) / 1024,
+                      width: (936 - 88) / 1024, height: row / 1024)
+    }
+
     /// Beaker band area, measured from the delivered 512x768 beaker:
     /// x [78,434], y [130,662] (image coords, y down). Band j
     /// (bottom -> top) is row j of six equal rows.

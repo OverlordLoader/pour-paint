@@ -184,14 +184,17 @@ final class TubeNode: BoardTubeNode {
     }
 
     /// Rebuild the liquid bands from model state (color ids, bottom -> top).
+    /// Contiguous volumes (V2 spec §4.2): each band fills its full row
+    /// height with square corners — the tube's rounded mask clips the
+    /// outer corners — so adjacent bands share a boundary instead of
+    /// reading as separate pills with gaps. One free top meniscus.
     override func render(_ bands: [Int], palette: [GameColor]) {
         liquidLayer.removeAllChildren()
         let w = tubeW
         for (i, colorId) in bands.enumerated() {
             let color = palette[colorId % palette.count]
             let y = 13 + CGFloat(i) * segH
-            let seg = SKShapeNode(rect: CGRect(x: -w / 2 + 13, y: y, width: w - 26, height: segH - 4),
-                                  cornerRadius: 8)
+            let seg = SKShapeNode(rect: CGRect(x: -w / 2 + 13, y: y, width: w - 26, height: segH))
             seg.fillColor = color.skColor
             if finish.id == "finish-neon" {
                 seg.strokeColor = color.lightSK
@@ -206,7 +209,7 @@ final class TubeNode: BoardTubeNode {
                     let dot = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
                                            size: CGSize(width: 7, height: 7))
                     dot.colorBlendFactor = 1
-                    dot.position = CGPoint(x: w * dx, y: y + (segH - 4) * dy)
+                    dot.position = CGPoint(x: w * dx, y: y + segH * dy)
                     dot.zPosition = 2
                     liquidLayer.addChild(dot)
                 }
@@ -221,7 +224,7 @@ final class TubeNode: BoardTubeNode {
             let luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
             mark.fontColor = luminance > 0.179 ? .black : .white
             mark.verticalAlignmentMode = .center
-            mark.position = CGPoint(x: 0, y: y + (segH - 4) / 2)
+            mark.position = CGPoint(x: 0, y: y + segH / 2)
             mark.zPosition = 2
             // Numerals only in color-ID accessibility mode (§4.2 default:
             // color-first). The portrait TubeNode path is the same rule.
