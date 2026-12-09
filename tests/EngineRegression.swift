@@ -816,8 +816,15 @@ func utcDate(_ string: String) -> Date {
         precondition(storeX.codexFirstFound(for: level0Target[0]) == "Level 1")
         let dailyTarget = PaintLevelGenerator.generateDaily(date: utcDate("2026-12-10")).target
         _ = storeX.settleWin(mode: .daily(date: utcDate("2026-12-10")), stars: 3, poursUsed: 3)
-        for color in dailyTarget {
+        // First-found is first-artwork-only: colors the daily shares
+        // with Level 1 still say "Level 1"; only the daily's NEW colors
+        // are first found as a Daily Painting. (Two 6-band targets from
+        // a 10-color palette must overlap by at least two colors.)
+        for color in dailyTarget where !level0Target.contains(color) {
             precondition(storeX.codexFirstFound(for: color)?.hasPrefix("Daily Painting") == true)
+        }
+        for color in dailyTarget where level0Target.contains(color) {
+            precondition(storeX.codexFirstFound(for: color) == "Level 1")
         }
         let storeXReloaded = RetentionStore(fileURL: storeXURL)
         precondition(storeXReloaded.codexFoundCount == storeX.codexFoundCount)

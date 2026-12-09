@@ -33,7 +33,7 @@ enum WeeklyRace {
 
     /// The Monday 00:00 (local) starting `date`'s week.
     static func weekStart(for date: Date, calendar: Calendar = .current) -> Date {
-        var cal = calendar
+        let cal = calendar
         let weekday = cal.component(.weekday, from: date) // 1 = Sunday ... 7 = Saturday
         let daysSinceMonday = (weekday + 5) % 7
         let startOfDay = cal.startOfDay(for: date)
