@@ -54,8 +54,11 @@ def main():
         check(info.get("ITSAppUsesNonExemptEncryption") is False,
               "ITSAppUsesNonExemptEncryption is false (no export-compliance prompt)")
         orientations = info.get("UISupportedInterfaceOrientations", [])
-        check(orientations == ["UIInterfaceOrientationPortrait"],
-              "portrait-only orientations declared")
+        # Landscape-only (Henry decision Dec 9 00:16): both landscape
+        # orientations, no portrait.
+        check(orientations == ["UIInterfaceOrientationLandscapeLeft",
+                               "UIInterfaceOrientationLandscapeRight"],
+              "landscape-only orientations declared")
         app_id = info.get("GADApplicationIdentifier", "")
         check(bool(re.fullmatch(r"ca-app-pub-\d{16}~\d{10}", app_id)),
               "GADApplicationIdentifier has valid syntax (not account verification)")
