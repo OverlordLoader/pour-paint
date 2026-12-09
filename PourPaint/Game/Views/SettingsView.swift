@@ -32,6 +32,9 @@ struct SettingsView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
+                // Landscape: keep the list a readable column, not
+                // edge-to-edge across a wide screen.
+                .frame(maxWidth: 560)
                 if store.purchaseInProgress {
                     Color.black.opacity(0.4).ignoresSafeArea()
                     ProgressView()
