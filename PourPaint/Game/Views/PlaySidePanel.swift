@@ -29,7 +29,7 @@ struct PlaySidePanel: View {
         // text sizes, not as the layout — at default metrics everything
         // fits without scrolling.
         ScrollView {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 questCard
                 nextCard
                 streakRow
@@ -38,7 +38,7 @@ struct PlaySidePanel: View {
                 galleryRow
                 blobbiRow
             }
-            .padding(8)
+            .padding(6)
         }
         .frame(width: 160)
         .background(Color(hex: 0x241640))
@@ -74,17 +74,18 @@ struct PlaySidePanel: View {
                 total: Double(max(engine.level.target.count, 1))
             )
             .tint(Color(hex: 0xFFD60A))
-            Text("\(engine.displayedBands)/\(engine.level.target.count) bands · \(engine.displayedPours) pours · Par \(engine.par)\(engine.pourInFlight ? " · pouring…" : "")")
-                .font(.caption)
-                .foregroundColor(.white.opacity(0.75))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            if let stuck = engine.stuckReason, !engine.isChallenge {
+            // The "N/6 bands · N pours · Par N" line is NOT repeated
+            // here: the HUD subtitle already shows it, and the history
+            // strip's status line shows it in the scene. Dropping the
+            // duplicate reclaims ~21pt so Blobbi fits at first paint.
+            if let stuck = stuckLine {
                 // MATCH 11 — stuck means "must undo", never "must pay".
                 // On challenge levels the fail state pre-empts this.
                 Text(stuck)
                     .font(.caption.bold())
                     .foregroundColor(.orange)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.9)
             } else if !engine.hintText.isEmpty {
                 Text(engine.hintText)
                     .font(.caption)
@@ -124,9 +125,19 @@ struct PlaySidePanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
+        .padding(6)
         .background(Color.white.opacity(0.10))
         .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// The stuck line, suppressed while the order-undo lesson is showing
+    /// in the HUD — the lesson already says the same thing in the same
+    /// words ("Undo your last move if needed"). The canvas-full branch
+    /// is never suppressed: it is a different message.
+    private var stuckLine: String? {
+        guard let stuck = engine.stuckReason, !engine.isChallenge else { return nil }
+        if engine.activeLessonID == "order-undo", stuck.hasPrefix("This layer differs") { return nil }
+        return stuck
     }
 
     private var questEyebrow: String {
@@ -158,6 +169,8 @@ struct PlaySidePanel: View {
             Text(nextUnlockText)
                 .font(.subheadline.bold())
                 .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             // V2 spec §6.4 — mastery rank and the next milestone stay
             // visible during play (unique completed artworks only;
             // replays never inflate it).
@@ -165,10 +178,10 @@ struct PlaySidePanel: View {
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.75))
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
+        .padding(6)
         .background(Color.white.opacity(0.10))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
@@ -194,7 +207,7 @@ struct PlaySidePanel: View {
             Image(systemName: "flame.fill")
                 .foregroundColor(.orange)
             Text("\(retention.dailyStreak)-day streak")
-                .font(.callout.bold())
+                .font(.caption.bold())
                 .foregroundColor(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -203,22 +216,23 @@ struct PlaySidePanel: View {
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.6))
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 4)
     }
 
     private var coinsRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             CoinPill(coins: retention.coins)
             Spacer()
             // Package A wording, proven to fit the 188pt panel. The
             // per-attempt allowances live as badges on the Hint and +2
             // buttons below, not in this line.
             Text("Hint \(CoinRules.hintCost) · +2 \(CoinRules.extraPoursCost)")
-                .font(.caption)
+                .font(.caption2)
                 .foregroundColor(.white.opacity(0.6))
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 4)
     }
@@ -230,19 +244,23 @@ struct PlaySidePanel: View {
     /// live data — never a dead button.
     private var galleryRow: some View {
         Button { showGallery = true } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: "photo.on.rectangle.angled")
                     .foregroundColor(Color(hex: 0xFF5FD2))
                 Text("Gallery")
-                    .font(.callout.bold())
+                    .font(.subheadline.bold())
                     .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer()
                 Text("\(completedCount)/\(PaintLevelGenerator.totalLevels)")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.6))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 4)
-            .frame(height: 36)
+            .frame(height: 32)
             .background(Color.white.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
@@ -255,18 +273,22 @@ struct PlaySidePanel: View {
 
     private var blobbiRow: some View {
         Button { showBlobbi = true } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 BlobbiFace(mood: engine.won ? .celebrating : (engine.poursLeft <= 1 ? .nervous : .cheering), size: 28)
                 Text("Blobbi")
-                    .font(.callout.bold())
+                    .font(.subheadline.bold())
                     .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer()
                 Text(engine.won ? "Cheering!" : (engine.poursLeft <= 1 ? "Nervous…" : "Cheering!"))
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.6))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 4)
-            .frame(height: 36)
+            .frame(height: 32)
             .background(Color.white.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
@@ -281,7 +303,7 @@ struct PlaySidePanel: View {
     /// shows hintsRemaining, +2 shows the owned-refill count, or the
     /// allowance when no refill is owned.
     private var controlsRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             panelButton(icon: "arrow.uturn.backward", label: "Undo",
                         disabled: !engine.canUndo, action: onUndo)
             panelButton(icon: "lightbulb.fill", label: "Hint",
@@ -302,12 +324,12 @@ struct PlaySidePanel: View {
                 VStack(spacing: 4) {
                     Image(systemName: icon).font(.title3.bold())
                     Text(label)
-                        .font(.caption.bold())
+                        .font(.caption2.bold())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.65)
                 }
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 52)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .opacity(disabled ? 0.45 : 1)

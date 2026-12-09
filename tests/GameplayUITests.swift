@@ -108,6 +108,22 @@ final class GameplayUITests: XCTestCase {
     }
 
     /// Package A retention screens: daily, reward track, shop, endless.
+    /// V3 §2 — a fresh Level 1 teaches its objective inline, with no
+    /// external explanation: the first layering lesson is visible at
+    /// first paint.
+    func testFirstLessonShows() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression", "--ui-reset"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        app.buttons["Play"].tap()
+        let first = app.buttons["level-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        XCTAssertTrue(app.staticTexts["Build the picture from the bottom up."].waitForExistence(timeout: 10),
+                      "Fresh Level 1 must show the first layering lesson")
+    }
+
     /// Every entry point is tapped and its destination shown; the reward
     /// claim and the unaffordable shop buy are exercised, not just rendered.
     @MainActor

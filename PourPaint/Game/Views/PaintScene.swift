@@ -81,6 +81,13 @@ final class PaintScene: SKScene {
     override func didMove(to view: SKView) {
         rebuildBoard()
         #if DEBUG
+        // Fresh capture: restart before the smoke chain so a previous
+        // run's saved canvas (e.g. the frozen 3/6 pour) cannot leak into
+        // this capture. After rebuildBoard so the .stateRestored event
+        // it emits has nodes to render into.
+        if ProcessInfo.processInfo.arguments.contains("--smoke-fresh") {
+            engine?.restart()
+        }
         if ProcessInfo.processInfo.arguments.contains("--smoke-pour"),
            smokePourStepsRemaining == 0, !reduceMotion {
             // Mid-pour capture: pour the first three target bands and
@@ -140,6 +147,7 @@ final class PaintScene: SKScene {
         streamHighlightNode = nil
         splashNode = nil
         pourCtx = nil
+        lessonRing = nil
         buildBackground()
         buildBoard()
         if let engine {
@@ -308,73 +316,67 @@ final class PaintScene: SKScene {
         addLabel("YOUR CANVAS", at: layout.canvasLabelCenter)
     }
 
-    /// Pour-order hint strip above the tray: the target bands in pour
-    /// order (left -> right = bottom -> top), the next band ringed in
-    /// yellow, completed bands dimmed. Rebuilt on every state change so
-    /// it always agrees with the target, the canvas, and the evaluator.
+    /// V3 §4 — history-only strip ("YOUR POURS"): a record of actions
+    /// ALREADY taken, never a recipe. Derived from one committed
+    /// snapshot — the settled canvas (`visualCanvas`) and the committed
+    /// pour count (`displayedPours`) — so the slots, the count and the
+    /// matched progress always agree. Fresh: six empty neutral slots,
+    /// "0/6 bands matched · 0 pours", no colored next slot, no pulsing
+    /// answer, no highlight on a future source. A wrong committed pour
+    /// shows the color actually poured, never the expected one.
+    /// Refreshed at renderAll / done / feed-end commit — never at pour
+    /// start, so the committed history is retained during a pour.
     private func renderHintStrip() {
         hintStrip?.removeFromParent()
         guard let engine else { return }
+        let history = PourHistory(committed: visualCanvas,
+                                  target: engine.level.target,
+                                  pours: engine.displayedPours)
         let strip = SKNode()
-        let n = engine.level.supplyColors.count
-        let rows = n <= 5 ? 1 : 2
-        let imageSize: CGFloat = rows == 1 ? 56 : 44
-        let pillH: CGFloat = rows == 1 ? 14 : 12
-        let trayH: CGFloat = rows == 1 ? imageSize + pillH : (imageSize + pillH) * 2 + 8
-        let y = trayH + 4
-        let target = engine.level.target
-        let prefix = correctPrefixLength(canvas: engine.canvas, target: target)
-        let chipW: CGFloat = 30
-        let chipH: CGFloat = 16
-        let gap: CGFloat = 4
-        let label = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
-        label.text = "POUR ORDER"
-        label.fontSize = 10
-        label.fontColor = UIColor(white: 1, alpha: 0.6)
-        label.horizontalAlignmentMode = .left
-        label.verticalAlignmentMode = .center
-        let labelW: CGFloat = 72
-        let totalW = labelW + CGFloat(target.count) * chipW + CGFloat(max(0, target.count - 1)) * gap
-        var cx = (size.width - totalW) / 2
-        label.position = CGPoint(x: cx, y: y + 13)
-        strip.addChild(label)
-        cx += labelW
-        for (j, colorId) in target.enumerated() {
-            let center = CGPoint(x: cx + chipW / 2, y: y + 13)
-            if let tex = BatchOne.bandTexture(for: colorId) {
-                let chip = SKSpriteNode(texture: tex, size: CGSize(width: chipW, height: chipH))
-                chip.position = center
-                chip.zPosition = 1
-                if j < prefix { chip.alpha = 0.35 }
-                strip.addChild(chip)
-            } else {
-                let chip = SKShapeNode(rect: CGRect(x: center.x - chipW / 2, y: center.y - chipH / 2,
-                                                    width: chipW, height: chipH), cornerRadius: 6)
+        let layout = self.layout
+        let title = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+        title.text = history.title
+        title.fontSize = 10
+        title.fontColor = UIColor(white: 1, alpha: 0.6)
+        title.horizontalAlignmentMode = .left
+        title.verticalAlignmentMode = .center
+        title.position = layout.historyTitlePoint
+        strip.addChild(title)
+        let status = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+        status.text = history.status
+        status.fontSize = 10
+        status.fontColor = UIColor(white: 1, alpha: 0.6)
+        status.horizontalAlignmentMode = .right
+        status.verticalAlignmentMode = .center
+        status.position = layout.historyStatusPoint
+        strip.addChild(status)
+        for (i, slot) in history.slots.enumerated() {
+            let frame = layout.historySlot(i)
+            if let colorId = slot {
+                let chip = SKShapeNode(rect: frame, cornerRadius: 8)
                 chip.fillColor = palette[colorId % palette.count].skColor
                 chip.strokeColor = .clear
                 chip.zPosition = 1
-                if j < prefix { chip.alpha = 0.35 }
+                strip.addChild(chip)
+                let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+                mark.text = ProgressStore.shared.colorIDsEnabled
+                    ? String(colorId + 1) : Palette.color(id: colorId).symbol
+                mark.fontSize = 9
+                mark.fontColor = BatchOneNodes.luminanceTextColor(for: palette[colorId % palette.count])
+                mark.verticalAlignmentMode = .center
+                mark.position = CGPoint(x: frame.midX, y: frame.midY)
+                mark.zPosition = 2
+                strip.addChild(mark)
+            } else {
+                // Empty neutral slot: a quiet recess, never a dashed
+                // outline (the mock's dashed empty slot was a flaw).
+                let chip = SKShapeNode(rect: frame, cornerRadius: 8)
+                chip.fillColor = UIColor(white: 1, alpha: 0.06)
+                chip.strokeColor = UIColor(white: 1, alpha: 0.15)
+                chip.lineWidth = 1
+                chip.zPosition = 1
                 strip.addChild(chip)
             }
-            if j == prefix {
-                let ring = SKShapeNode(rect: CGRect(x: center.x - chipW / 2 - 3, y: center.y - chipH / 2 - 3,
-                                                    width: chipW + 6, height: chipH + 6), cornerRadius: 9)
-                ring.fillColor = .clear
-                ring.strokeColor = UIColor(hex: 0xFFD60A)
-                ring.lineWidth = 2.5
-                ring.zPosition = 2
-                strip.addChild(ring)
-            }
-            let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
-            mark.text = String(colorId + 1)
-            mark.fontSize = 9
-            mark.fontColor = BatchOneNodes.luminanceTextColor(for: palette[colorId % palette.count])
-            mark.verticalAlignmentMode = .center
-            mark.position = center
-            mark.zPosition = 3
-            if j < prefix { mark.alpha = 0.35 }
-            strip.addChild(mark)
-            cx += chipW + gap
         }
         strip.zPosition = 25
         addChild(strip)
@@ -455,6 +457,54 @@ final class PaintScene: SKScene {
             (node as? SupplyTubeNode)?.setGhost(false)
         }
         renderHintStrip()
+        updateLessonRing()
+        updateBeakerCaption()
+    }
+
+    /// V3 §2 — while the first layering lesson is active, briefly
+    /// illuminate the BOTTOM of the target as the starting direction
+    /// (the bottom slot of the target card, pulsing yellow). Never a
+    /// source, never the whole solution. Removed on the first pour.
+    private var lessonRing: SKShapeNode?
+
+    private func updateLessonRing() {
+        // Landscape only: the ring is placed in the landscape target
+        // card's local coords (portrait keeps the stacked layout).
+        guard size.width >= size.height,
+              let engine, engine.activeLessonID == "layer-first" else {
+            lessonRing?.removeFromParent()
+            lessonRing = nil
+            return
+        }
+        guard lessonRing == nil else { return }
+        let side = layout.targetCardRect.width
+        let slot = BatchOne.targetSlotRect(slotFromTop: 5)
+        let frame = CGRect(x: (slot.minX - 0.5) * side - 4, y: slot.minY * side - 4,
+                           width: slot.width * side + 8, height: slot.height * side + 8)
+        let ring = SKShapeNode(rect: frame, cornerRadius: 8)
+        ring.fillColor = .clear
+        ring.strokeColor = UIColor(hex: 0xFFD60A)
+        ring.lineWidth = 2.5
+        ring.zPosition = 3
+        ring.run(.repeatForever(.sequence([
+            .fadeAlpha(to: 0.35, duration: 0.5),
+            .fadeAlpha(to: 1.0, duration: 0.5),
+        ])))
+        targetNode.addChild(ring)
+        lessonRing = ring
+    }
+
+    /// V3 §3 — the first-time caption in the empty beaker: "Tap paint
+    /// to start". Shown only while the canvas is empty and the first
+    /// layering lesson was never completed; removed as the bottle lifts
+    /// (animatePour hides it at pour start).
+    private func updateBeakerCaption() {
+        guard let engine, let beaker = canvasNode as? BeakerNode else { return }
+        if visualCanvas.isEmpty && !engine.isLessonCompleted("layer-first") {
+            beaker.setCaption("Tap paint to start")
+        } else {
+            beaker.setCaption(nil)
+        }
     }
 
     // MARK: - Input
@@ -514,9 +564,11 @@ final class PaintScene: SKScene {
 
     private func done() {
         animating = false
-        // Keep the pour-order strip honest after every event (undo,
+        // Keep the history strip honest after every event (undo,
         // hint, win) — the canvas may have changed without a pour.
         renderHintStrip()
+        updateLessonRing()
+        updateBeakerCaption()
         if eventQueue.isEmpty {
             engine?.setBusy(false)
             engine?.setPourInFlight(false)
@@ -558,15 +610,14 @@ final class PaintScene: SKScene {
         let returnDur = total * 0.21
 
         // Presentation snapshot: the engine already committed once; the
-        // scene shows the pre-pour canvas until the feed ends.
+        // scene shows the pre-pour canvas until the feed ends. The
+        // history strip is NOT refreshed here (V3 §4): the committed
+        // history is retained during the pour and flips only at the
+        // feed-end presentation commit, with the displayed counts.
         let beforeCount = visualCanvas.count
         let afterCanvas = engine.canvas
-        // The pour-order strip tracks the canvas from the moment
-        // the pour starts (the band counts as in), not only after
-        // it settles — otherwise the ring never moves and the
-        // completed bands never dim. (Unchanged by the V2 pass:
-        // the strip itself is on hold pending V3.)
-        renderHintStrip()
+        // The beaker caption is removed as the bottle lifts (V3 §3).
+        (canvasNode as? BeakerNode)?.setCaption(nil)
 
         // Geometry, captured once: nozzle in the pouring bay, impact on
         // the moving surface (right of center, §4.4 default ~(352,238)).
@@ -696,8 +747,10 @@ final class PaintScene: SKScene {
             guard let self, let ctx = self.pourCtx else { return }
             // PRESENTATION COMMIT (§5.1, 0.70s): the band has landed.
             // The authoritative state committed once in tapSupply; only
-            // now do the displayed counters show it.
+            // now do the displayed counters — and the history strip —
+            // show it (V3 §4: the strip flips at commit, never earlier).
             self.engine?.setPourInFlight(false)
+            self.renderHintStrip()
             if self.holdNextPour {
                 // Freeze mid-pour for the smoke screenshot: the tilted
                 // tube, the stream, and the splash stay visible, the
@@ -959,12 +1012,12 @@ final class PaintScene: SKScene {
         run(.wait(forDuration: 0.32), completion: completion)
     }
 
+    /// Hint reveal: the clue itself lives in the quest card's temporary
+    /// hint line (the separate hint region, V3 §4) — the scene shows no
+    /// solver output here. In particular the supply rack is never
+    /// highlighted with the solver's answer, so the handler only keeps
+    /// the event serialized for 0.6s.
     private func animateHint(color: Int, completion: @escaping () -> Void) {
-        guard let engine else { completion(); return }
-        if let i = engine.level.supplyColors.firstIndex(of: color),
-           i < supplyNodes.count {
-            supplyNodes[i].flash()
-        }
         run(.wait(forDuration: 0.6), completion: completion)
     }
 

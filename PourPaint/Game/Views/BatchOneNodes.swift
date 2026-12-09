@@ -76,6 +76,32 @@ final class BeakerNode: BoardTubeNode {
     /// Empty-state interior tint (hidden once paint lands) and the
     /// foreground glass (ticks + highlights, drawn OVER the fill, §4.1).
     private var emptyTint: SKShapeNode!
+    /// V3 §3 — first-time caption inside the empty beaker
+    /// ("Tap paint to start"), shown by the scene only while the canvas
+    /// is empty and the first layering lesson was never completed.
+    private var captionLabel: SKLabelNode?
+
+    /// Shows or hides the empty-beaker caption. Created lazily so a
+    /// beaker that never needs it pays nothing.
+    func setCaption(_ text: String?) {
+        guard let text else {
+            captionLabel?.isHidden = true
+            return
+        }
+        if captionLabel == nil {
+            let label = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+            label.fontSize = 13
+            label.fontColor = UIColor(white: 1, alpha: 0.75)
+            label.horizontalAlignmentMode = .center
+            label.verticalAlignmentMode = .center
+            label.position = CGPoint(x: 0, y: height * 0.45)
+            label.zPosition = 6
+            addChild(label)
+            captionLabel = label
+        }
+        captionLabel?.text = text
+        captionLabel?.isHidden = false
+    }
 
     init(width: CGFloat, height: CGFloat, finish: Cosmetic) {
         self.width = width
@@ -285,7 +311,9 @@ final class SupplyTubeNode: BoardTubeNode {
 
         // Pill: the color number in color-ID accessibility mode;
         // otherwise a solid swatch of the color with its distinct shape
-        // symbol (§4.2: color-first default, no black numerals).
+        // symbol (§4.2: color-first default, no black numerals). Ladder
+        // supplies are unlimited, so the pill also carries ∞ (V3 §3:
+        // a color ID is never a quantity; unlimited shows ∞).
         // The pill is built once; toggling the setting rebuilds the
         // board on the next level / resize.
         let colorIDsOn = ProgressStore.shared.colorIDsEnabled
@@ -296,8 +324,8 @@ final class SupplyTubeNode: BoardTubeNode {
         pill.zPosition = 2
         addChild(pill)
         let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        mark.text = colorIDsOn ? String(colorId + 1) : color.symbol
-        mark.fontSize = 10
+        mark.text = colorIDsOn ? "\(colorId + 1)∞" : "\(color.symbol)∞"
+        mark.fontSize = 9
         mark.fontColor = colorIDsOn ? .black : BatchOneNodes.luminanceTextColor(for: color)
         mark.verticalAlignmentMode = .center
         mark.position = CGPoint(x: 0, y: pillH / 2)

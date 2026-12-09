@@ -496,19 +496,19 @@ func utcDate(_ string: String) -> Date {
         precondition(stuckE.stuckReason == nil)
         let sWrong = stuckE.level.supplyColors.first { $0 != stuckE.level.target[0] }!
         stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: sWrong)!)
-        precondition(stuckE.stuckReason == "Band 1 doesn't match — Undo to fix it.")
+        precondition(stuckE.stuckReason == "This layer differs from the target. Undo or keep exploring.")
         stuckE.undo()
         precondition(stuckE.stuckReason == nil)
         stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: stuckE.level.target[0])!)
         precondition(stuckE.stuckReason == nil)
         let sWrong2 = stuckE.level.supplyColors.first { $0 != stuckE.level.target[1] }!
         stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: sWrong2)!)
-        precondition(stuckE.stuckReason == "Band 2 doesn't match — Undo to fix it.")
+        precondition(stuckE.stuckReason == "This layer differs from the target. Undo or keep exploring.")
         for _ in 0..<(canvasCapacity - 2) {
             stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: sWrong2)!)
         }
         precondition(stuckE.canvas.count == canvasCapacity)
-        precondition(stuckE.stuckReason == "Band 2 doesn't match — Undo to fix it.")
+        precondition(stuckE.stuckReason == "This layer differs from the target. Undo or keep exploring.")
 
         // MATCH 12 — per-attempt booster allowances: 2 hints, 1 +2;
         // refill +1 each; restart resets; undo stays free and unlimited.
@@ -654,9 +654,9 @@ func utcDate(_ string: String) -> Date {
         precondition(PaletteRank.title(forCompleted: 15) == "Artist")
         precondition(PaletteRank.title(forCompleted: 30) == "Studio Artist")
         precondition(PaletteRank.title(forCompleted: 50) == "Master Painter")
-        precondition(PaletteRank.line(forCompleted: 0) == "Palette rank: Apprentice · 5 to next")
-        precondition(PaletteRank.line(forCompleted: 3) == "Palette rank: Apprentice · 2 to next")
-        precondition(PaletteRank.line(forCompleted: 50) == "Palette rank: Master Painter · complete")
+        precondition(PaletteRank.line(forCompleted: 0) == "Apprentice · 5 to next")
+        precondition(PaletteRank.line(forCompleted: 3) == "Apprentice · 2 to next")
+        precondition(PaletteRank.line(forCompleted: 50) == "Master Painter · complete")
         // Color symbols: one distinct shape per color (§4.2).
         precondition(Set(Palette.all.map(\.symbol)).count == Palette.all.count)
         precondition(Palette.symbol(id: 3) == "◆")
@@ -668,6 +668,87 @@ func utcDate(_ string: String) -> Date {
         disp.setPourInFlight(false)
         precondition(disp.displayedBands == 1 && disp.displayedPours == 1)
         disp.restart()
+
+        // V3 §4 — history-only strip: committed actions only, never
+        // the recipe. A wrong pour counts as a move but does not
+        // increase correct-prefix progress; undo restores the record.
+        let freshHistory = PourHistory(committed: [], target: [3, 3, 3, 4, 4, 4], pours: 0)
+        precondition(freshHistory.slots == [nil, nil, nil, nil, nil, nil])
+        precondition(freshHistory.bandsMatched == 0)
+        precondition(freshHistory.status == "0/6 bands matched · 0 pours")
+        let threeHistory = PourHistory(committed: [3, 3, 3], target: [3, 3, 3, 4, 4, 4], pours: 3)
+        precondition(threeHistory.slots == [3, 3, 3, nil, nil, nil])
+        precondition(threeHistory.bandsMatched == 3)
+        precondition(threeHistory.status == "3/6 bands matched · 3 pours")
+        let wrongHistory = PourHistory(committed: [3, 4], target: [3, 3, 3, 4, 4, 4], pours: 2)
+        precondition(wrongHistory.bandsMatched == 1)
+        precondition(wrongHistory.status == "1/6 bands matched · 2 pours")
+        precondition(wrongHistory.slots == [3, 4, nil, nil, nil, nil])
+        let undoneHistory = PourHistory(committed: [3], target: [3, 3, 3, 4, 4, 4], pours: 1)
+        precondition(undoneHistory.bandsMatched == 1)
+        precondition(undoneHistory.status == "1/6 bands matched · 1 pour")
+        let movesHistory = PourHistory(title: "YOUR MOVES", committed: [3, 3],
+                                       target: [3, 3], pours: 3)
+        precondition(movesHistory.title == "YOUR MOVES")
+
+        // V3 §4 — solver-route invariance: different valid routes to the
+        // same committed state must not change the default UI. The cup
+        // is an unordered bag, so the state key is canonical, and the
+        // history derived from the same state is identical.
+        var routeA = BlendPuzzle(fixture: BlendFixtures.inventoryAdvanced)
+        precondition(routeA.pourSupply(0, dose: 2, toCup: true))
+        precondition(routeA.pourSupply(1, dose: 2, toCup: true))
+        var routeB = BlendPuzzle(fixture: BlendFixtures.inventoryAdvanced)
+        precondition(routeB.pourSupply(1, dose: 2, toCup: true))
+        precondition(routeB.pourSupply(0, dose: 2, toCup: true))
+        precondition(routeA.state.key() == routeB.state.key())
+        let histA = PourHistory(committed: routeA.state.canvas,
+                                target: routeA.fixture.target, pours: routeA.state.actions)
+        let histB = PourHistory(committed: routeB.state.canvas,
+                                target: routeB.fixture.target, pours: routeB.state.actions)
+        precondition(histA == histB)
+        // The solver is pure: enumerating successors never mutates the
+        // puzzle it was given.
+        var probe = BlendPuzzle(fixture: BlendFixtures.inventoryAdvanced)
+        precondition(probe.pourSupply(0, dose: 2, toCup: true))
+        let probeKey = probe.state.key()
+        precondition(!BlendSolver.successors(of: probe).isEmpty)
+        precondition(probe.state.key() == probeKey)
+
+        // V3 §2 — first-time lessons advance only on committed model
+        // events, in an isolated suite so lesson state cannot leak.
+        let lessonSuite = "pourpaint.regression.lessons.\(UUID().uuidString)"
+        let lessonDefaults = UserDefaults(suiteName: lessonSuite)!
+        defer { lessonDefaults.removePersistentDomain(forName: lessonSuite) }
+        let lessonProgress = ProgressStore(defaults: lessonDefaults)
+        func lessonEngine() -> PaintEngine {
+            let e = PaintEngine(levelIndex: 0, defaults: lessonDefaults,
+                                progress: lessonProgress,
+                                lessons: LessonStore(defaults: lessonDefaults))
+            e.onEvent = { [weak e] event in
+                e?.setBusy(false)
+                if case .levelWon = event { e?.celebrationFinished() }
+            }
+            return e
+        }
+        let le = lessonEngine()
+        precondition(le.activeLessonID == "layer-first")
+        precondition(le.activeLessonText == "Build the picture from the bottom up.")
+        // A wrong first pour completes layer-first and teaches recovery.
+        let leWrong = le.level.supplyColors.first { $0 != le.level.target[0] }!
+        le.tapSupply(le.level.supplyColors.firstIndex(of: leWrong)!)
+        precondition(le.activeLessonID == "order-undo")
+        precondition(le.activeLessonText == "Layers stay in the order you pour them. Undo your last move if needed.")
+        // Undo completes the recovery lesson.
+        le.undo()
+        precondition(le.activeLessonID == nil)
+        // The next correct pour teaches layer order; a fresh engine
+        // never re-shows a completed lesson.
+        le.tapSupply(le.level.supplyColors.firstIndex(of: le.level.target[0])!)
+        precondition(le.activeLessonID == "layer-order")
+        precondition(le.activeLessonText == "Each pour becomes a layer. Order matters.")
+        let le2 = lessonEngine()
+        precondition(le2.activeLessonID == nil)
 
         // No new star paths: the ladder still holds exactly 150.
         precondition(progress.totalStars == 150)

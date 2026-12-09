@@ -12,17 +12,21 @@ struct CoinPill: View {
     var body: some View {
         HStack(spacing: 5) {
             ZStack {
-                Circle().fill(Color(hex: 0xFFD60A)).frame(width: 20, height: 20)
-                Text("C").font(.system(size: 12, weight: .black))
+                Circle().fill(Color(hex: 0xFFD60A)).frame(width: 18, height: 18)
+                Text("C").font(.system(size: 11, weight: .black))
                     .foregroundColor(Color(hex: 0x2B1B4D))
             }
+            // The number never wraps vertically (a 3-digit balance
+            // stacked as 1/4/0 on the 160pt panel): one line, shrinking.
             Text("\(coins)")
-                .font(.headline)
+                .font(.subheadline)
                 .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .accessibilityIdentifier("coin-balance")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .background(Color.white.opacity(0.14))
         .clipShape(Capsule())
     }

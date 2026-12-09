@@ -73,6 +73,9 @@ struct PuzzleFixture: Equatable {
     let supplies: [Ingredient] // initial quantities, fixed order
     let par: Int // proposed mastery par (actions), not a hard limit
     let doses: [Int] // dose options shown for supply pours
+    /// V3 §3/§5 — the short objective shown before the first tap
+    /// ("Make the missing green.", "Recreate the target, bottom to top.").
+    let objective: String
 
     var totalSupplyUnits: Int { supplies.reduce(0) { $0 + $1.units } }
 }
@@ -83,7 +86,8 @@ enum BlendFixtures {
     static let blendTutorial = PuzzleFixture(
         id: "pp_blend_tutorial", mode: .blend, modeLabel: "Blend color",
         target: [3, 3], canvasCapacity: 2, cupCapacity: nil,
-        supplies: [Ingredient(5, 1), Ingredient(2, 1)], par: 3, doses: [1])
+        supplies: [Ingredient(5, 1), Ingredient(2, 1)], par: 3, doses: [1],
+        objective: "Create the missing green.")
 
     /// §6.3: target green2/yellow1/cyan1/violet1/red1/green2, canvas cap 8,
     /// cup cap 4, supplies cyan3/yellow3/violet1/red1. Recipes 1+1→2 and
@@ -95,7 +99,8 @@ enum BlendFixtures {
         id: "pp_inventory_advanced", mode: .mixThenLayer, modeLabel: "Mix + layer",
         target: [3, 3, 2, 5, 7, 0, 3, 3], canvasCapacity: 8, cupCapacity: 4,
         supplies: [Ingredient(5, 3), Ingredient(2, 3), Ingredient(7, 1), Ingredient(0, 1)],
-        par: 9, doses: [1, 2, 4])
+        par: 9, doses: [1, 2, 4],
+        objective: "Make the missing green.")
 
     /// §6.3: 12-unit target A–H (game IDs 0–7), 8 sources. Layout /
     /// regression fixture: eight simultaneously visible sources and at
@@ -106,7 +111,8 @@ enum BlendFixtures {
         target: [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 4, 6], canvasCapacity: 12, cupCapacity: nil,
         supplies: [Ingredient(0, 2), Ingredient(1, 1), Ingredient(2, 2), Ingredient(3, 1),
                    Ingredient(4, 2), Ingredient(5, 1), Ingredient(6, 2), Ingredient(7, 1)],
-        par: 12, doses: [1])
+        par: 12, doses: [1],
+        objective: "Recreate the target, bottom to top.")
 
     static let all: [PuzzleFixture] = [blendTutorial, inventoryAdvanced, density12]
 
@@ -142,10 +148,17 @@ struct BlendPuzzleState: Equatable {
     var mixtureUnits: Int { canvasMixture.reduce(0) { $0 + $1.units } }
 
     func key() -> String {
+        // The cup and the working-beaker mixture are unordered bags:
+        // cyan-then-yellow and yellow-then-cyan are the same committed
+        // state, so the key sorts them (V3 §4: different valid routes to
+        // the same state must not change the derived UI). The canvas
+        // stays ordered — bottom -> top is the puzzle.
         let sup = supplies.map { "\($0.colorID):\($0.units)" }.joined(separator: ",")
-        let cupKey = cup.map { "\($0.colorID):\($0.units)" }.joined(separator: ",")
+        let cupKey = cup.sorted { $0.colorID < $1.colorID }
+            .map { "\($0.colorID):\($0.units)" }.joined(separator: ",")
         let blend = cupBlended.map { "\($0.colorID):\($0.units)" } ?? "-"
-        let mix = canvasMixture.map { "\($0.colorID):\($0.units)" }.joined(separator: ",")
+        let mix = canvasMixture.sorted { $0.colorID < $1.colorID }
+            .map { "\($0.colorID):\($0.units)" }.joined(separator: ",")
         return "\(sup)|\(cupKey)|\(blend)|\(canvas.map { String($0) }.joined())|\(mix)"
     }
 }
@@ -441,12 +454,14 @@ enum PaletteRank {
         return title
     }
 
-    /// "Palette rank: Apprentice · 2 to next" / "… Master Painter · complete".
+    /// "Apprentice · 2 to next" / "Master Painter · complete" — the
+    /// short form, sized for the 160pt side panel (the "Palette rank: "
+    /// prefix truncated there; the win overlay prefixes it itself).
     static func line(forCompleted completed: Int) -> String {
         let title = title(forCompleted: completed)
         if let next = milestones.first(where: { $0.completed > completed }) {
-            return "Palette rank: \(title) · \(next.completed - completed) to next"
+            return "\(title) · \(next.completed - completed) to next"
         }
-        return "Palette rank: \(title) · complete"
+        return "\(title) · complete"
     }
 }

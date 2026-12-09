@@ -9,6 +9,7 @@ struct GameView: View {
     @StateObject private var engine: PaintEngine
     @State private var scene: PaintScene?
     @State private var showSettings = false
+    @State private var showGallery = false
     @State private var showHintOffer = false
     @State private var showExtraPoursOffer = false
     @State private var showHintRefill = false
@@ -18,6 +19,7 @@ struct GameView: View {
     @State private var adMessage: String?
     @StateObject private var winSettlement = WinSettlement()
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var retention = RetentionStore.shared
     @ObservedObject private var ads = AdsManager.shared
     @Environment(\.dismiss) private var dismiss
@@ -323,9 +325,31 @@ struct GameView: View {
                 Text(engine.displayTitle)
                     .font(.headline)
                     .foregroundColor(.white)
-                Text("\(engine.displayedBands)/\(engine.level.target.count) bands · \(engine.displayedPours) pours · Par \(engine.par)\(engine.pourInFlight ? " · pouring…" : "")")
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.7))
+                // V3 §2 — while a first-time lesson is active it replaces
+                // the subtitle line (same height, so the lesson never
+                // covers the scene's canvas label): one short lesson at a
+                // time, with Skip. The counts stay visible in the quest
+                // card's progress bar and the strip's status line.
+                if let lesson = engine.activeLessonText {
+                    HStack(spacing: 6) {
+                        Text(lesson)
+                            .font(.caption)
+                            .foregroundColor(Color(hex: 0xFFD60A))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.7)
+                            .multilineTextAlignment(.center)
+                        Button("Skip") { engine.skipLesson() }
+                            .font(.caption2.bold())
+                            .foregroundColor(.white.opacity(0.8))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.white.opacity(0.15))
+                            .clipShape(Capsule())
+                    }
+                } else {
+                    Text("\(engine.displayedBands)/\(engine.level.target.count) bands · \(engine.displayedPours) pours · Par \(engine.par)\(engine.pourInFlight ? " · pouring…" : "")")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.7))
+                }
                 // Hearts + hard-limit pours live in the side panel's
                 // quest card on challenge levels: this HUD line sat on
                 // top of the scene's "YOUR CANVAS" label.
@@ -431,6 +455,21 @@ struct GameView: View {
                 }
                 Text("Pours: \(engine.poursUsed) · Par: \(engine.par)")
                     .foregroundColor(.white.opacity(0.8))
+                // V3 §2/§6 — the completion screen teaches what was
+                // earned and what's next: Gallery count, palette rank,
+                // artworks to the next rank. Unique completed artworks
+                // only; replays never inflate it.
+                Text("Gallery \(completedArtworks)/50 · Palette rank: \(PaletteRank.title(forCompleted: completedArtworks)) · \(nextRankText)")
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.85))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                if engine.activeLessonID == "complete-first" {
+                    Text("Artwork saved to your Gallery.")
+                        .font(.subheadline.bold())
+                        .foregroundColor(Color(hex: 0xFFD60A))
+                }
                 if !winSettlement.lines.isEmpty {
                     VStack(spacing: 4) {
                         Text(winSettlement.lines[0])
@@ -446,21 +485,33 @@ struct GameView: View {
                     .accessibilityIdentifier("win-coins")
                 }
                 VStack(spacing: 12) {
-                    Button("Replay") { engine.restart() }
-                        .buttonStyle(WinButtonStyle())
                     if onNext != nil {
-                        Button("Next") {
+                        Button("Next artwork") {
                             guard !transitioning else { return }
                             transitioning = true
                             SoundManager.shared.play(.click)
+                            engine.completeActiveLesson()
                             AdsManager.shared.showInterstitialIfDue { onNext?() }
                         }
                         .buttonStyle(WinButtonStyle(primary: true))
+                        // The UI test taps "Next": keep the identifier.
+                        .accessibilityIdentifier("Next")
                     }
+                    Button("Replay") {
+                        engine.completeActiveLesson()
+                        engine.restart()
+                    }
+                        .buttonStyle(WinButtonStyle())
+                    Button("Gallery") {
+                        engine.completeActiveLesson()
+                        showGallery = true
+                    }
+                    .buttonStyle(WinButtonStyle())
                     Button("Levels") {
                         guard !transitioning else { return }
                         transitioning = true
                         SoundManager.shared.play(.click)
+                        engine.completeActiveLesson()
                         AdsManager.shared.showInterstitialIfDue { returnToLevels() }
                     }
                     .buttonStyle(WinButtonStyle())
@@ -472,6 +523,20 @@ struct GameView: View {
             .padding(.horizontal, 40)
         }
         .transition(.scale.combined(with: .opacity))
+        .sheet(isPresented: $showGallery) { GallerySheet() }
+    }
+
+    /// Unique completed artworks (a level counts once, however often it
+    /// is replayed) — the Gallery count and the palette-rank input.
+    private var completedArtworks: Int {
+        (0..<PaintLevelGenerator.totalLevels).filter { progress.stars(for: $0) > 0 }.count
+    }
+
+    private var nextRankText: String {
+        if let next = PaletteRank.milestones.first(where: { $0.completed > completedArtworks }) {
+            return "\(next.completed - completedArtworks) artworks to next rank"
+        }
+        return "Master Painter — top rank"
     }
 }
 

@@ -103,7 +103,7 @@ def main():
         for level in [0, 46, 49]:
             run("xcrun", "simctl", "terminate", device_id, bundle)
             launch = run("xcrun", "simctl", "launch", device_id, bundle,
-                         "--smoke-level", str(level)).strip()
+                         "--smoke-level", str(level), "--smoke-fresh").strip()
             time.sleep(5)
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError("Game exited before gameplay screenshot")
@@ -122,7 +122,7 @@ def main():
         # pours + the frozen third pour.
         run("xcrun", "simctl", "terminate", device_id, bundle)
         launch = run("xcrun", "simctl", "launch", device_id, bundle,
-                     "--smoke-level", "49", "--smoke-pour").strip()
+                     "--smoke-level", "49", "--smoke-pour", "--smoke-fresh").strip()
         time.sleep(8)
         if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
             raise RuntimeError("Game exited before pour screenshot")
@@ -169,8 +169,8 @@ def main():
             ("blend", ["--smoke-blend"], "blend.png", 8),
             ("density", ["--smoke-density"], "density.png", 8),
             ("inventory", ["--smoke-inventory"], "inventory.png", 8),
-            ("settled-50", ["--smoke-level", "49", "--smoke-settled"], "settled.png", 8),
-            ("result-50", ["--smoke-level", "49", "--smoke-solve"], "result.png", 14),
+            ("settled-50", ["--smoke-level", "49", "--smoke-settled", "--smoke-fresh"], "settled.png", 8),
+            ("result-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh"], "result.png", 14),
         ]
         for name, args, filename, wait in v2:
             run("xcrun", "simctl", "terminate", device_id, bundle)

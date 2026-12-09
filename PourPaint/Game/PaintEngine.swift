@@ -37,6 +37,34 @@ final class PaintEngine: ObservableObject {
     /// The scene clears it at the feed end; restart/undo clear it too.
     @Published private(set) var pourInFlight: Bool = false
 
+    /// V3 §2 — first-time teaching. At most one lesson is active; it is
+    /// shown in the HUD lesson line (GameView) and advances only when its
+    /// actual model event commits (see tapSupply / undo / restart).
+    @Published private(set) var activeLessonID: String?
+    var activeLessonText: String? { activeLessonID.flatMap { LessonCatalog.text($0) } }
+    func isLessonCompleted(_ id: String) -> Bool { lessons.isCompleted(id) }
+    private let lessons: LessonStore
+
+    /// Activates a lesson only if it was never completed (or skipped) and
+    /// no other lesson is active. One lesson at a time, max two lines.
+    private func activateLesson(_ id: String) {
+        guard activeLessonID == nil, !lessons.isCompleted(id) else { return }
+        activeLessonID = id
+    }
+
+    /// The active lesson's model event committed: mark it done and clear
+    /// it so the next trigger can fire.
+    func completeActiveLesson() {
+        guard let id = activeLessonID else { return }
+        lessons.complete(id)
+        activeLessonID = nil
+    }
+
+    /// Skip dismisses for now; it counts as completed for this save, and
+    /// Settings' "Replay first-time tips" makes skipped lessons show
+    /// again (V3 §2: skipped lessons stay replayable).
+    func skipLesson() { completeActiveLesson() }
+
     /// Committed bands/pours for display: the in-flight pour is not
     /// counted until it lands.
     var displayedBands: Int { max(0, canvas.count - (pourInFlight ? 1 : 0)) }
@@ -107,7 +135,10 @@ final class PaintEngine: ObservableObject {
         if won || canvas.isEmpty { return nil }
         let prefix = correctPrefixLength(canvas: canvas, target: level.target)
         if prefix < canvas.count {
-            return "Band \(prefix + 1) doesn't match — Undo to fix it."
+            // V3 §4 — neutral feedback for a wrong committed pour: what
+            // was actually poured stays visible; the message names the
+            // recovery, never the expected color.
+            return "This layer differs from the target. Undo or keep exploring."
         }
         if canvas.count == canvasCapacity {
             return "Canvas full — Undo or Restart."
@@ -136,13 +167,16 @@ final class PaintEngine: ObservableObject {
         }
     }
 
-    convenience init(levelIndex: Int, defaults: UserDefaults = .standard, progress: ProgressStore = .shared) {
-        self.init(mode: .ladder(index: levelIndex), defaults: defaults, progress: progress)
+    convenience init(levelIndex: Int, defaults: UserDefaults = .standard, progress: ProgressStore = .shared,
+                     lessons: LessonStore? = nil) {
+        self.init(mode: .ladder(index: levelIndex), defaults: defaults, progress: progress, lessons: lessons)
     }
 
-    init(mode: GameMode, defaults: UserDefaults = .standard, progress: ProgressStore = .shared) {
+    init(mode: GameMode, defaults: UserDefaults = .standard, progress: ProgressStore = .shared,
+         lessons: LessonStore? = nil) {
         self.defaults = defaults
         self.progress = progress
+        self.lessons = lessons ?? LessonStore(defaults: defaults)
         self.mode = mode
         switch mode {
         case .ladder(let index):
@@ -162,6 +196,12 @@ final class PaintEngine: ObservableObject {
             hintsUsed = saved.hintsUsed
             usedExtraHelp = saved.usedExtraHelp
             history = saved.history
+        }
+        // V3 §2 — the first layering lesson, on a fresh Level 1 only
+        // (ladder index 0, empty canvas, never won). Restored runs and
+        // later levels never re-teach it.
+        if case .ladder(let index) = mode, index == 0, canvas.isEmpty, !won {
+            activateLesson("layer-first")
         }
     }
 
@@ -194,6 +234,11 @@ final class PaintEngine: ObservableObject {
         poursUsed += 1
         hintText = ""
         saveRun()
+        // V3 §2 — the pour committed, so the active lesson's model
+        // event happened: complete it before the next trigger fires.
+        // Exception: order-undo is completed by UNDO, not by another
+        // pour — pouring again over a wrong band leaves it active.
+        if activeLessonID != "order-undo" { completeActiveLesson() }
         busy = true
         // Commit-once (§3.2/§5.1): the state above is the single commit.
         // The scene animates a presentation snapshot from the pre-state
@@ -222,11 +267,28 @@ final class PaintEngine: ObservableObject {
             saveRun()
             onChallengeFailed?()
         }
+        // V3 §2 — lesson triggers, evaluated on the committed pour.
+        // The active lesson already completed above, so the next one
+        // can fire on this pour's outcome. Win takes precedence; a
+        // wrong band (including one buried under later bands) teaches
+        // recovery; otherwise the first correct pour teaches order.
+        if won {
+            activateLesson("complete-first")
+        } else if correctPrefixLength(canvas: canvas, target: level.target) < canvas.count {
+            activateLesson("order-undo")
+        } else if canvas.count >= 1 {
+            activateLesson("layer-order")
+        }
     }
 
     /// Unlimited undo of the last pour. Free — it never costs stars.
     func undo() {
         guard canUndo else { return }
+        // V3 §2 — undo IS the recovery event: it completes order-undo.
+        // Any other active lesson is cleared without completing — its
+        // trigger (a fresh pour, a fresh level) can fire it again.
+        if activeLessonID == "order-undo" { completeActiveLesson() }
+        else { activeLessonID = nil }
         let last = history.removeLast()
         canvas = last.canvas
         poursUsed = last.poursUsed
@@ -241,6 +303,10 @@ final class PaintEngine: ObservableObject {
         // A failed challenge attempt must always be retryable, even if
         // the failing pour's animation is still running (busy).
         guard !busy || challengeFailed else { return }
+        // V3 §2 — restart abandons the attempt, so the active lesson is
+        // cleared WITHOUT completing: a fresh Level 1 re-teaches
+        // layer-first, and the next wrong pour re-teaches order-undo.
+        activeLessonID = nil
         canvas = []
         poursUsed = 0
         pourLimit = level.pourLimit

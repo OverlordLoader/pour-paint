@@ -35,7 +35,91 @@ final class BlendPuzzleSession: ObservableObject {
         self.puzzle = BlendPuzzle(fixture: fixture)
         self.pourToCup = fixture.cupCapacity != nil
         self.dose = fixture.doses.first ?? 1
-        self.message = "Tap a supply to pour. \(fixture.modeLabel) — par \(fixture.par) actions."
+        // V3 §3/§5 — the objective first, then the action: the screen
+        // says what to make before the first tap.
+        self.message = "\(fixture.objective) \(fixture.modeLabel) — par \(fixture.par) actions."
+        activateLessonForFixture(fixture)
+    }
+
+    // MARK: - First-time lessons (V3 §2)
+
+    /// At most one lesson active, shown in the message area with Skip.
+    @Published private(set) var activeLessonID: String?
+    var activeLessonText: String? { activeLessonID.flatMap { LessonCatalog.text($0) } }
+    private let lessons = LessonStore.shared
+
+    /// The lesson for a freshly opened fixture: the decision-moment
+    /// lesson for the inventory puzzle, the blend intro for the
+    /// tutorial, the finite-supply lesson for the density puzzle.
+    private func activateLessonForFixture(_ fixture: PuzzleFixture) {
+        if fixture.id == BlendFixtures.inventoryAdvanced.id {
+            activateLesson("mix-layer")
+        } else if fixture.id == BlendFixtures.blendTutorial.id {
+            activateLesson("blend-intro")
+        } else if fixture.id == BlendFixtures.density12.id {
+            activateLesson("supply-finite")
+        }
+    }
+
+    private func activateLesson(_ id: String) {
+        guard activeLessonID == nil, !lessons.isCompleted(id) else { return }
+        activeLessonID = id
+    }
+
+    /// The active lesson's model event committed: mark it done.
+    private func completeActiveLesson() {
+        guard let id = activeLessonID else { return }
+        lessons.complete(id)
+        activeLessonID = nil
+    }
+
+    func skipLesson() { completeActiveLesson() }
+
+    /// "YOUR MOVES" in modes with Swirl, "YOUR POURS" in layer mode
+    /// (V3 §4: the history header names the record, never a recipe).
+    var historyTitle: String {
+        fixture.mode == .blend || fixture.mode == .mixThenLayer ? "YOUR MOVES" : "YOUR POURS"
+    }
+
+    // MARK: - Dose / destination validity (V3 §3)
+
+    /// Units of room left in the cup (0 when there is no cup or the cup
+    /// already holds a blend waiting to be transferred).
+    var cupRoom: Int {
+        guard let cap = fixture.cupCapacity, state.cupBlended == nil else { return 0 }
+        return max(0, cap - state.cupUnits)
+    }
+
+    /// Units of room left on the canvas: settled bands plus, in blend
+    /// mode, the unswirled mixture that will become settled bands.
+    var canvasRoom: Int {
+        fixture.mode == .blend
+            ? max(0, fixture.canvasCapacity - state.canvas.count - state.mixtureUnits)
+            : max(0, fixture.canvasCapacity - state.canvas.count)
+    }
+
+    var canPourToCup: Bool { fixture.cupCapacity != nil && cupRoom > 0 }
+    var canPourToCanvas: Bool { canvasRoom > 0 }
+
+    /// Why a dose cannot be poured right now (nil = valid). Invalid
+    /// amounts are disabled in the UI with this reason, never silently
+    /// allowed to fail on tap.
+    func doseProblem(_ dose: Int) -> String? {
+        let maxUnits = state.supplies.map(\.units).max() ?? 0
+        if dose > maxUnits {
+            return "Dose ×\(dose) needs \(dose) units — most left is \(maxUnits)."
+        }
+        if pourToCup, fixture.cupCapacity != nil {
+            if state.cupBlended != nil {
+                return "The cup holds a blend — pour it to the canvas first."
+            }
+            if dose > cupRoom {
+                return "Only \(cupRoom) space left in the cup."
+            }
+        } else if dose > canvasRoom {
+            return "Only \(canvasRoom) space left on the canvas."
+        }
+        return nil
     }
 
     var state: BlendPuzzleState { puzzle.state }
@@ -57,8 +141,10 @@ final class BlendPuzzleSession: ObservableObject {
         pourToCup = next.cupCapacity != nil
         swirlProgress = 0
         swirling = false
-        message = "Tap a supply to pour. \(next.modeLabel) — par \(next.par) actions."
+        message = "\(next.objective) \(next.modeLabel) — par \(next.par) actions."
         customIngredients = []
+        activeLessonID = nil
+        activateLessonForFixture(next)
     }
 
     func pourSupply(_ index: Int) {
@@ -66,8 +152,24 @@ final class BlendPuzzleSession: ObservableObject {
         let colorID = fixture.supplies[index].colorID
         let destination = pourToCup && fixture.cupCapacity != nil ? "cup" : "canvas"
         if puzzle.pourSupply(index, dose: dose, toCup: pourToCup && fixture.cupCapacity != nil) {
+            // V3 §2 — the pour committed. Exception: mix-layer spans the
+            // cup → canvas loop, so a cup pour does not complete it; the
+            // transfer does (see pourCup). Every other lesson completes
+            // on its committed pour.
+            if !(activeLessonID == "mix-layer" && destination == "cup") {
+                completeActiveLesson()
+            }
             historyText.append("Poured \(Palette.color(id: colorID).name) ×\(dose) → \(destination)")
             message = puzzle.won ? "Masterpiece!" : "\(Palette.color(id: colorID).name) poured."
+            // Both tutorial ingredients are in the vessel: teach the swirl.
+            if fixture.id == BlendFixtures.blendTutorial.id,
+               Set(state.canvasMixture.map(\.colorID)).count >= 2 {
+                activateLesson("blend-swirl")
+            } else if !lessons.isCompleted("supply-finite"),
+                      fixture.id != BlendFixtures.blendTutorial.id {
+                // First committed pour in a finite-supply puzzle.
+                activateLesson("supply-finite")
+            }
         } else {
             message = "Can't pour that — check the dose, the supply, and the room."
         }
@@ -78,9 +180,14 @@ final class BlendPuzzleSession: ObservableObject {
         guard let blended = state.cupBlended else { return }
         let colorID = blended.colorID
         if puzzle.pourCupToCanvas(dose: dose) {
+            // The transfer completes the mix-layer loop.
+            completeActiveLesson()
             let name = colorID == -1 ? "Custom blend" : Palette.color(id: colorID).name
             historyText.append("Poured \(name) ×\(dose) → canvas")
             message = puzzle.won ? "Masterpiece!" : "\(name) layered."
+            if !lessons.isCompleted("supply-finite") {
+                activateLesson("supply-finite")
+            }
         } else {
             message = "No room on the canvas for that dose — try dose 1 or Undo."
         }
@@ -110,6 +217,11 @@ final class BlendPuzzleSession: ObservableObject {
                 self.swirling = false
                 self.swirlProgress = 0
                 let result = inCup ? self.puzzle.swirlCup() : self.puzzle.swirlCanvas()
+                // The swirl committed: the active lesson's model event
+                // happened (notably blend-swirl). Exception: mix-layer
+                // spans the cup → canvas loop, so the swirl does not
+                // complete it; the transfer does.
+                if self.activeLessonID != "mix-layer" { self.completeActiveLesson() }
                 switch result {
                 case .blended(let colorID, let units):
                     let whereText = inCup ? "in the cup" : "in the beaker"
@@ -136,11 +248,20 @@ final class BlendPuzzleSession: ObservableObject {
         swirling = true
         swirlProgress = 0.5
         message = "Swirling… cyan + yellow becoming green."
+        // The setup stands in for two committed pours: the blend intro
+        // is done, and both ingredients are in the vessel, so the swirl
+        // lesson is the active teaching for this capture.
+        completeActiveLesson()
+        activateLesson("blend-swirl")
     }
 
     func undo() {
         guard !swirling else { return }
         if puzzle.undo() {
+            // Undo is not a lesson's model event here: clear the active
+            // lesson without completing it, so its trigger can fire it
+            // again (a fresh pour, a restart, a reopen).
+            activeLessonID = nil
             historyText.append("Undid last action")
             message = "Undone — supplies and canvas restored."
         }
@@ -154,6 +275,8 @@ final class BlendPuzzleSession: ObservableObject {
         puzzle.restart()
         historyText = []
         message = "Fresh puzzle. Tap a supply to pour."
+        activeLessonID = nil
+        activateLessonForFixture(fixture)
     }
 }
 
@@ -215,14 +338,36 @@ struct BlendLabView: View {
                         .foregroundColor(.white)
                 }
             }
-            Text(session.message)
-                .font(.caption)
-                .foregroundColor(.white.opacity(0.75))
-                .lineLimit(3)
+            // V3 §2 — the active lesson replaces the status message
+            // (one lesson at a time, max two lines, with Skip); the
+            // message itself wraps instead of truncating.
+            if let lesson = session.activeLessonText {
+                HStack(spacing: 6) {
+                    Text(lesson)
+                        .font(.caption)
+                        .foregroundColor(Color(hex: 0xFFD60A))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Skip") { session.skipLesson() }
+                        .font(.caption2.bold())
+                        .foregroundColor(.white.opacity(0.8))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.white.opacity(0.15))
+                        .clipShape(Capsule())
+                }
+            } else {
+                Text(session.message)
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.75))
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // History only — never the future solution.
             if !session.historyText.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("POURED")
+                    Text(session.historyTitle)
                         .font(.caption2.bold())
                         .foregroundColor(.white.opacity(0.6))
                     ForEach(Array(session.historyText.suffix(4).enumerated()), id: \.offset) { _, line in
@@ -398,7 +543,9 @@ struct BlendLabView: View {
                             Text(Palette.color(id: supply.colorID).name)
                                 .font(.caption2.bold())
                                 .lineLimit(1)
-                            Text("×\(remaining) left")
+                            // V3 §3 — actual remaining units; an empty
+                            // slot says Empty, never "×0 left".
+                            Text(remaining > 0 ? "×\(remaining) left" : "Empty")
                                 .font(.caption2)
                                 .foregroundColor(.white.opacity(0.7))
                         }
@@ -410,17 +557,30 @@ struct BlendLabView: View {
                             .stroke(Color.white.opacity(0.4), lineWidth: 1))
                     }
                     .disabled(remaining <= 0 || session.swirling)
-                    .accessibilityLabel("Pour \(Palette.color(id: supply.colorID).name), \(remaining) left")
+                    // VoiceOver combines color-name + quantity.
+                    .accessibilityLabel("Pour \(Palette.color(id: supply.colorID).name), \(remaining > 0 ? "×\(remaining) left" : "empty")")
                 }
             }
             if session.fixture.doses.count > 1 {
-                HStack(spacing: 6) {
-                    Text("Dose")
-                        .font(.caption.bold())
-                        .foregroundColor(.white.opacity(0.75))
-                    ForEach(session.fixture.doses, id: \.self) { dose in
-                        Button("×\(dose)") { session.dose = dose }
-                            .buttonStyle(LabButtonStyle(selected: session.dose == dose))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("Dose")
+                            .font(.caption.bold())
+                            .foregroundColor(.white.opacity(0.75))
+                        ForEach(session.fixture.doses, id: \.self) { dose in
+                            Button("×\(dose)") { session.dose = dose }
+                                .buttonStyle(LabButtonStyle(selected: session.dose == dose))
+                                // V3 §3 — invalid amounts disabled with a
+                                // readable reason, never silently failing.
+                                .disabled(session.doseProblem(dose) != nil || session.swirling)
+                        }
+                    }
+                    if let problem = session.doseProblem(session.dose) {
+                        Text(problem)
+                            .font(.caption2)
+                            .foregroundColor(.orange)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -431,8 +591,10 @@ struct BlendLabView: View {
                         .foregroundColor(.white.opacity(0.75))
                     Button("Cup") { session.pourToCup = true }
                         .buttonStyle(LabButtonStyle(selected: session.pourToCup))
+                        .disabled(!session.canPourToCup || session.swirling)
                     Button("Canvas") { session.pourToCup = false }
                         .buttonStyle(LabButtonStyle(selected: !session.pourToCup))
+                        .disabled(!session.canPourToCanvas || session.swirling)
                 }
             }
             Spacer()

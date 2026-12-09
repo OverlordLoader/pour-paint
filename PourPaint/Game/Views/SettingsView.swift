@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject private var store = StoreManager.shared
     @ObservedObject private var progress = ProgressStore.shared
+    @State private var tipsReplayed = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -26,6 +27,22 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     } header: {
                         Text("Accessibility").foregroundColor(.white.opacity(0.6))
+                    }
+                    Section {
+                        // V3 §2 — Replay: clears every completed lesson
+                        // ID (including skipped ones) so the short
+                        // first-time tips show again at their trigger.
+                        Button("Replay first-time tips") {
+                            LessonStore.shared.resetAll()
+                            tipsReplayed = true
+                        }
+                        if tipsReplayed {
+                            Text("First-time tips will show again at the start of each lesson's level.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    } header: {
+                        Text("Help").foregroundColor(.white.opacity(0.6))
                     }
                     Section {
                         removeAdsRow

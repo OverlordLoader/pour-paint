@@ -44,6 +44,7 @@ SOURCES = [
     ("Game/RetentionStore.swift", "Game"),
     ("Game/BatchOneAssets.swift", "Game"),
     ("Game/BlendPuzzles.swift", "Game"),
+    ("Game/LessonStore.swift", "Game"),
     ("Game/Views/TubeNode.swift", "Views"),
     ("Game/Views/BatchOneNodes.swift", "Views"),
     ("Game/Views/PourLayout.swift", "Views"),
