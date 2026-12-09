@@ -750,6 +750,119 @@ func utcDate(_ string: String) -> Date {
         let le2 = lessonEngine()
         precondition(le2.activeLessonID == nil)
 
+        // MARK: - Package C (MATCH 13-17 + starter-grant pricing)
+        // Starter grant: 3 free hints, 2 free +2; then 15 / 20 coins.
+        // The grant gates price only — allowances still gate frequency.
+        precondition(CoinRules.freeHintGrant == 3 && CoinRules.freeExtraPoursGrant == 2)
+        precondition(CoinRules.hintCost == 15 && CoinRules.extraPoursCost == 20)
+        let storeGURL = retentionURL()
+        let storeG = RetentionStore(fileURL: storeGURL)
+        precondition(storeG.freeHintsRemaining == 3 && storeG.freeExtraPoursRemaining == 2)
+        precondition(storeG.coins == 0)
+        precondition(storeG.useFreeHint() && storeG.freeHintsRemaining == 2 && storeG.coins == 0)
+        precondition(storeG.useFreeHint() && storeG.useFreeHint() && storeG.freeHintsRemaining == 0)
+        precondition(!storeG.useFreeHint() && storeG.freeHintsRemaining == 0)
+        precondition(storeG.useFreeExtraPours() && storeG.useFreeExtraPours()
+                     && storeG.freeExtraPoursRemaining == 0 && storeG.coins == 0)
+        precondition(!storeG.useFreeExtraPours())
+        // The grant persists across a restart (same file, fresh store).
+        let storeGReloaded = RetentionStore(fileURL: storeGURL)
+        precondition(storeGReloaded.freeHintsRemaining == 0 && storeGReloaded.freeExtraPoursRemaining == 0)
+        // A failed reveal refunds the grant instead of eating it.
+        storeGReloaded.refundFreeHint()
+        precondition(storeGReloaded.freeHintsRemaining == 1)
+        storeGReloaded.refundFreeExtraPours()
+        precondition(storeGReloaded.freeExtraPoursRemaining == 1)
+
+        // Weekly race (MATCH 13): Monday-start week keys, new/improved
+        // stars only, milestone chests once per week, rollover archives.
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        precondition(WeeklyRace.weekKey(for: utcDate("2026-12-07"), calendar: utcCalendar) == "2026-12-07")
+        precondition(WeeklyRace.weekKey(for: utcDate("2026-12-09"), calendar: utcCalendar) == "2026-12-07")
+        precondition(WeeklyRace.weekKey(for: utcDate("2026-12-06"), calendar: utcCalendar) == "2026-11-30")
+        precondition(WeeklyRace.displayWeek(for: "2026-12-07") == "Week of Dec 7")
+        precondition(WeeklyRace.starsToGo(milestone: 0, weeklyStars: 10) == 5)
+        let storeW = RetentionStore(fileURL: retentionURL())
+        _ = storeW.settleWin(mode: .ladder(index: 0), stars: 3, poursUsed: 3)
+        precondition(storeW.weeklyStars == 3)
+        _ = storeW.settleWin(mode: .ladder(index: 0), stars: 3, poursUsed: 3) // replay: same stars
+        precondition(storeW.weeklyStars == 3)
+        _ = storeW.settleWin(mode: .ladder(index: 1), stars: 2, poursUsed: 4)
+        precondition(storeW.weeklyStars == 5)
+        _ = storeW.settleWin(mode: .ladder(index: 1), stars: 3, poursUsed: 3) // improved 2 -> 3
+        precondition(storeW.weeklyStars == 6)
+        for i in 2...5 { _ = storeW.settleWin(mode: .ladder(index: i), stars: 3, poursUsed: 3) }
+        precondition(storeW.weeklyStars == 18)
+        precondition(storeW.claimWeeklyChest(milestone: 0) == 25)
+        precondition(storeW.claimWeeklyChest(milestone: 0) == nil)
+        precondition(storeW.claimWeeklyChest(milestone: 1) == nil)
+        // Rollover two weeks out archives this week and resets.
+        storeW.rolloverWeeklyRace(asOf: Date().addingTimeInterval(14 * 24 * 3600))
+        precondition(storeW.weeklyStars == 0 && storeW.weeklyHistory.values.contains(18))
+        precondition(storeW.claimWeeklyChest(milestone: 0) == nil)
+
+        // Pigment Codex (MATCH 14): found = appears in a completed
+        // artwork; first artwork recorded, replays keep the first.
+        let storeXURL = retentionURL()
+        let storeX = RetentionStore(fileURL: storeXURL)
+        let level0Target = PaintLevelGenerator.generate(index: 0).target
+        _ = storeX.settleWin(mode: .ladder(index: 0), stars: 3, poursUsed: 3)
+        precondition(storeX.codexFoundCount == Set(level0Target).count)
+        for color in level0Target {
+            precondition(storeX.codexFirstFound(for: color) == "Level 1")
+        }
+        _ = storeX.settleWin(mode: .ladder(index: 0), stars: 3, poursUsed: 3)
+        precondition(storeX.codexFirstFound(for: level0Target[0]) == "Level 1")
+        let dailyTarget = PaintLevelGenerator.generateDaily(date: utcDate("2026-12-10")).target
+        _ = storeX.settleWin(mode: .daily(date: utcDate("2026-12-10")), stars: 3, poursUsed: 3)
+        for color in dailyTarget {
+            precondition(storeX.codexFirstFound(for: color)?.hasPrefix("Daily Painting") == true)
+        }
+        let storeXReloaded = RetentionStore(fileURL: storeXURL)
+        precondition(storeXReloaded.codexFoundCount == storeX.codexFoundCount)
+
+        // Themed sets (MATCH 15): Sunset 1-17, Ocean 18-34, Galaxy 35-50.
+        precondition(ThemedSet.set(for: 0) == 0 && ThemedSet.set(for: 16) == 0)
+        precondition(ThemedSet.set(for: 17) == 1 && ThemedSet.set(for: 33) == 1)
+        precondition(ThemedSet.set(for: 34) == 2 && ThemedSet.set(for: 49) == 2)
+        precondition(ThemedSet.all.map { $0.name } == ["Sunset", "Ocean", "Galaxy"])
+        let sunset = Set(0...16)
+        precondition(ThemedSet.isComplete(set: 0, completedLevels: sunset))
+        precondition(!ThemedSet.isComplete(set: 0, completedLevels: Set(0...15)))
+        precondition(!ThemedSet.isComplete(set: 1, completedLevels: sunset))
+        let storeT = RetentionStore(fileURL: retentionURL())
+        precondition(storeT.claimThemedSetReward(set: 0, completedLevels: Set(0...15)) == nil)
+        let setReward = storeT.claimThemedSetReward(set: 0, completedLevels: sunset)
+        precondition(setReward?.coins == 75 && setReward?.cosmetic?.id == "tube-vintage")
+        precondition(storeT.claimThemedSetReward(set: 0, completedLevels: sunset) == nil)
+
+        // Achievements (MATCH 16): 12 named, derived conditions, 25
+        // coins once each; locked or unknown claims pay nothing.
+        precondition(Achievements.catalog.count == 12)
+        precondition(Set(Achievements.catalog.map { $0.id }).count == 12)
+        precondition(!Achievements.statuses(for: AchievementProgress()).contains { $0.earned })
+        let earnedOne = Achievements.statuses(for: AchievementProgress(totalWins: 1))
+            .filter { $0.earned }.map { $0.achievement.id }
+        precondition(earnedOne == ["first-win"])
+        let storeA16 = RetentionStore(fileURL: retentionURL())
+        precondition(storeA16.claimAchievement(id: "ten-wins", earned: false) == nil)
+        precondition(storeA16.claimAchievement(id: "first-win", earned: true) == 25)
+        precondition(storeA16.coins == 25)
+        precondition(storeA16.claimAchievement(id: "first-win", earned: true) == nil)
+        precondition(storeA16.claimAchievement(id: "no-such-achievement", earned: true) == nil)
+
+        // Shareable daily result card (MATCH 17): date, stars, pours,
+        // streak — never the target sequence or solution.
+        let share = DailyShareCard.text(date: utcDate("2026-12-09"), stars: 3, pours: 6, streak: 4)
+        precondition(share.contains("Dec 9") && share.contains("3 stars")
+                     && share.contains("6 pours") && share.contains("4-day streak"))
+        precondition(!DailyShareCard.containsSolution(share))
+        let dailyLevel = PaintLevelGenerator.generateDaily(date: utcDate("2026-12-09"))
+        for color in dailyLevel.target {
+            precondition(!share.contains(Palette.color(id: color).name))
+        }
+
         // No new star paths: the ladder still holds exactly 150.
         precondition(progress.totalStars == 150)
         print("PASS: 50 level solutions, run recovery/undo, hints/stars, capacity, progress, duplicate/revoked grants and inventory persistence")

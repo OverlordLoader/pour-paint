@@ -145,6 +145,94 @@ final class GameplayUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Package C screens: the Weekly Race, Pigment Codex and
+    /// Achievements entries exist on level select, and each screen opens
+    /// (via the smoke routes) with live content. The entries sit below
+    /// the fold in the side column, so the screens themselves are opened
+    /// by relaunching on their smoke routes — the same routes the
+    /// simulator captures use.
+    @MainActor
+    func testPackageCScreens() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression", "--ui-reset"]
+        app.launch()
+        func screenshot(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        app.buttons["Play"].tap()
+        for entry in ["weekly-race-entry", "codex-entry", "achievements-entry"] {
+            XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 10),
+                          "Level select must link to \(entry)")
+        }
+        for (args, identifier, shot) in [
+            (["--smoke-weekly-race"], "weekly-race-screen", "package-c-weekly-race"),
+            (["--smoke-codex"], "codex-screen", "package-c-codex"),
+            (["--smoke-achievements"], "achievements-screen", "package-c-achievements"),
+        ] {
+            app.terminate()
+            app.launchArguments = ["--ui-regression", "--ui-reset"] + args
+            app.launch()
+            XCTAssertTrue(app.staticTexts[identifier].waitForExistence(timeout: 10),
+                          "Package C screen \(identifier) must open")
+            screenshot(shot)
+        }
+    }
+
+    /// Package C blend: the real flow — pour Sky, pour Lemon, tap
+    /// Swirl, wait — settles to two Lime (green) bands with the history
+    /// line. (The game calls the color Lime; the spec's "green" is the
+    /// same id 3.)
+    @MainActor
+    func testBlendSettledGreen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression", "--ui-reset"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        app.buttons["Play"].tap()
+        let mixLab = app.buttons["mixlab-entry"]
+        XCTAssertTrue(mixLab.waitForExistence(timeout: 10))
+        mixLab.tap()
+        XCTAssertTrue(app.staticTexts["TARGET · BLEND COLOR"].waitForExistence(timeout: 10))
+        let sky = app.buttons["Pour Sky, ×1 left"]
+        XCTAssertTrue(sky.waitForExistence(timeout: 10))
+        sky.tap()
+        let lemon = app.buttons["Pour Lemon, ×1 left"]
+        XCTAssertTrue(lemon.waitForExistence(timeout: 10))
+        lemon.tap()
+        let swirl = app.buttons["Swirl"]
+        XCTAssertTrue(swirl.waitForExistence(timeout: 10))
+        swirl.tap()
+        XCTAssertTrue(app.staticTexts["Swirled → Lime ×2 in the beaker"].waitForExistence(timeout: 10),
+                      "Swirling Sky + Lemon must settle to Lime ×2 in the beaker")
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "blend-settled-green"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// Package C starter grant: a fresh install shows the free grant on
+    /// the HUD ("Hint FREE ×3 · +2 FREE ×2") and no coin price on either
+    /// side.
+    @MainActor
+    func testHintGrantFreeState() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression", "--ui-reset"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        app.buttons["Play"].tap()
+        let first = app.buttons["level-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        XCTAssertTrue(app.staticTexts["Hint FREE ×3 · +2 FREE ×2"].waitForExistence(timeout: 10),
+                      "Fresh HUD must show the free starter grant (3 hints, 2 +2)")
+        XCTAssertFalse(app.staticTexts["Hint 15 · +2 20"].exists,
+                       "No coin price may appear while the grant lasts")
+    }
+
     @MainActor
     func testRetentionScreens() throws {
         let app = XCUIApplication()
