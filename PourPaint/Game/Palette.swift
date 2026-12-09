@@ -3,7 +3,11 @@ import SpriteKit
 
 // MARK: - Color helpers
 
-extension UIColor {
+// The helpers live on SKColor (UIColor on iOS, NSColor on macOS) rather
+// than UIColor so this file also compiles under the macOS SDK, which the
+// engine-regression swiftc step targets. Both platforms provide
+// init(red:green:blue:alpha:) and getRed(_:green:blue:alpha:).
+extension SKColor {
     convenience init(hex: UInt32) {
         let r = CGFloat((hex >> 16) & 0xFF) / 255.0
         let g = CGFloat((hex >> 8) & 0xFF) / 255.0
@@ -11,17 +15,17 @@ extension UIColor {
         self.init(red: r, green: g, blue: b, alpha: 1.0)
     }
 
-    func darkened(_ amount: CGFloat) -> UIColor {
+    func darkened(_ amount: CGFloat) -> SKColor {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         getRed(&r, green: &g, blue: &b, alpha: &a)
-        return UIColor(red: max(r - amount, 0), green: max(g - amount, 0),
+        return SKColor(red: max(r - amount, 0), green: max(g - amount, 0),
                        blue: max(b - amount, 0), alpha: a)
     }
 
-    func lightened(_ amount: CGFloat) -> UIColor {
+    func lightened(_ amount: CGFloat) -> SKColor {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         getRed(&r, green: &g, blue: &b, alpha: &a)
-        return UIColor(red: min(r + amount, 1), green: min(g + amount, 1),
+        return SKColor(red: min(r + amount, 1), green: min(g + amount, 1),
                        blue: min(b + amount, 1), alpha: a)
     }
 }
