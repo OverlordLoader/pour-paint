@@ -22,7 +22,7 @@ struct DailyView: View {
                 // Landscape: painting + play on the left, week strip and
                 // rewards link on the right, instead of one tall column.
                 HStack(alignment: .top, spacing: 20) {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 10) {
                         header
                         targetCard
                         playButton
@@ -76,7 +76,7 @@ struct DailyView: View {
     }
 
     private var targetCard: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             HStack {
                 Text("TODAY'S PAINTING")
                     .font(.caption.bold())
@@ -95,12 +95,11 @@ struct DailyView: View {
                               // at first paint (26pt pushed Play below it).
                               tubeWidth: 64, bandHeight: 18, showNumbers: true)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(todaysLevel.target.count) bands")
+                    Text("\(todaysLevel.target.count) bands · \(todaysLevel.supplyColors.count) paint colors")
                         .font(.headline)
                         .foregroundColor(Color(hex: 0x2B1B4D))
-                    Text("\(todaysLevel.supplyColors.count) paint colors")
-                        .font(.subheadline)
-                        .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.75))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Text("Par \(todaysLevel.par) · \(todaysLevel.pourLimit) pours")
                         .font(.subheadline)
                         .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.75))
@@ -131,9 +130,11 @@ struct DailyView: View {
                         .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.5))
                 }
                 Spacer()
-                Text("Tap Play, then pour the bands bottom to top.")
+                Text("Tap Play, then pour bottom to top.")
                     .font(.caption)
                     .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.6))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
         }
         .padding(12)
@@ -193,7 +194,7 @@ struct DailyView: View {
             }
             .foregroundColor(Color(hex: 0x2B1B4D))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .background(Color(hex: 0xFFD60A))
             .clipShape(RoundedRectangle(cornerRadius: 20))
         }

@@ -15,16 +15,16 @@ struct RewardTrackView: View {
         ZStack {
             RetentionBackground(background: retention.equippedBackground)
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     header
                     // Landscape: days 1-4 left, days 5-7 + note right.
                     HStack(alignment: .top, spacing: 14) {
-                        VStack(spacing: 8) {
+                        VStack(spacing: 6) {
                             ForEach(1...4, id: \.self) { day in
                                 dayRow(day)
                             }
                         }
-                        VStack(spacing: 8) {
+                        VStack(spacing: 6) {
                             ForEach(5...7, id: \.self) { day in
                                 dayRow(day)
                             }
@@ -78,7 +78,7 @@ struct RewardTrackView: View {
 
     private func rewardDescription(day: Int) -> String {
         if day < 7 { return "\(CoinRules.rewardTrackCoins[day - 1]) coins" }
-        return "Chest: 100 coins + a cosmetic"
+        return "Chest: 100 coins + cosmetic"
     }
 
     private func dayRow(_ day: Int) -> some View {
@@ -95,7 +95,7 @@ struct RewardTrackView: View {
                 ZStack {
                     Circle()
                         .fill(Color(hex: 0xFFD60A))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 40)
                     Image(systemName: "gift.fill")
                         .font(.title3)
                         .foregroundColor(Color(hex: 0x2B1B4D))
@@ -104,9 +104,9 @@ struct RewardTrackView: View {
                 // Coin disc, not "Day N" text: the old label duplicated the
                 // title beside it and the two ran together ("Day 3Day 3").
                 Text("C")
-                    .font(.system(size: 20, weight: .black))
+                    .font(.system(size: 18, weight: .black))
                     .foregroundColor(Color(hex: 0x2B1B4D))
-                    .frame(width: 44, height: 44)
+                    .frame(width: 40, height: 40)
                     .background(Color(hex: 0xFFD60A))
                     .clipShape(Circle())
             }
@@ -117,6 +117,8 @@ struct RewardTrackView: View {
                 Text(rewardDescription(day: day))
                     .font(.subheadline)
                     .foregroundColor(.white.opacity(0.8))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Spacer()
             if claimed {
@@ -150,7 +152,7 @@ struct RewardTrackView: View {
                     .accessibilityIdentifier("reward-day-\(day)-locked")
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
         .padding(.horizontal, 12)
         .background(day == 7
                     ? Color(hex: 0xFFD60A).opacity(0.16)

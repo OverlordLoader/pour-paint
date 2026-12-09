@@ -51,7 +51,7 @@ struct EndlessView: View {
                 statsGrid
             }
             .frame(maxWidth: 300)
-            VStack(spacing: 14) {
+            VStack(spacing: 10) {
                 nextCard
                 playButton
                 streakNote
@@ -164,10 +164,12 @@ struct EndlessView: View {
     }
 
     private var streakNote: some View {
-        Text("Your streak counts consecutive endless wins. Leaving a run unfinished breaks it — finishing it keeps it alive.")
+        Text("Unfinished runs break your streak.")
             .font(.caption)
             .foregroundColor(.white.opacity(0.6))
             .multilineTextAlignment(.center)
+            .lineLimit(1)
+            .minimumScaleFactor(0.9)
     }
 
     private var lockedBody: some View {
