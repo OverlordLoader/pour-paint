@@ -3,8 +3,11 @@ import Foundation
 /// MATCH 5 — Cosmetic unlock shop catalog.
 ///
 /// All items are bought with earned coins only, switchable anytime, and
-/// owned state persists in RetentionStore. Styles are CODE-DRAWN (colors,
-/// shapes, finishes) — no Batch 1 art assets are used or referenced.
+/// owned state persists in RetentionStore. The base game art is the Batch 1
+/// assets (starfield, glossy bands, glass beaker, supply tubes); shop
+/// cosmetics dress it — tube styles set the tube stroke/rim, backgrounds
+/// set the gradient over the starfield, finishes set the band's shine or
+/// glow. No new art files are invented for the shop.
 ///
 /// Catalog sizes: 10 tube styles, 7 backgrounds, 4 paint finishes.
 /// `primaryHex` / `secondaryHex` / `accentHex` mean, per kind:

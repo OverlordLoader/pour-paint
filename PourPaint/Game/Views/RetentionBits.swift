@@ -30,7 +30,10 @@ struct CoinPill: View {
 
 /// A code-drawn paint tube: glossy bands bottom -> top inside a glass
 /// outline, honoring a tube style (stroke/rim color) and a paint finish
-/// (glossy shine, matte flat, glitter sparkle, neon glow).
+/// (glossy shine, matte flat, glitter sparkle, neon glow). The bands are
+/// the Batch 1 glossy band images, hue-rotated to each game color's exact
+/// hue; the glass outline and finish effects stay code-drawn, so the shop's
+/// tube styles and finishes still dress the tube.
 struct MiniPaintTube: View {
     var colors: [Int]              // color ids, bottom -> top
     var style: Cosmetic? = nil
@@ -49,16 +52,26 @@ struct MiniPaintTube: View {
                 if i < colors.count {
                     let color = Palette.color(id: colors[i])
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(color.swiftUIColor)
-                            .frame(width: tubeWidth, height: bandHeight)
-                            .shadow(color: finishID == "finish-neon" ? color.swiftUIColor : .clear,
-                                    radius: finishID == "finish-neon" ? 6 : 0)
-                        if finishID == "finish-glossy" {
+                        if let band = BatchOne.bandImage(for: colors[i]) {
+                            Image(uiImage: band)
+                                .resizable()
+                                .frame(width: tubeWidth, height: bandHeight)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .shadow(color: finishID == "finish-neon" ? color.swiftUIColor : .clear,
+                                        radius: finishID == "finish-neon" ? 6 : 0)
+                                .opacity(finishID == "finish-matte" ? 0.92 : 1)
+                        } else {
                             RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.white.opacity(0.35))
-                                .frame(width: tubeWidth, height: 6)
-                                .offset(y: -bandHeight / 2 + 5)
+                                .fill(color.swiftUIColor)
+                                .frame(width: tubeWidth, height: bandHeight)
+                                .shadow(color: finishID == "finish-neon" ? color.swiftUIColor : .clear,
+                                        radius: finishID == "finish-neon" ? 6 : 0)
+                            if finishID == "finish-glossy" {
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(Color.white.opacity(0.35))
+                                    .frame(width: tubeWidth, height: 6)
+                                    .offset(y: -bandHeight / 2 + 5)
+                            }
                         }
                         if finishID == "finish-glitter" {
                             HStack(spacing: 6) {
@@ -98,8 +111,12 @@ extension Cosmetic {
     var swiftUIColor: Color { Color(hex: primaryHex) }
 }
 
-/// Equipped-background gradient with a fixed starfield. The star positions
-/// are fixed (not random per render) so the screen never shimmers.
+/// Equipped-background gradient over the Batch 1 starfield, with a fixed
+/// starfield. The starfield is the base (aspect-fill, no distortion) and
+/// the equipped gradient sits over it at half strength, so the bright
+/// nebula stays visible but never fights the paint (the review's "lower
+/// its contrast"). The star positions are fixed (not random per render)
+/// so the screen never shimmers.
 struct RetentionBackground: View {
     var background: Cosmetic
 
@@ -115,9 +132,16 @@ struct RetentionBackground: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
+                Image("background-starfield")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .ignoresSafeArea()
                 LinearGradient(
                     colors: [Color(hex: background.primaryHex), Color(hex: background.secondaryHex)],
                     startPoint: .top, endPoint: .bottom)
+                    .opacity(0.5)
                     .ignoresSafeArea()
                 ForEach(Self.stars.indices, id: \.self) { i in
                     let star = Self.stars[i]

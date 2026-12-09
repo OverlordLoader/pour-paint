@@ -55,9 +55,7 @@ struct ContentView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ZStack {
-                LinearGradient(colors: [Color(hex: 0x2B1B4D), Color(hex: 0x17102E)],
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
+                RetentionBackground(background: retention.equippedBackground)
                 // Landscape: title + Play on the left, daily card +
                 // shortcuts on the right, instead of one tall column.
                 HStack(spacing: 28) {
@@ -268,6 +266,8 @@ struct ContentView: View {
 }
 
 /// Decorative title art: a target tube next to a canvas tube mid-pour.
+/// The bands are the Batch 1 glossy bands, so the home screen shows the
+/// same paint the game pours.
 struct TitleArtView: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 26) {
@@ -282,24 +282,7 @@ struct TitleArtView: View {
             Text(label)
                 .font(.caption2.bold())
                 .foregroundColor(.white.opacity(0.6))
-            VStack(spacing: 3) {
-                ForEach(colors.reversed(), id: \.self) { c in
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Palette.color(id: c).swiftUIColor)
-                        .frame(width: 52, height: 24)
-                }
-                // Empty band slots, hinting at the puzzle.
-                ForEach(0..<(3 - colors.count), id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.white.opacity(0.08))
-                        .frame(width: 52, height: 24)
-                }
-            }
-            .padding(8)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(Color.white.opacity(0.5), lineWidth: 4)
-            )
+            MiniPaintTube(colors: colors, tubeWidth: 52, bandHeight: 24, tubePadding: 8)
         }
     }
 }

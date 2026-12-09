@@ -26,6 +26,9 @@ struct DailyView: View {
                         header
                         targetCard
                         playButton
+                        Text("Tap Play, then pour bottom to top.")
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.7))
                     }
                     .frame(maxWidth: 340)
                     VStack(spacing: 16) {

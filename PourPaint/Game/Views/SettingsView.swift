@@ -16,6 +16,9 @@ struct SettingsView: View {
                         Toggle("Sound effects", isOn: $progress.soundEnabled)
                             .onChange(of: progress.soundEnabled) { _, value in SoundManager.shared.enabled = value }
                     }
+                    Section("Gameplay") {
+                        Toggle("Fast pour animations", isOn: $progress.fastPour)
+                    }
                     Section {
                         removeAdsRow
                         boosterRow

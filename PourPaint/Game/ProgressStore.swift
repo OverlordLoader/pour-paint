@@ -11,12 +11,17 @@ final class ProgressStore: ObservableObject {
     @Published var soundEnabled: Bool {
         didSet { defaults.set(soundEnabled, forKey: Keys.sound) }
     }
+    /// Fast pour: the pour animation runs ~0.4s instead of ~0.8s.
+    @Published var fastPour: Bool {
+        didSet { defaults.set(fastPour, forKey: Keys.fastPour) }
+    }
     private let defaults: UserDefaults
 
     private enum Keys {
         static let unlocked = "pourpaint.unlocked"
         static let stars = "pourpaint.stars"
         static let sound = "pourpaint.sound"
+        static let fastPour = "pourpaint.fast-pour"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -30,6 +35,7 @@ final class ProgressStore: ObservableObject {
             self.stars = [:]
         }
         self.soundEnabled = defaults.object(forKey: Keys.sound) as? Bool ?? true
+        self.fastPour = defaults.object(forKey: Keys.fastPour) as? Bool ?? false
     }
 
     func stars(for level: Int) -> Int { stars[level] ?? 0 }

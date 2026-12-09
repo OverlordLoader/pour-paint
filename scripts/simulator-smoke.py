@@ -91,6 +91,21 @@ def main():
             capture(device_id, OUTPUT / filename)
             proof["gameplay_screens"].append({"level": level + 1, "launch": launch,
                                               "screenshot": filename, "process_alive": True})
+        # Design-review gate: the mid-pour shot. Level 50 auto-pours its
+        # first three target bands and FREEZES the third mid-pour (tilted
+        # tube + curved stream + splash, two bands already landed), so a
+        # still taken during the animation proves the liquid travels from
+        # source to beaker. 8s covers the 0.6s start delay + two 0.8s
+        # pours + the frozen third pour.
+        run("xcrun", "simctl", "terminate", device_id, bundle)
+        launch = run("xcrun", "simctl", "launch", device_id, bundle,
+                     "--smoke-level", "49", "--smoke-pour").strip()
+        time.sleep(8)
+        if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
+            raise RuntimeError("Game exited before pour screenshot")
+        capture(device_id, OUTPUT / "pour.png")
+        proof["gameplay_screens"].append({"level": 50, "launch": launch,
+                                          "screenshot": "pour.png", "process_alive": True})
         # Package A retention screens: daily, reward track, shop, endless.
         proof["retention_screens"] = []
         retention = [

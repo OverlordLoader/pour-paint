@@ -9,7 +9,6 @@ struct GameView: View {
     @StateObject private var engine: PaintEngine
     @State private var scene: PaintScene?
     @State private var showSettings = false
-    @State private var showOutOfPours = false
     @State private var showHintOffer = false
     @State private var showExtraPoursOffer = false
     @State private var transitioning = false
@@ -106,7 +105,6 @@ struct GameView: View {
                         engine.onEvent = { [weak s] event in s?.handle(event) }
                         scene = s
                     }
-                    if engine.outOfPours { showOutOfPours = true }
                 }
             }
             PlaySidePanel(
@@ -153,42 +151,10 @@ struct GameView: View {
                 winSettlement.text = ""
             }
         }
-        .onChange(of: engine.outOfPours) { _, out in
-            if out { showOutOfPours = true }
-        }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .alert("Paint help", isPresented: Binding(get: { adMessage != nil }, set: { if !$0 { adMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(adMessage ?? "") }
-        .alert("Out of Pours", isPresented: $showOutOfPours) {
-            Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
-                AdsManager.shared.showRewarded { earned in
-                    if earned { engine.addPours(2) }
-                    else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
-                }
-            }
-            Button("+2 Pours — 20 coins (\(retention.coins))") {
-                if retention.spendCoins(CoinRules.extraPoursCost) {
-                    engine.addPours(2)
-                } else {
-                    adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
-                }
-            }
-            if store.extraPoursCount > 0 {
-                Button("Use Extra Pours (\(store.extraPoursCount))") {
-                    useOwnedRefill()
-                }
-            } else {
-                Button("Get More") { showSettings = true }
-            }
-            Button("Restart Level") { engine.restart() }
-            Button("Undo Last Pour") { engine.undo() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(store.removeAds
-                 ? "Get +2 pours without an ad, or Undo or Restart for free. Extra pours do not remove incorrect paint."
-                 : "Watch a short ad for +2 pours, use a refill, or Undo or Restart for free. Extra pours do not remove incorrect paint.")
-        }
         .alert("Reveal Next Band?", isPresented: $showHintOffer) {
             Button(store.removeAds ? "Reveal Hint" : "Watch Ad") {
                 AdsManager.shared.showRewarded { _ in
@@ -228,8 +194,8 @@ struct GameView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(store.removeAds
-                 ? "Get +2 pours without an ad, or spend 20 earned coins. Using extra pours caps this level at 1 star."
-                 : "Watch a short ad for +2 free pours, spend 20 earned coins, or grab a 10-pack in Settings. Using extra pours caps this level at 1 star.")
+                 ? "Get +2 pours without an ad, or spend 20 earned coins."
+                 : "Watch a short ad for +2 free pours, spend 20 earned coins, or grab a 10-pack in Settings.")
         }
     .toolbar(.hidden, for: .navigationBar)
     }
@@ -277,7 +243,7 @@ struct GameView: View {
                 Text(engine.displayTitle)
                     .font(.headline)
                     .foregroundColor(.white)
-                Text("\(engine.poursLeft) pours left · Par \(engine.par)")
+                Text("\(engine.canvas.count)/\(engine.level.target.count) bands · \(engine.poursUsed) pours · Par \(engine.par)")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.7))
             }
