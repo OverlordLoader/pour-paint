@@ -2,7 +2,7 @@ import SwiftUI
 import SpriteKit
 
 struct GameView: View {
-    let levelIndex: Int
+    let mode: GameMode
     let onNext: (() -> Void)?
     let onLevels: (() -> Void)?
 
@@ -14,16 +14,22 @@ struct GameView: View {
     @State private var showExtraPoursOffer = false
     @State private var transitioning = false
     @State private var adMessage: String?
+    @StateObject private var winSettlement = WinSettlement()
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var retention = RetentionStore.shared
     @ObservedObject private var ads = AdsManager.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(levelIndex: Int, onNext: (() -> Void)? = nil, onLevels: (() -> Void)? = nil) {
-        self.levelIndex = levelIndex
+    init(mode: GameMode, onNext: (() -> Void)? = nil, onLevels: (() -> Void)? = nil) {
+        self.mode = mode
         self.onNext = onNext
         self.onLevels = onLevels
-        _engine = StateObject(wrappedValue: PaintEngine(levelIndex: levelIndex))
+        _engine = StateObject(wrappedValue: PaintEngine(mode: mode))
+    }
+
+    init(levelIndex: Int, onNext: (() -> Void)? = nil, onLevels: (() -> Void)? = nil) {
+        self.init(mode: .ladder(index: levelIndex), onNext: onNext, onLevels: onLevels)
     }
 
     var body: some View {
@@ -76,6 +82,31 @@ struct GameView: View {
             }
             .onAppear {
                 SoundManager.shared.enabled = ProgressStore.shared.soundEnabled
+                // Settle the win through the retention layer. Ladder stars
+                // are already recorded by the engine; coins/XP and the
+                // daily/endless records live here, once per win. The text
+                // goes through WinSettlement (a class) because the closure
+                // cannot mutate the view's @State from a struct capture.
+                engine.onWin = { [weak winSettlement, mode] stars in
+                    guard let winSettlement else { return }
+                    switch mode {
+                    case .ladder:
+                        let coins = RetentionStore.shared.recordLadderWin(stars: stars)
+                        winSettlement.text = "+\(coins) coins"
+                    case .daily(let date):
+                        let outcome = RetentionStore.shared.recordDailyWin(date: date, stars: stars)
+                        if outcome.alreadyDone {
+                            winSettlement.text = "Already claimed today"
+                        } else if outcome.milestoneBonus > 0 {
+                            winSettlement.text = "+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak! (+\(outcome.milestoneBonus) milestone)"
+                        } else {
+                            winSettlement.text = "+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak"
+                        }
+                    case .endless(let number):
+                        let coins = RetentionStore.shared.recordEndlessWin(number: number, stars: stars)
+                        winSettlement.text = "+\(coins) coins · streak \(RetentionStore.shared.endlessCurrentStreak)"
+                    }
+                }
                 if scene == nil {
                     let s = PaintScene(size: geo.size, engine: engine)
                     s.scaleMode = .resizeFill
@@ -84,6 +115,12 @@ struct GameView: View {
                     scene = s
                 }
                 if engine.outOfPours { showOutOfPours = true }
+            }
+            .onDisappear {
+                // Leaving an endless run unfinished breaks the endless streak.
+                if case .endless = mode, !engine.won {
+                    RetentionStore.shared.noteEndlessAbandoned()
+                }
             }
             .onChange(of: showSettings) { _, _ in syncScenePause() }
             .onChange(of: ads.presentingAd) { _, _ in syncScenePause() }
@@ -95,7 +132,11 @@ struct GameView: View {
             }
             .onChange(of: reduceMotion) { _, value in scene?.reduceMotion = value }
             .onChange(of: engine.won) { _, won in
-                if won { AdsManager.shared.recordLevelCompleted() }
+                if won {
+                    AdsManager.shared.recordLevelCompleted()
+                } else {
+                    winSettlement.text = ""
+                }
             }
             .onChange(of: engine.outOfPours) { _, out in
                 if out { showOutOfPours = true }
@@ -109,6 +150,13 @@ struct GameView: View {
                     AdsManager.shared.showRewarded { earned in
                         if earned { engine.addPours(2) }
                         else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
+                    }
+                }
+                Button("+2 Pours — 20 coins (\(retention.coins))") {
+                    if retention.spendCoins(CoinRules.extraPoursCost) {
+                        engine.addPours(2)
+                    } else {
+                        adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
                     }
                 }
                 if store.extraPoursCount > 0 {
@@ -134,11 +182,18 @@ struct GameView: View {
                         _ = engine.revealHint()
                     }
                 }
+                Button("Hint — 15 coins (\(retention.coins))") {
+                    if retention.spendCoins(CoinRules.hintCost) {
+                        _ = engine.revealHint()
+                    } else {
+                        adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
+                    }
+                }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(store.removeAds
                      ? "Reveal the next band or which band to undo. Using a hint caps this level at 1 star."
-                     : "Watch a short ad to reveal the next band or which band to undo. Using a hint caps this level at 1 star.")
+                     : "Watch a short ad to reveal the next band or which band to undo, or spend 15 earned coins. Using a hint caps this level at 1 star.")
             }
             .alert("No Extra Pours", isPresented: $showExtraPoursOffer) {
                 Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
@@ -147,12 +202,19 @@ struct GameView: View {
                         else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
                     }
                 }
+                Button("+2 Pours — 20 coins (\(retention.coins))") {
+                    if retention.spendCoins(CoinRules.extraPoursCost) {
+                        engine.addPours(2)
+                    } else {
+                        adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
+                    }
+                }
                 Button("Get More") { showSettings = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(store.removeAds
-                     ? "Get +2 pours without an ad. Using extra pours caps this level at 1 star."
-                     : "Watch a short ad for +2 free pours, or grab a 10-pack in Settings. Using extra pours caps this level at 1 star.")
+                     ? "Get +2 pours without an ad, or spend 20 earned coins. Using extra pours caps this level at 1 star."
+                     : "Watch a short ad for +2 free pours, spend 20 earned coins, or grab a 10-pack in Settings. Using extra pours caps this level at 1 star.")
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -198,7 +260,7 @@ struct GameView: View {
             .accessibilityLabel("Back to levels")
             Spacer()
             VStack(spacing: 2) {
-                Text("Level \(engine.levelNumber)")
+                Text(engine.displayTitle)
                     .font(.headline)
                     .foregroundColor(.white)
                 Text("\(engine.poursLeft) pours left · Par \(engine.par)")
@@ -206,6 +268,7 @@ struct GameView: View {
                     .foregroundColor(.white.opacity(0.7))
             }
             Spacer()
+            CoinPill(coins: retention.coins)
             Button {
                 SoundManager.shared.play(.click)
                 Haptics.tap()
@@ -311,6 +374,12 @@ struct GameView: View {
                 }
                 Text("Pours: \(engine.poursUsed) · Par: \(engine.par)")
                     .foregroundColor(.white.opacity(0.8))
+                if !winSettlement.text.isEmpty {
+                    Text(winSettlement.text)
+                        .font(.headline)
+                        .foregroundColor(Color(hex: 0xFFD60A))
+                        .accessibilityIdentifier("win-coins")
+                }
                 VStack(spacing: 12) {
                     Button("Replay") { engine.restart() }
                         .buttonStyle(WinButtonStyle())
@@ -354,4 +423,11 @@ struct WinButtonStyle: ButtonStyle {
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
     }
+}
+
+/// Holds the win-settlement line ("+20 coins · 3-day streak") so the
+/// engine's onWin closure — which cannot mutate a struct view's @State —
+/// can still update the live win overlay.
+final class WinSettlement: ObservableObject {
+    @Published var text = ""
 }

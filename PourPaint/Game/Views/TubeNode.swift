@@ -53,18 +53,26 @@ final class TubeNode: SKNode {
     let tubeW: CGFloat
     let segH: CGFloat
     let capacity: Int
+    /// Equipped cosmetics (Package A, MATCH 5). Defaults keep the classic look.
+    let style: Cosmetic
+    let finish: Cosmetic
 
     var tubeH: CGFloat { segH * CGFloat(capacity) + 30 }
 
     private var liquidLayer: SKNode!
     private var glowNode: SKSpriteNode!
+    private var stripeNode: SKShapeNode!
     private var home: CGPoint = .zero
 
-    init(index: Int, tubeW: CGFloat, segH: CGFloat, capacity: Int) {
+    init(index: Int, tubeW: CGFloat, segH: CGFloat, capacity: Int,
+         style: Cosmetic = Cosmetics.tubeStyles[0],
+         finish: Cosmetic = Cosmetics.finishes[0]) {
         self.index = index
         self.tubeW = tubeW
         self.segH = segH
         self.capacity = capacity
+        self.style = style
+        self.finish = finish
         super.init()
         buildGlass()
     }
@@ -89,21 +97,34 @@ final class TubeNode: SKNode {
         glowNode.zPosition = -1
         addChild(glowNode)
 
-        // Glass body.
+        // Glass body. The stroke follows the equipped tube style.
         let glass = SKShapeNode(rect: CGRect(x: -w / 2, y: 0, width: w, height: h),
                                 cornerRadius: w * 0.28)
-        glass.fillColor = UIColor(white: 1, alpha: 0.08)
-        glass.strokeColor = UIColor(white: 1, alpha: 0.55)
-        glass.lineWidth = 6
+        glass.fillColor = UIColor(white: 1, alpha: style.id == "tube-frosted" ? 0.22 : 0.08)
+        glass.strokeColor = UIColor(hex: style.primaryHex)
+            .withAlphaComponent(style.id == "tube-classic" ? 0.55 : 0.85)
+        glass.lineWidth = style.id == "tube-neon" ? 8 : 6
         glass.zPosition = 10
         addChild(glass)
 
-        // Specular stripe on the glass.
+        // Decorative rim in the style's accent color (gold, galaxy, rainbow).
+        if style.id == "tube-golden" || style.id == "tube-galaxy" || style.id == "tube-rainbow" {
+            let rim = SKShapeNode(ellipseOf: CGSize(width: w, height: 12))
+            rim.position = CGPoint(x: 0, y: h)
+            rim.fillColor = UIColor(hex: style.secondaryHex)
+            rim.strokeColor = .clear
+            rim.zPosition = 12
+            addChild(rim)
+        }
+
+        // Specular stripe on the glass (hidden for the matte finish).
         let stripe = SKShapeNode(rect: CGRect(x: -w / 2 + 10, y: 16, width: 8, height: h - 32),
                                  cornerRadius: 4)
         stripe.fillColor = UIColor(white: 1, alpha: 0.20)
         stripe.strokeColor = .clear
         stripe.zPosition = 11
+        stripe.isHidden = finish.id == "finish-matte"
+        stripeNode = stripe
         addChild(stripe)
 
         // Liquids, clipped to the tube interior.
@@ -129,8 +150,24 @@ final class TubeNode: SKNode {
             let seg = SKShapeNode(rect: CGRect(x: -w / 2 + 13, y: y, width: w - 26, height: segH - 4),
                                   cornerRadius: 8)
             seg.fillColor = color.skColor
-            seg.strokeColor = .clear
+            if finish.id == "finish-neon" {
+                seg.strokeColor = color.lightSK
+                seg.lineWidth = 2
+            } else {
+                seg.strokeColor = .clear
+            }
             liquidLayer.addChild(seg)
+            if finish.id == "finish-glitter" {
+                let sparkles: [(CGFloat, CGFloat)] = [(-0.22, 0.3), (0.18, 0.55), (0.0, 0.75)]
+                for (dx, dy) in sparkles {
+                    let dot = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
+                                           size: CGSize(width: 7, height: 7))
+                    dot.colorBlendFactor = 1
+                    dot.position = CGPoint(x: w * dx, y: y + (segH - 4) * dy)
+                    dot.zPosition = 2
+                    liquidLayer.addChild(dot)
+                }
+            }
             let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
             mark.text = String(colorId + 1)
             mark.fontSize = min(16, segH * 0.55)
@@ -144,7 +181,7 @@ final class TubeNode: SKNode {
             mark.position = CGPoint(x: 0, y: y + (segH - 4) / 2)
             mark.zPosition = 2
             liquidLayer.addChild(mark)
-            if i == bands.count - 1 {
+            if i == bands.count - 1 && finish.id != "finish-matte" {
                 // Bright liquid surface on the top band.
                 let surface = SKShapeNode(ellipseOf: CGSize(width: w - 32, height: 15))
                 surface.position = CGPoint(x: 0, y: y + segH - 5)

@@ -61,17 +61,19 @@ final class PaintScene: SKScene {
     // MARK: - Background
 
     private func buildBackground() {
-        let tex = NodeTextures.verticalGradient(top: UIColor(hex: 0x2B1B4D),
-                                                bottom: UIColor(hex: 0x17102E))
-        let bg = SKSpriteNode(texture: tex, size: CGSize(width: size.width, height: size.height + 2))
-        bg.position = CGPoint(x: size.width / 2, y: size.height / 2)
-        bg.zPosition = -10
-        addChild(bg)
+        // Equipped background (Package A, MATCH 5) drives the gradient.
+        let bg = RetentionStore.shared.equippedBackground
+        let tex = NodeTextures.verticalGradient(top: UIColor(hex: bg.primaryHex),
+                                                bottom: UIColor(hex: bg.secondaryHex))
+        let bgNode = SKSpriteNode(texture: tex, size: CGSize(width: size.width, height: size.height + 2))
+        bgNode.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        bgNode.zPosition = -10
+        addChild(bgNode)
 
         let glows: [(CGFloat, CGFloat, CGFloat, UInt32)] = [
-            (0.20, 0.78, 150, 0xFF5FD2),
+            (0.20, 0.78, 150, bg.accentHex),
             (0.85, 0.38, 170, 0x3AB6FF),
-            (0.68, 0.88, 120, 0xA259FF),
+            (0.68, 0.88, 120, bg.accentHex),
         ]
         for (fx, fy, r, hex) in glows {
             let g = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: hex),
@@ -112,6 +114,9 @@ final class PaintScene: SKScene {
 
     private func buildBoard() {
         guard let engine else { return }
+        // Equipped cosmetics (Package A, MATCH 5) dress the tubes.
+        let tubeStyle = RetentionStore.shared.equippedTubeStyle
+        let paintFinish = RetentionStore.shared.equippedFinish
         // Scale the whole board down on short screens (e.g. iPhone SE)
         // so the canvas tube, labels, and supply rack never overlap.
         let k = min(1.0, max(0.2, (size.height - 140) / 650))
@@ -132,7 +137,8 @@ final class PaintScene: SKScene {
         let totalW = CGFloat(n) * w + CGFloat(max(0, n - 1)) * spacing
         var x = size.width / 2 - totalW / 2 + w / 2
         for i in 0..<n {
-            let node = TubeNode(index: i, tubeW: w, segH: sSegH, capacity: 4)
+            let node = TubeNode(index: i, tubeW: w, segH: sSegH, capacity: 4,
+                                style: tubeStyle, finish: paintFinish)
             node.homePosition = CGPoint(x: x, y: supplyY)
             addChild(node)
             supplyNodes.append(node)
@@ -145,13 +151,15 @@ final class PaintScene: SKScene {
         let baseY = supplyY + supplyTubeH + 24 * k
 
         // Target artwork tube (left, smaller, not tappable).
-        targetNode = TubeNode(index: -1, tubeW: 62, segH: 38 * k, capacity: canvasCapacity)
+        targetNode = TubeNode(index: -1, tubeW: 62, segH: 38 * k, capacity: canvasCapacity,
+                              style: tubeStyle, finish: paintFinish)
         targetNode.homePosition = CGPoint(x: size.width * 0.27, y: baseY)
         addChild(targetNode)
         addLabel("TARGET", above: targetNode)
 
         // Player canvas tube (right, larger).
-        canvasNode = TubeNode(index: -2, tubeW: 86, segH: 48 * k, capacity: canvasCapacity)
+        canvasNode = TubeNode(index: -2, tubeW: 86, segH: 48 * k, capacity: canvasCapacity,
+                              style: tubeStyle, finish: paintFinish)
         canvasNode.homePosition = CGPoint(x: size.width * 0.71, y: baseY)
         addChild(canvasNode)
         addLabel("YOUR CANVAS", above: canvasNode)

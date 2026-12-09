@@ -3,22 +3,43 @@ import SwiftUI
 enum Route: Hashable {
     case levels
     case game(Int)
+    case daily
+    case dailyGame
+    case rewards
+    case shop
+    case endlessHub
+    case endlessGame(Int)
 }
 
 struct ContentView: View {
     @State private var path: [Route] = []
     @ObservedObject private var progress = ProgressStore.shared
+    @ObservedObject private var retention = RetentionStore.shared
     @State private var showHowTo = false
     @State private var showSettings = false
     @State private var soundOn = ProgressStore.shared.soundEnabled
 
     init() {
         #if DEBUG
-        if let position = ProcessInfo.processInfo.arguments.firstIndex(of: "--smoke-level"),
-           ProcessInfo.processInfo.arguments.indices.contains(position + 1),
-           let level = Int(ProcessInfo.processInfo.arguments[position + 1]),
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--smoke-unlock-all") {
+            ProgressStore.shared.debugUnlockAll()
+        }
+        if let position = args.firstIndex(of: "--smoke-level"),
+           args.indices.contains(position + 1),
+           let level = Int(args[position + 1]),
            (0..<PaintLevelGenerator.totalLevels).contains(level) {
             _path = State(initialValue: [.levels, .game(level)])
+        } else if args.contains("--smoke-daily") {
+            _path = State(initialValue: [.daily])
+        } else if args.contains("--smoke-rewards") {
+            _path = State(initialValue: [.rewards])
+        } else if args.contains("--smoke-shop") {
+            _path = State(initialValue: [.shop])
+        } else if args.contains("--smoke-endless") {
+            _path = State(initialValue: [.levels, .endlessHub])
+        } else if args.contains("--smoke-endless-game") {
+            _path = State(initialValue: [.levels, .endlessGame(1)])
         }
         #endif
     }
@@ -37,6 +58,40 @@ struct ContentView: View {
                         .foregroundColor(.white)
                     Text("Study the target. Pour the masterpiece.")
                         .foregroundColor(.white.opacity(0.75))
+                    Button {
+                        SoundManager.shared.play(.click)
+                        Haptics.tap()
+                        path.append(.daily)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "flame.fill")
+                                .foregroundColor(.orange)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Daily Painting")
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                                Text(retention.isDailyDone()
+                                     ? "Done today · \(retention.dailyStreak)-day streak"
+                                     : "\(DailyPuzzle.displayDate(for: Date())) · \(retention.dailyStreak)-day streak")
+                                    .font(.caption)
+                                    .foregroundColor(.white.opacity(0.75))
+                            }
+                            Spacer()
+                            if retention.isDailyDone() {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundColor(.green)
+                            } else {
+                                Image(systemName: "chevron.right")
+                                    .foregroundColor(.white.opacity(0.6))
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(Color.white.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                    }
+                    .padding(.horizontal, 40)
+                    .accessibilityIdentifier("home-daily")
                     Spacer()
                     Button {
                         SoundManager.shared.play(.click)
@@ -59,6 +114,24 @@ struct ContentView: View {
                         }
                         .foregroundColor(.white.opacity(0.85))
                         Button {
+                            SoundManager.shared.play(.click)
+                            Haptics.tap()
+                            path.append(.shop)
+                        } label: {
+                            Image(systemName: "bag.fill")
+                                .foregroundColor(.white.opacity(0.85))
+                        }
+                        .accessibilityLabel("Paint Shop")
+                        Button {
+                            SoundManager.shared.play(.click)
+                            Haptics.tap()
+                            path.append(.rewards)
+                        } label: {
+                            Image(systemName: "gift.fill")
+                                .foregroundColor(.white.opacity(0.85))
+                        }
+                        .accessibilityLabel("7-Day Rewards")
+                        Button {
                             toggleSound()
                         } label: {
                             Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
@@ -75,13 +148,16 @@ struct ContentView: View {
                         }
                         .accessibilityLabel("Settings")
                     }
-                    HStack(spacing: 6) {
-                        Image(systemName: "star.fill")
-                            .foregroundColor(.yellow)
-                            .font(.caption)
-                        Text("\(progress.totalStars) stars collected")
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.6))
+                    HStack(spacing: 12) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "star.fill")
+                                .foregroundColor(.yellow)
+                                .font(.caption)
+                            Text("\(progress.totalStars) stars collected")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.6))
+                        }
+                        CoinPill(coins: retention.coins)
                     }
                     Spacer()
                 }
@@ -97,6 +173,23 @@ struct ContentView: View {
                                 ? { path = [.levels, .game(i + 1)] } : nil,
                              onLevels: { path = [.levels] })
                         .id(i)
+                case .daily:
+                    DailyView()
+                case .dailyGame:
+                    GameView(mode: .daily(date: Date()),
+                             onLevels: { path = [.daily] })
+                        .id("daily-\(DailyPuzzle.dateString(for: Date()))")
+                case .rewards:
+                    RewardTrackView()
+                case .shop:
+                    ShopView()
+                case .endlessHub:
+                    EndlessView()
+                case .endlessGame(let n):
+                    GameView(mode: .endless(number: n),
+                             onNext: { path = [.levels, .endlessGame(n + 1)] },
+                             onLevels: { path = [.levels, .endlessHub] })
+                        .id("endless-\(n)")
                 }
             }
             .sheet(isPresented: $showHowTo) { howToSheet }
