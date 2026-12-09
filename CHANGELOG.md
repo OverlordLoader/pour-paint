@@ -17,7 +17,7 @@
   the meta. Only `PaintEngine` calls `ProgressStore.recordWin`, only on a
   ladder win; enforced in code, in a `test-engine.sh` grep check, and in a
   regression assertion.
-- **Cosmetic shop (MATCH 5):** 10 tube styles, 7 backgrounds, 4 paint
+- **Cosmetic shop (MATCH 5):** 9 tube styles, 7 backgrounds, 4 paint
   finishes (glossy/matte/glitter/neon) — all buyable with earned coins only,
   switchable anytime, owned state persisted. All previews code-drawn; no
   Batch 1 art assets. Equipped style/finish/background dress the play scene.
@@ -27,6 +27,13 @@
   like normal levels (stars, coins, Artist-XP hook for Package B).
 - Persistence: single `pourpaint-retention.json`, written atomically.
   Offline-first, no sign-in, no accounts, no tracking; no StoreKit changes.
+- **Landscape (Henry decision Dec 9 00:16):** app is landscape-only.
+  Target + beaker + supply rail sit side by side in the play scene; every
+  screen (home, levels, game, daily, rewards, shop, endless, settings) is
+  re-laid-out in two columns. The gameplay screen carries a real side panel
+  during play: quest + pour progress, next unlock, daily streak, coins, and
+  the Undo/Hint/+2 Pours/Restart controls. No logic changes — daily seeding,
+  coins, streak math, and persistence are untouched.
 
 ## 2026-09-30 - Match installed Google Mobile Ads11 presentation labels
 
