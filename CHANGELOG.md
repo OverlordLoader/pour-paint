@@ -1,3 +1,33 @@
+## 2026-12-08 — Retention layer, Package A (MATCH 1–6)
+
+- **Daily Painting (MATCH 1):** one new painting a day, same for everyone —
+  UTC date-seeded deterministic level (`DailyPuzzle`, `generateDaily`), streak
+  tracked with milestone payouts (3-day +25, 7-day +60, 14-day +120, 30-day
+  +250 coins). Entry on home and levels. Daily completions never count
+  toward the ladder's stars.
+- **7-day reward track (MATCH 2):** visible track, one claim per day
+  (10/15/20/25/30/40 coins); day 7 pays a chest (100 coins + a cosmetic, or
+  +50 bonus coins when the collection is complete). No buying days; a missed
+  day costs nothing.
+- **Coins (MATCH 3):** one spendable currency, earned only by playing — level
+  wins by stars (10/15/20), daily completion (+20), streak milestones, track
+  days, chests. Spent on cosmetics and help (hint 15, +2 pours 20). Balance
+  shown wherever spending happens. No gems, no second currency.
+- **Stars-NEVER-sold (MATCH 4):** stars are earned only by playing and gate
+  the meta. Only `PaintEngine` calls `ProgressStore.recordWin`, only on a
+  ladder win; enforced in code, in a `test-engine.sh` grep check, and in a
+  regression assertion.
+- **Cosmetic shop (MATCH 5):** 10 tube styles, 7 backgrounds, 4 paint
+  finishes (glossy/matte/glitter/neon) — all buyable with earned coins only,
+  switchable anytime, owned state persisted. All previews code-drawn; no
+  Batch 1 art assets. Equipped style/finish/background dress the play scene.
+- **Endless levels (MATCH 6):** after level 50, seeded generated levels
+  continue forever (hardest config, solvable by construction). Tracks best
+  endless streak, current streak, total endless stars; endless wins settle
+  like normal levels (stars, coins, Artist-XP hook for Package B).
+- Persistence: single `pourpaint-retention.json`, written atomically.
+  Offline-first, no sign-in, no accounts, no tracking; no StoreKit changes.
+
 ## 2026-09-30 - Match installed Google Mobile Ads11 presentation labels
 
 Actual native compilation rejected the newer from: labels. Use fromRootViewController: for rewarded and interstitial presentation against the pinned11.x package.
