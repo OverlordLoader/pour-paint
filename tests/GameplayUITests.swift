@@ -69,4 +69,66 @@ final class GameplayUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Masterpiece!"].exists)
         screenshot("returned-to-levels")
     }
+
+    /// Package A retention screens: daily, reward track, shop, endless.
+    /// Every entry point is tapped and its destination shown; the reward
+    /// claim and the unaffordable shop buy are exercised, not just rendered.
+    @MainActor
+    func testRetentionScreens() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression"]
+        app.launch()
+        func screenshot(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        func goBack() {
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            XCTAssertTrue(back.waitForExistence(timeout: 10), "Back button missing")
+            back.tap()
+        }
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        app.buttons["Play"].tap()
+
+        let daily = app.buttons["daily-entry"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 10))
+        daily.tap()
+        XCTAssertTrue(app.staticTexts["Daily Painting"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["daily-play"].waitForExistence(timeout: 10))
+        screenshot("retention-daily")
+        goBack()
+
+        let rewards = app.buttons["rewards-entry"]
+        XCTAssertTrue(rewards.waitForExistence(timeout: 10))
+        rewards.tap()
+        XCTAssertTrue(app.staticTexts["7-Day Rewards"].waitForExistence(timeout: 10))
+        if app.buttons["reward-claim-day-1"].exists {
+            app.buttons["reward-claim-day-1"].tap()
+            XCTAssertTrue(app.alerts["Reward claimed"].waitForExistence(timeout: 10))
+            app.alerts["Reward claimed"].buttons["Nice!"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["reward-day-1-claimed"].waitForExistence(timeout: 10)
+                      || app.buttons["reward-claim-day-1"].exists)
+        screenshot("retention-rewards")
+        goBack()
+
+        let shop = app.buttons["shop-entry"]
+        XCTAssertTrue(shop.waitForExistence(timeout: 10))
+        shop.tap()
+        XCTAssertTrue(app.staticTexts["Paint Shop"].waitForExistence(timeout: 10))
+        screenshot("retention-shop")
+        // The most expensive tube (220 coins) is unaffordable this early:
+        // tapping Buy must say so instead of failing silently.
+        app.buttons["shop-buy-tube-rainbow"].tap()
+        XCTAssertTrue(app.staticTexts["Not enough coins for Rainbow Swirl (220 coins). Win levels to earn more."].waitForExistence(timeout: 10))
+        goBack()
+
+        let endless = app.buttons["endless-entry"]
+        XCTAssertTrue(endless.waitForExistence(timeout: 10))
+        endless.tap()
+        XCTAssertTrue(app.staticTexts["Finish Level 50 to unlock Endless"].waitForExistence(timeout: 10))
+        screenshot("retention-endless-locked")
+    }
 }

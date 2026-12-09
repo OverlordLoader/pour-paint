@@ -71,6 +71,24 @@ def main():
             run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / filename))
             proof["gameplay_screens"].append({"level": level + 1, "launch": launch,
                                               "screenshot": filename, "process_alive": True})
+        # Package A retention screens: daily, reward track, shop, endless.
+        proof["retention_screens"] = []
+        retention = [
+            ("daily", ["--smoke-daily"], "daily.png"),
+            ("rewards", ["--smoke-rewards"], "rewards.png"),
+            ("shop", ["--smoke-shop"], "shop.png"),
+            ("endless", ["--smoke-unlock-all", "--smoke-endless"], "endless.png"),
+            ("endless-game", ["--smoke-unlock-all", "--smoke-endless-game"], "endless-game.png"),
+        ]
+        for name, args, filename in retention:
+            run("xcrun", "simctl", "terminate", device_id, bundle)
+            launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
+            time.sleep(5)
+            if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
+                raise RuntimeError(f"Game exited before {name} screenshot")
+            run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / filename))
+            proof["retention_screens"].append({"screen": name, "launch": launch,
+                                               "screenshot": filename, "process_alive": True})
         run("xcrun", "simctl", "terminate", device_id, bundle)
         run("xcrun", "simctl", "launch", device_id, bundle,
             "--smoke-level", "0", "--scene-regression")
