@@ -42,7 +42,7 @@ struct GameView: View {
     HStack(spacing: 0) {
             GeometryReader { playGeo in
                 ZStack {
-                    Color(hex: 0x17102E).ignoresSafeArea()
+                    Color(hex: Studio.deepIndigo).ignoresSafeArea()
                     if let scene {
                         // Keep the renderer alive; pause scene actions explicitly.
                         // A view created during navigation can initially observe an
@@ -375,9 +375,11 @@ struct GameView: View {
                     .foregroundColor(.white)
                 // V3 §2 — while a first-time lesson is active it replaces
                 // the subtitle line (same height, so the lesson never
-                // covers the scene's canvas label): one short lesson at a
-                // time, with Skip. The counts stay visible in the quest
-                // card's progress bar and the strip's status line.
+                // covers the scene's canvas label). When no lesson is
+                // active there is NO subtitle: the counts were a third
+                // copy of the progress (quest card's progress bar +
+                // percent, and the history strip's status line), and the
+                // duplicated line is dropped.
                 if let lesson = engine.activeLessonText {
                     HStack(spacing: 6) {
                         Text(lesson)
@@ -393,10 +395,6 @@ struct GameView: View {
                             .background(Color.white.opacity(0.15))
                             .clipShape(Capsule())
                     }
-                } else {
-                    Text("\(engine.displayedBands)/\(engine.level.target.count) bands · \(engine.displayedPours) pours · Par \(engine.par)\(engine.pourInFlight ? " · pouring…" : "")")
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.7))
                 }
                 // Hearts + hard-limit pours live in the side panel's
                 // quest card on challenge levels: this HUD line sat on

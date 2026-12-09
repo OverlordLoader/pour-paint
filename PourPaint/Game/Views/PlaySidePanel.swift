@@ -41,11 +41,7 @@ struct PlaySidePanel: View {
             .padding(4)
         }
         .frame(width: 160)
-        .background(Color(hex: 0x241640))
-        .overlay(
-            Rectangle().fill(Color.white.opacity(0.10)).frame(width: 1),
-            alignment: .leading
-        )
+        .background(Color(hex: Studio.panel))
         .sheet(isPresented: $showGallery) { GallerySheet() }
         .sheet(isPresented: $showBlobbi) { BlobbiSheet(engine: engine) }
     }
@@ -69,11 +65,22 @@ struct PlaySidePanel: View {
             Text(engine.displayTitle)
                 .font(.headline)
                 .foregroundColor(.white)
-            ProgressView(
-                value: Double(engine.displayedBands),
-                total: Double(max(engine.level.target.count, 1))
-            )
-            .tint(Color(hex: 0xFFD60A))
+            // One progress row: the bar + the bands-matched percent, no
+            // added height. The percent is the same progress the history
+            // strip's status line shows; the HUD subtitle's third copy
+            // of it was removed.
+            HStack(spacing: 6) {
+                ProgressView(
+                    value: Double(engine.displayedBands),
+                    total: Double(max(engine.level.target.count, 1))
+                )
+                .tint(Color(hex: 0xFFD60A))
+                Text("\(matchedPercent)%")
+                    .font(.caption2.bold())
+                    .foregroundColor(Color(hex: 0xFFD60A))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
             // The "N/6 bands · N pours · Par N" line is NOT repeated
             // here: the HUD subtitle already shows it, and the history
             // strip's status line shows it in the scene. Dropping the
@@ -134,7 +141,7 @@ struct PlaySidePanel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(6)
-        .background(Color.white.opacity(0.10))
+        .background(Color(hex: Studio.raised))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
@@ -148,11 +155,18 @@ struct PlaySidePanel: View {
         return stuck
     }
 
+    /// Bands matched as a percent of the target (the quest card's
+    /// progress row; the same progress the history strip shows).
+    private var matchedPercent: Int {
+        let total = max(engine.level.target.count, 1)
+        return Int(Double(engine.displayedBands) / Double(total) * 100)
+    }
+
     private var questEyebrow: String {
         switch engine.mode {
-        case .ladder: return "QUEST"
-        case .daily: return "QUEST — DAILY PAINTING"
-        case .endless(let number): return "QUEST — ENDLESS #\(number)"
+        case .ladder: return "ACTIVE QUEST"
+        case .daily: return "ACTIVE QUEST — DAILY PAINTING"
+        case .endless(let number): return "ACTIVE QUEST — ENDLESS #\(number)"
         }
     }
 
@@ -190,7 +204,7 @@ struct PlaySidePanel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(6)
-        .background(Color.white.opacity(0.10))
+        .background(Color(hex: Studio.raised))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
@@ -286,7 +300,7 @@ struct PlaySidePanel: View {
             }
             .padding(.horizontal, 4)
             .frame(height: 32)
-            .background(Color.white.opacity(0.08))
+            .background(Color(hex: Studio.raised).opacity(0.65))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .accessibilityIdentifier("side-gallery")
@@ -297,16 +311,19 @@ struct PlaySidePanel: View {
     }
 
     private var blobbiRow: some View {
-        Button { showBlobbi = true } label: {
+        let mood = blobbiMood(for: engine)
+        return Button { showBlobbi = true } label: {
             HStack(spacing: 6) {
-                BlobbiFace(mood: engine.won ? .celebrating : (engine.poursLeft <= 1 ? .nervous : .cheering), size: 28)
+                BlobbiFace(mood: mood, size: 28, anticipating: engine.busy,
+                           matchedBands: correctPrefixLength(canvas: engine.canvas,
+                                                           target: engine.level.target))
                 Text("Blobbi")
                     .font(.subheadline.bold())
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 Spacer()
-                Text(engine.won ? "Cheering!" : (engine.poursLeft <= 1 ? "Nervous…" : "Cheering!"))
+                Text(mood.statusText)
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.6))
                     .lineLimit(1)
@@ -314,7 +331,7 @@ struct PlaySidePanel: View {
             }
             .padding(.horizontal, 4)
             .frame(height: 32)
-            .background(Color.white.opacity(0.08))
+            .background(Color(hex: Studio.raised).opacity(0.65))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .accessibilityIdentifier("side-blobbi")
@@ -497,26 +514,99 @@ struct GallerySheet: View {
 // MARK: - Blobbi
 
 /// Blobbi's mood, from the live engine state: celebrating on a win,
-/// nervous when the standard pours are nearly gone, cheering otherwise.
+/// confused when a poured band breaks the target prefix, curious while
+/// a pour is in flight (anticipation), nervous when the standard pours
+/// are nearly gone, cheering otherwise.
 enum BlobbiMood {
-    case cheering, nervous, celebrating
+    case cheering, nervous, celebrating, curious, confused
+
+    var statusText: String {
+        switch self {
+        case .cheering: return "Cheering!"
+        case .nervous: return "Nervous…"
+        case .celebrating: return "Cheering!"
+        case .curious: return "Watching…"
+        case .confused: return "Confused…"
+        }
+    }
 }
 
+/// The mood for an engine state, shared by the panel row and the
+/// Blobbi sheet so they never disagree.
+func blobbiMood(for engine: PaintEngine) -> BlobbiMood {
+    if engine.won { return .celebrating }
+    let matched = correctPrefixLength(canvas: engine.canvas, target: engine.level.target)
+    if matched < engine.canvas.count { return .confused }
+    if engine.busy { return .curious }
+    if engine.poursLeft <= 1 { return .nervous }
+    return .cheering
+}
+
+/// Blinks on a ~3.4s cadence, 120ms per blink. A tiny ObservableObject
+/// owns the timer: a Timer closed over a View struct cannot mutate it.
+final class BlinkController: ObservableObject {
+    @Published var blinking = false
+    private var timer: Timer?
+
+    init() {
+        timer = Timer.scheduledTimer(withTimeInterval: 3.4, repeats: true) { [weak self] _ in
+            self?.blinking = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self?.blinking = false }
+        }
+    }
+
+    deinit { timer?.invalidate() }
+}
+
+/// Blobbi, full-body: a blue→turquoise blob with small arms, two
+/// expressive eyes and blush. The identity never changes with mood —
+/// mood lives in the eyes and mouth. Gentle idle (blink 120ms),
+/// anticipation before a pour (1.04× over 180ms while the engine is
+/// busy), a 280ms success pulse to 1.04× when a matched band lands,
+/// and reactions after a mismatch (confused) and Undo (the canvas
+/// shrinks back to a matching prefix, so the mood recovers).
 struct BlobbiFace: View {
     var mood: BlobbiMood
     var size: CGFloat = 28
+    /// True while a pour is in flight: Blobbi tenses to 1.04×.
+    var anticipating: Bool = false
+    /// Matched-band count: when it rises, Blobbi does the success pulse.
+    var matchedBands: Int = 0
+
+    @StateObject private var blink = BlinkController()
+    @State private var pulsing = false
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(moodColor)
-            // Eyes.
+            // Small arms, behind the body.
+            HStack(spacing: size * 0.62) {
+                Circle().fill(Color(hex: 0x3AB6FF)).frame(width: size * 0.16, height: size * 0.16)
+                Circle().fill(Color(hex: 0x3AB6FF)).frame(width: size * 0.16, height: size * 0.16)
+            }
+            .offset(y: size * 0.28)
+            // Full-body blob silhouette.
+            Ellipse()
+                .fill(LinearGradient(colors: [Color(hex: 0x3AB6FF), Color(hex: 0x00C2A8)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: size, height: size * 0.92)
+            // Blush.
+            HStack(spacing: size * 0.34) {
+                Ellipse().fill(Color(hex: 0xFF9FB2).opacity(0.75))
+                    .frame(width: size * 0.16, height: size * 0.10)
+                Ellipse().fill(Color(hex: 0xFF9FB2).opacity(0.75))
+                    .frame(width: size * 0.16, height: size * 0.10)
+            }
+            .offset(y: size * 0.10)
+            // Eyes: curious eyes look up, confused eyes sit asymmetric.
             HStack(spacing: size * 0.22) {
                 Circle().fill(Color(hex: 0x2B1B4D)).frame(width: size * 0.14, height: size * 0.14)
                 Circle().fill(Color(hex: 0x2B1B4D)).frame(width: size * 0.14, height: size * 0.14)
+                    .offset(y: mood == .confused ? -size * 0.05 : 0)
             }
-            .offset(y: -size * 0.08)
-            // Mouth: open cheer, wobbly worry, or a big win grin.
+            .offset(y: mood == .curious ? -size * 0.12 : -size * 0.08)
+            .scaleEffect(y: blink.blinking ? 0.1 : 1.0, anchor: .center)
+            .animation(.easeInOut(duration: 0.06), value: blink.blinking)
+            // Mouth per mood.
             Group {
                 switch mood {
                 case .cheering:
@@ -531,17 +621,33 @@ struct BlobbiFace: View {
                     Circle().fill(Color(hex: 0x2B1B4D))
                         .frame(width: size * 0.34, height: size * 0.34)
                         .offset(y: size * 0.16)
+                case .curious:
+                    Circle().fill(Color(hex: 0x2B1B4D))
+                        .frame(width: size * 0.14, height: size * 0.14)
+                        .offset(y: size * 0.2)
+                case .confused:
+                    Capsule().fill(Color(hex: 0x2B1B4D))
+                        .frame(width: size * 0.2, height: size * 0.05)
+                        .rotationEffect(.degrees(15))
+                        .offset(y: size * 0.2)
                 }
+            }
+            // Celebrating sparkles above the head.
+            if mood == .celebrating {
+                HStack(spacing: size * 0.5) {
+                    Circle().fill(Color(hex: 0xFFD60A)).frame(width: size * 0.12, height: size * 0.12)
+                    Circle().fill(Color(hex: 0xFFD60A)).frame(width: size * 0.12, height: size * 0.12)
+                }
+                .offset(y: -size * 0.52)
             }
         }
         .frame(width: size, height: size)
-    }
-
-    private var moodColor: Color {
-        switch mood {
-        case .cheering: return Color(hex: 0x3AB6FF)
-        case .nervous: return Color(hex: 0xFF8A00)
-        case .celebrating: return Color(hex: 0xFFD60A)
+        .scaleEffect(anticipating || pulsing ? 1.04 : 1.0)
+        .animation(.easeOut(duration: 0.18), value: anticipating || pulsing)
+        .onChange(of: matchedBands) { oldValue, newValue in
+            guard newValue > oldValue, newValue > 0 else { return }
+            pulsing = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { pulsing = false }
         }
     }
 }
@@ -550,15 +656,15 @@ struct BlobbiSheet: View {
     @ObservedObject var engine: PaintEngine
     @Environment(\.dismiss) private var dismiss
 
-    private var mood: BlobbiMood {
-        engine.won ? .celebrating : (engine.poursLeft <= 1 ? .nervous : .cheering)
-    }
+    private var mood: BlobbiMood { blobbiMood(for: engine) }
 
     private var moodLine: String {
         switch mood {
         case .celebrating: return "You did it! Blobbi is doing a little happy dance."
         case .nervous: return "Almost out of standard pours — Blobbi is holding its breath. Keep pouring, or Undo."
         case .cheering: return "Blobbi is cheering you on — \(engine.canvas.count) of \(engine.level.target.count) bands in."
+        case .curious: return "Blobbi is watching the pour — what color comes next?"
+        case .confused: return "That band doesn't match the target — Undo to fix it, or keep going."
         }
     }
 
@@ -567,7 +673,9 @@ struct BlobbiSheet: View {
             ZStack {
                 RetentionBackground(background: RetentionStore.shared.equippedBackground)
                 VStack(spacing: 16) {
-                    BlobbiFace(mood: mood, size: 120)
+                    BlobbiFace(mood: mood, size: 120, anticipating: engine.busy,
+                               matchedBands: correctPrefixLength(canvas: engine.canvas,
+                                                               target: engine.level.target))
                     Text(moodLine)
                         .font(.headline)
                         .foregroundColor(.white)
