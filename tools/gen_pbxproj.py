@@ -3,7 +3,7 @@
 
 Hand-writing 24-hex object IDs is error-prone, so IDs are derived from a
 counter. The output is a standard Xcode project: one iOS application target
-named "PourPaint", 28 Swift sources, landscape-only, iOS 17+, plus the
+named "PourPaint", 36 Swift sources, landscape-only, iOS 17+, plus the
 Google Mobile Ads Swift package (rewarded + interstitial ads).
 
 The PrivacyInfo.xcprivacy manifest and Assets.xcassets catalog are wired
@@ -45,6 +45,7 @@ SOURCES = [
     ("Game/BatchOneAssets.swift", "Game"),
     ("Game/BlendPuzzles.swift", "Game"),
     ("Game/LessonStore.swift", "Game"),
+    ("Game/PackageC.swift", "Game"),
     ("Game/Views/TubeNode.swift", "Views"),
     ("Game/Views/BatchOneNodes.swift", "Views"),
     ("Game/Views/PourLayout.swift", "Views"),
@@ -61,6 +62,7 @@ SOURCES = [
     ("Game/Views/ShopView.swift", "Views"),
     ("Game/Views/EndlessView.swift", "Views"),
     ("Game/Views/StatsView.swift", "Views"),
+    ("Game/Views/PackageCViews.swift", "Views"),
 ]
 
 # Sanity check: every referenced source file must exist on disk.

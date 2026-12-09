@@ -13,6 +13,10 @@ enum Route: Hashable {
     /// Mix Lab fixture (v2 spec §6.3): "pp_blend_tutorial",
     /// "pp_inventory_advanced" or "pp_density_12".
     case blendLab(String)
+    /// Package C screens.
+    case weeklyRace
+    case codex
+    case achievements
 }
 
 struct ContentView: View {
@@ -39,12 +43,26 @@ struct ContentView: View {
         if args.contains("--smoke-unlock-all") {
             ProgressStore.shared.debugUnlockAll()
         }
+        // Package C seeding (DEBUG only, never production): exhaust the
+        // starter grant for the paid-state capture; record today's daily
+        // win for the share-card capture; seed the race/Codex/
+        // achievements captures with mid-progress state.
+        if args.contains("--smoke-pricing-paid") {
+            RetentionStore.shared.debugExhaustFreeGrants()
+        }
+        if args.contains("--smoke-daily-done") {
+            _ = RetentionStore.shared.recordDailyWin(date: Date(), stars: 3)
+        }
+        if args.contains("--smoke-weekly-race") || args.contains("--smoke-codex")
+            || args.contains("--smoke-achievements") {
+            RetentionStore.shared.debugSeedPackageC()
+        }
         if let position = args.firstIndex(of: "--smoke-level"),
            args.indices.contains(position + 1),
            let level = Int(args[position + 1]),
            (0..<PaintLevelGenerator.totalLevels).contains(level) {
             _path = State(initialValue: [.levels, .game(level)])
-        } else if args.contains("--smoke-blend") {
+        } else if args.contains("--smoke-blend") || args.contains("--smoke-blend-settled") {
             _path = State(initialValue: [.blendLab(BlendFixtures.blendTutorial.id)])
         } else if args.contains("--smoke-density") {
             _path = State(initialValue: [.blendLab(BlendFixtures.density12.id)])
@@ -62,6 +80,12 @@ struct ContentView: View {
             _path = State(initialValue: [.levels, .endlessGame(1)])
         } else if args.contains("--smoke-stats") {
             _path = State(initialValue: [.stats])
+        } else if args.contains("--smoke-weekly-race") {
+            _path = State(initialValue: [.levels, .weeklyRace])
+        } else if args.contains("--smoke-codex") {
+            _path = State(initialValue: [.levels, .codex])
+        } else if args.contains("--smoke-achievements") {
+            _path = State(initialValue: [.levels, .achievements])
         }
         #endif
     }
@@ -231,6 +255,12 @@ struct ContentView: View {
                     StatsView()
                 case .blendLab(let id):
                     BlendLabView(fixtureID: id)
+                case .weeklyRace:
+                    WeeklyRaceView()
+                case .codex:
+                    PigmentCodexView()
+                case .achievements:
+                    AchievementsView()
                 }
             }
             .sheet(isPresented: $showHowTo) { howToSheet }

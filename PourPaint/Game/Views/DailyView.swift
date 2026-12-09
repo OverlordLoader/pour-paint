@@ -9,11 +9,15 @@ import SwiftUI
 struct DailyView: View {
     @ObservedObject private var retention = RetentionStore.shared
     @State private var showRewards = false
+    @State private var shareImage: UIImage?
 
     private var today: Date { Date() }
     private var todaysLevel: PaintLevel { PaintLevelGenerator.generateDaily(date: today) }
     private var doneToday: Bool { retention.isDailyDone(date: today) }
     private var starsToday: Int { retention.dailyStars(for: today) }
+    /// Pours on today's win for the share card; the level's par when the
+    /// win predates pour recording (older saves).
+    private var poursToday: Int { retention.dailyPours(for: today) ?? todaysLevel.par }
 
     var body: some View {
         ZStack {
@@ -26,6 +30,12 @@ struct DailyView: View {
                         header
                         targetCard
                         playButton
+                        // MATCH 17 — shareable daily result card, after
+                        // completion only: date, stars, pours, streak —
+                        // never the target sequence or solution.
+                        if doneToday {
+                            shareSection
+                        }
                         Text("Tap Play, then pour bottom to top.")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.7))
@@ -190,6 +200,52 @@ struct DailyView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20))
         }
         .accessibilityIdentifier("daily-play")
+    }
+
+    /// The result card + ShareLink. The shared item is the rendered card
+    /// image (ImageRenderer); when rendering is unavailable it falls back
+    /// to the share text — both carry date/stars/pours/streak and neither
+    /// carries the target sequence.
+    private var shareSection: some View {
+        VStack(spacing: 8) {
+            DailyResultCardView(date: today, stars: starsToday, pours: poursToday,
+                                streak: retention.dailyStreak)
+            if let image = shareImage {
+                ShareLink(item: image,
+                          preview: SharePreview("Daily Painting — \(DailyPuzzle.displayDate(for: today))",
+                                                image: Image(uiImage: image))) {
+                    Label("Share Result", systemImage: "square.and.arrow.up")
+                        .font(.headline)
+                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                }
+                .accessibilityIdentifier("daily-share")
+            } else {
+                ShareLink(item: DailyShareCard.text(date: today, stars: starsToday,
+                                                    pours: poursToday, streak: retention.dailyStreak)) {
+                    Label("Share Result", systemImage: "square.and.arrow.up")
+                        .font(.headline)
+                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                }
+                .accessibilityIdentifier("daily-share")
+            }
+        }
+        .onAppear { renderShareCard() }
+    }
+
+    private func renderShareCard() {
+        let card = DailyResultCardView(date: today, stars: starsToday, pours: poursToday,
+                                       streak: retention.dailyStreak)
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 2
+        shareImage = renderer.uiImage
     }
 
     private var rewardStrip: some View {

@@ -167,6 +167,10 @@ def main():
         proof["v2_screens"] = []
         v2 = [
             ("blend", ["--smoke-blend"], "blend.png", 8),
+            # Package C — settled blend: the real swirl runs to completion
+            # (Sky ×1 + Lemon ×1 → two settled Lime bands, history
+            # "Swirled → Lime ×2 in the beaker", supplies Empty).
+            ("blend-settled", ["--smoke-blend-settled"], "blend-settled-green.png", 8),
             ("density", ["--smoke-density"], "density.png", 8),
             ("inventory", ["--smoke-inventory"], "inventory.png", 8),
             ("settled-50", ["--smoke-level", "49", "--smoke-settled", "--smoke-fresh"], "settled.png", 8),
@@ -181,6 +185,31 @@ def main():
             capture_settled(device_id, OUTPUT / filename, attempts=3)
             proof["v2_screens"].append({"screen": name, "launch": launch,
                                         "screenshot": filename, "process_alive": True})
+        # Package C: starter-grant pricing in both states (fresh = free
+        # grant on the HUD; --smoke-pricing-paid = grant exhausted, coin
+        # prices back), weekly race / Codex / achievements screens, and
+        # the daily share card. The paid capture runs AFTER the free one
+        # — the exhausted grant persists in the simulator's retention
+        # file for the rest of this run, and no later capture depends on
+        # the grant.
+        proof["package_c_screens"] = []
+        package_c = [
+            ("pricing-free", ["--smoke-level", "0", "--smoke-fresh"], "pricing-free.png", 8),
+            ("pricing-paid", ["--smoke-level", "0", "--smoke-fresh", "--smoke-pricing-paid"], "pricing-paid.png", 8),
+            ("weekly-race", ["--smoke-weekly-race"], "weekly-race.png", 8),
+            ("codex", ["--smoke-codex"], "codex.png", 8),
+            ("achievements", ["--smoke-achievements"], "achievements.png", 8),
+            ("daily-share", ["--smoke-daily", "--smoke-daily-done"], "daily-share.png", 8),
+        ]
+        for name, args, filename, wait in package_c:
+            run("xcrun", "simctl", "terminate", device_id, bundle)
+            launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
+            time.sleep(wait)
+            if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
+                raise RuntimeError(f"Game exited before {name} screenshot")
+            capture_settled(device_id, OUTPUT / filename, attempts=3)
+            proof["package_c_screens"].append({"screen": name, "launch": launch,
+                                               "screenshot": filename, "process_alive": True})
         run("xcrun", "simctl", "terminate", device_id, bundle)
         run("xcrun", "simctl", "launch", device_id, bundle,
             "--smoke-level", "0", "--scene-regression")

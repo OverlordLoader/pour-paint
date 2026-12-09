@@ -9,6 +9,7 @@ swiftc PourPaint/Game/Models.swift PourPaint/Game/LevelGenerator.swift \
   PourPaint/Game/Views/PourLayout.swift PourPaint/Game/Views/PourStream.swift \
   PourPaint/Game/DailyPuzzle.swift PourPaint/Game/CoinRules.swift \
   PourPaint/Game/Cosmetics.swift PourPaint/Game/RetentionStore.swift \
+  PourPaint/Game/PackageC.swift \
   tests/EngineRegression.swift -o .ai/tmp/engine-regression
 .ai/tmp/engine-regression
 .ai/tmp/engine-regression --fingerprint > .ai/tmp/levels-first.txt

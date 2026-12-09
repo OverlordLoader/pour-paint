@@ -6,6 +6,7 @@ struct LevelSelectView: View {
     @State private var showSettings = false
     @State private var showNoHearts = false
     @State private var adMessage: String?
+    @State private var setClaimMessage: String?
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 10)
 
     /// Navigation for level cells: ContentView owns the path, so cells
@@ -31,9 +32,14 @@ struct LevelSelectView: View {
                     }
                     .padding(.top, 8)
                     HStack(alignment: .top, spacing: 16) {
-                        LazyVGrid(columns: columns, spacing: 10) {
-                            ForEach(0..<PaintLevelGenerator.totalLevels, id: \.self) { i in
-                                levelCell(i)
+                        // MATCH 15 — themed sets are the map structure:
+                        // Sunset (1–17), Ocean (18–34), Galaxy (35–50),
+                        // each with its header, per-set progress, and
+                        // set-reward state. (The Gallery sheet's 10-level
+                        // Gallery sets are a different grouping.)
+                        VStack(alignment: .leading, spacing: 16) {
+                            ForEach(ThemedSet.all.indices, id: \.self) { set in
+                                themedSetSection(set)
                             }
                         }
                         VStack(spacing: 10) {
@@ -79,6 +85,24 @@ struct LevelSelectView: View {
                                          subtitle: "Blend, mix & layer — 3 puzzles")
                             }
                             .accessibilityIdentifier("mixlab-entry")
+                            NavigationLink(value: Route.weeklyRace) {
+                                entryRow(icon: "trophy.fill", color: Color(hex: 0xFFD60A),
+                                         title: "Weekly Race",
+                                         subtitle: "\(retention.weeklyStars) stars this week")
+                            }
+                            .accessibilityIdentifier("weekly-race-entry")
+                            NavigationLink(value: Route.codex) {
+                                entryRow(icon: "book.fill", color: Color(hex: 0x3AB6FF),
+                                         title: "Pigment Codex",
+                                         subtitle: "\(retention.codexFoundCount)/\(Palette.all.count) pigments found")
+                            }
+                            .accessibilityIdentifier("codex-entry")
+                            NavigationLink(value: Route.achievements) {
+                                entryRow(icon: "rosette", color: Color(hex: 0xFF5FD2),
+                                         title: "Achievements",
+                                         subtitle: "\(earnedAchievements)/\(Achievements.catalog.count) earned")
+                            }
+                            .accessibilityIdentifier("achievements-entry")
                         }
                         .frame(width: 200)
                     }
@@ -125,7 +149,70 @@ struct LevelSelectView: View {
         .alert("Paint help", isPresented: Binding(get: { adMessage != nil }, set: { if !$0 { adMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(adMessage ?? "") }
+        .alert("Set reward claimed", isPresented: Binding(get: { setClaimMessage != nil }, set: { if !$0 { setClaimMessage = nil } })) {
+            Button("Nice!", role: .cancel) {}
+        } message: { Text(setClaimMessage ?? "") }
         .tint(Color(hex: 0xFFD60A))
+    }
+
+    /// Completed ladder levels (any stars) — the input for themed-set
+    /// completion, achievements, and the set-reward claim.
+    private var completedLevels: Set<Int> {
+        Set((0..<PaintLevelGenerator.totalLevels).filter { progress.stars(for: $0) > 0 })
+    }
+
+    private var earnedAchievements: Int {
+        Achievements.statuses(for: currentAchievementProgress(retention: retention, progress: progress))
+            .filter { $0.earned }.count
+    }
+
+    /// One themed set's map section: header (name, range, progress,
+    /// reward state) + its level cells.
+    private func themedSetSection(_ set: Int) -> some View {
+        let info = ThemedSet.all[set]
+        let done = ThemedSet.completedCount(set: set, completedLevels: completedLevels)
+        let total = info.range.count
+        let complete = done == total
+        let claimed = retention.isThemedSetRewardClaimed(set)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("\(info.name) · \(info.label)")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                Text("\(done)/\(total)")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.6))
+                Spacer()
+                if claimed {
+                    Text("Reward claimed ✓")
+                        .font(.caption.bold())
+                        .foregroundColor(.green)
+                } else if complete {
+                    Button("Claim \(CoinRules.themedSetChestCoins) coins") {
+                        if let outcome = retention.claimThemedSetReward(set: set, completedLevels: completedLevels) {
+                            setClaimMessage = "\(info.name) set complete! +\(outcome.coins) coins"
+                                + (outcome.cosmetic.map { " + \($0.name)" } ?? "")
+                        }
+                    }
+                    .font(.caption.bold())
+                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Color(hex: 0xFFD60A))
+                    .clipShape(Capsule())
+                    .accessibilityIdentifier("themed-set-claim-\(set)")
+                } else {
+                    Text("Reward at completion")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.6))
+                }
+            }
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(Array(info.range), id: \.self) { i in
+                    levelCell(i)
+                }
+            }
+        }
+        .accessibilityIdentifier("themed-set-\(info.name.lowercased())")
     }
 
     /// One entry in the landscape side column: icon + title + subtitle.
