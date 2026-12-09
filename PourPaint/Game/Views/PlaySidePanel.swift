@@ -27,7 +27,7 @@ struct PlaySidePanel: View {
         // the controls are one row of four. ScrollView stays as a safety
         // net for larger text sizes, not as the layout.
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 questCard
                 nextCard
                 streakRow
@@ -84,7 +84,10 @@ struct PlaySidePanel: View {
                 Text("Canvas full — Undo to correct a band.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.75))
-            } else {
+            } else if engine.canvas.isEmpty {
+                // The idle tip only before the first pour: after that the
+                // panel is 375pt tall and the line is needed for Gallery
+                // and Blobbi to fit at first paint.
                 Text("Tap a supply tube to pour.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.6))
@@ -130,7 +133,7 @@ struct PlaySidePanel: View {
             if index + 1 < PaintLevelGenerator.totalLevels {
                 return "Win to unlock Level \(index + 2)"
             }
-            return "Win to unlock Endless Paint"
+            return "Unlock Endless Paint"
         case .daily:
             return "Tomorrow's painting"
         case .endless(let number):

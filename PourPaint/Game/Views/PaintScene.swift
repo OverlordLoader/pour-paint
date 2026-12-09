@@ -439,6 +439,9 @@ final class PaintScene: SKScene {
 
     private func done() {
         animating = false
+        // Keep the pour-order strip honest after every event (undo,
+        // hint, win) — the canvas may have changed without a pour.
+        renderHintStrip()
         if eventQueue.isEmpty {
             engine?.setBusy(false)
             #if DEBUG
@@ -568,6 +571,11 @@ final class PaintScene: SKScene {
                 stream?.run(.scaleX(to: -0.4, duration: pourDur))
                 // The fresh band grows in the beaker.
                 self.visualCanvas = engine.canvas
+                // The pour-order strip tracks the canvas from the moment
+                // the pour starts (the band counts as in), not only after
+                // it settles — otherwise the ring never moves and the
+                // completed bands never dim.
+                self.renderHintStrip()
                 if let beaker = self.canvasNode as? BeakerNode {
                     beaker.render(Array(self.visualCanvas.dropLast()), palette: self.palette)
                     beaker.landBand(colorId: color, palette: self.palette,

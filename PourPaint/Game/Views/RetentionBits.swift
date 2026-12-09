@@ -137,12 +137,10 @@ struct RetentionBackground: View {
                     .scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
-                    .ignoresSafeArea()
                 LinearGradient(
                     colors: [Color(hex: background.primaryHex), Color(hex: background.secondaryHex)],
                     startPoint: .top, endPoint: .bottom)
                     .opacity(0.5)
-                    .ignoresSafeArea()
                 ForEach(Self.stars.indices, id: \.self) { i in
                     let star = Self.stars[i]
                     Circle()
@@ -163,6 +161,12 @@ struct RetentionBackground: View {
                     .position(x: geo.size.width * 0.12, y: geo.size.height * 0.75)
             }
         }
+        // The GeometryReader itself must ignore the safe area: inside a
+        // NavigationStack the body is 45pt shorter than the screen (the
+        // inline bar), so a safe-area-sized reader left a grey band at
+        // the bottom of every retention screen. With this, geo.size is
+        // the full screen and the starfield + gradient cover it.
+        .ignoresSafeArea()
     }
 }
 
