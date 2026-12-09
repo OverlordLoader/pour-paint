@@ -22,7 +22,7 @@ struct DailyView: View {
                 // Landscape: painting + play on the left, week strip and
                 // rewards link on the right, instead of one tall column.
                 HStack(alignment: .top, spacing: 20) {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 8) {
                         header
                         targetCard
                         playButton
@@ -90,10 +90,10 @@ struct DailyView: View {
                 MiniPaintTube(colors: todaysLevel.target,
                               style: retention.equippedTubeStyle,
                               finish: retention.equippedFinish,
-                              // Band 18pt: the 5-band tube + stats + coin
+                              // Band 16pt: the 5-band tube + stats + coin
                               // row + Play button must fit the 375pt height
                               // at first paint (26pt pushed Play below it).
-                              tubeWidth: 64, bandHeight: 18, showNumbers: true)
+                              tubeWidth: 64, bandHeight: 16, showNumbers: true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(todaysLevel.target.count) bands · \(todaysLevel.supplyColors.count) paint colors")
                         .font(.headline)
@@ -121,23 +121,11 @@ struct DailyView: View {
                 }
                 Spacer()
             }
-            // The supply colors, as paint dots.
-            HStack(spacing: 8) {
-                ForEach(todaysLevel.supplyColors, id: \.self) { c in
-                    Circle()
-                        .fill(Palette.color(id: c).swiftUIColor)
-                        .frame(width: 22, height: 22)
-                        .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.5))
-                }
-                Spacer()
-                Text("Tap Play, then pour bottom to top.")
-                    .font(.caption)
-                    .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.6))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
+            // (No dots row: the supply colors are already in the tube
+            // above and in the stats line, and the row pushed Play below
+            // the fold.)
         }
-        .padding(12)
+        .padding(10)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
@@ -194,7 +182,7 @@ struct DailyView: View {
             }
             .foregroundColor(Color(hex: 0x2B1B4D))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .padding(.vertical, 8)
             .background(Color(hex: 0xFFD60A))
             .clipShape(RoundedRectangle(cornerRadius: 20))
         }

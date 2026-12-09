@@ -78,7 +78,9 @@ struct RewardTrackView: View {
 
     private func rewardDescription(day: Int) -> String {
         if day < 7 { return "\(CoinRules.rewardTrackCoins[day - 1]) coins" }
-        return "Chest: 100 coins + cosmetic"
+        // Title already says "Day 7 Chest"; keep the line short so it
+        // never truncates ("Chest: 100 coins + cosm…").
+        return "100 coins + cosmetic"
     }
 
     private func dayRow(_ day: Int) -> some View {
