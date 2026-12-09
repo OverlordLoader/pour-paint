@@ -36,6 +36,21 @@ final class ProgressStore: ObservableObject {
 
     var totalStars: Int { stars.values.reduce(0, +) }
 
+    /// Endless mode unlocks once the 50 handcrafted levels are done —
+    /// level 50 (index 49) won at least once.
+    var hasCompletedLevel50: Bool { stars[PaintLevelGenerator.totalLevels - 1, default: 0] >= 1 }
+
+#if DEBUG
+    /// Simulator-smoke only: unlock everything so the endless screens can
+    /// be captured without playing 50 levels first. Never in release.
+    func debugUnlockAll() {
+        unlocked = PaintLevelGenerator.totalLevels
+        stars[PaintLevelGenerator.totalLevels - 1] = 3
+        save()
+        objectWillChange.send()
+    }
+#endif
+
     func recordWin(level: Int, stars earned: Int) {
         guard (0..<PaintLevelGenerator.totalLevels).contains(level), (1...3).contains(earned) else { return }
         if earned > (stars[level] ?? 0) {

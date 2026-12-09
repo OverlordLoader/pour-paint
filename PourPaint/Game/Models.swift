@@ -3,6 +3,31 @@ import Foundation
 /// Number of bands the canvas tube holds. No target ever exceeds this.
 let canvasCapacity = 6
 
+// MARK: - Game mode
+
+/// Which kind of run the engine is playing. The ladder is the 50
+/// handcrafted levels; daily and endless runs settle through
+/// RetentionStore and must NEVER touch the ladder's stars or unlocks.
+enum GameMode: Equatable {
+    case ladder(index: Int)
+    case daily(date: Date)
+    case endless(number: Int)
+}
+
+// MARK: - STARS INVARIANT (Package A, MATCH 4)
+//
+// Stars are earned ONLY by playing. The only write path to
+// ProgressStore.stars is ProgressStore.recordWin, called only from
+// PaintEngine when a ladder level is won by pouring the target.
+// No purchase, coin spend, chest, reward-track claim, shop action, daily
+// completion, or endless win may grant stars. Enforced by:
+//  - PaintEngine: daily/endless wins skip recordWin entirely.
+//  - tests/EngineRegression.swift: retention flows never change totalStars.
+//  - scripts/test-engine.sh: grep check that `.recordWin(` is called only
+//    from PaintEngine.swift.
+// Stars gate the meta (Gallery rooms, Package D). Coins are the spendable
+// currency; gems do not exist in this game.
+
 // MARK: - Model
 
 /// One pour adds a single band of the tapped supply color onto the canvas.

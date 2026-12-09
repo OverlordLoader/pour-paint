@@ -56,6 +56,37 @@ enum PaintLevelGenerator {
         }
     }
 
+    /// MATCH 1 — the Daily Painting: same UTC date -> same level, on every
+    /// device. The date seed drives the salt, so the level is deterministic
+    /// per date and independent of the ladder. Difficulty cycles across the
+    /// month (pseudo-index 20..<50 -> 4-6 bands, 5-8 colors, slack 1-2).
+    /// Certified solvable through the same `attempt` path as the ladder.
+    static func generateDaily(date: Date) -> PaintLevel {
+        let seed = DailyPuzzle.dailySeed(for: date)
+        let pseudoIndex = 20 + Int(seed % 30)
+        var salt = seed &* 0x9E3779B97F4A7C15
+        while true {
+            var rng = SeededRNG(seed: UInt64(pseudoIndex &+ 1) &* 0x9E3779B97F4A7C15 &+ salt &+ 0xBEEF_1234)
+            if let level = attempt(index: pseudoIndex, rng: &rng) { return level }
+            salt &+= 1
+        }
+    }
+
+    /// MATCH 6 — endless levels after level 50. Number is 1-based: endless
+    /// #1 is the first level past the ladder. Hardest ladder config
+    /// (6 bands, 8 colors, slack 1), seeded by the endless number so level
+    /// N is identical on every device. Certified solvable by construction —
+    /// the same solution-first + replay-certify path as the ladder.
+    static func generateEndless(number: Int) -> PaintLevel {
+        precondition(number >= 1, "Endless numbers start at 1")
+        var salt = UInt64(number) &* 0x9E3779B97F4A7C15
+        while true {
+            var rng = SeededRNG(seed: 50 &* 0x9E3779B97F4A7C15 &+ salt &+ 0xBEEF_1234)
+            if let level = attempt(index: 49, rng: &rng) { return level }
+            salt &+= 1
+        }
+    }
+
     /// Certified-solvable generation:
     ///  1. Generate a SOLUTION pour sequence first (random colors, never the
     ///     same color twice in a row — consecutive duplicates would be

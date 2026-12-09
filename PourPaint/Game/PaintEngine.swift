@@ -25,9 +25,15 @@ final class PaintEngine: ObservableObject {
     @Published private(set) var hintText = ""
 
     let level: PaintLevel
+    let mode: GameMode
 
     /// Wired by the view to the SpriteKit scene.
     var onEvent: ((PaintEvent) -> Void)?
+
+    /// Called exactly once when the run is won, with the stars earned.
+    /// The view settles coins/XP/daily/endless records here. Ladder stars
+    /// are recorded by the engine itself (see tapSupply).
+    var onWin: ((Int) -> Void)?
 
     var levelIndex: Int { level.index }
     var levelNumber: Int { level.index + 1 }
@@ -36,16 +42,43 @@ final class PaintEngine: ObservableObject {
     var canUndo: Bool { !history.isEmpty && !busy && !won }
     var outOfPours: Bool { !won && poursUsed >= pourLimit && !busy }
 
+    /// HUD title for the run. Daily/endless runs show their own name, not
+    /// a ladder number (a daily level's index is a difficulty pseudo-index).
+    var displayTitle: String {
+        switch mode {
+        case .ladder: return "Level \(levelNumber)"
+        case .daily: return "Daily Painting"
+        case .endless(let number): return "Endless #\(number)"
+        }
+    }
+
     private var history: [PaintTurn] = []
     private let defaults: UserDefaults
     private let progress: ProgressStore
-    private var saveKey: String { "pourpaint.run.\(levelIndex)" }
+    private var saveKey: String {
+        switch mode {
+        case .ladder(let index): return "pourpaint.run.\(index)"
+        case .daily(let date): return "pourpaint.run.daily.\(DailyPuzzle.dateString(for: date))"
+        case .endless(let number): return "pourpaint.run.endless.\(number)"
+        }
+    }
 
     init(levelIndex: Int, defaults: UserDefaults = .standard, progress: ProgressStore = .shared) {
+        self.init(mode: .ladder(index: levelIndex), defaults: defaults, progress: progress)
+    }
+
+    init(mode: GameMode, defaults: UserDefaults = .standard, progress: ProgressStore = .shared) {
         self.defaults = defaults
         self.progress = progress
-        let level = PaintLevelGenerator.generate(index: levelIndex)
-        self.level = level
+        self.mode = mode
+        switch mode {
+        case .ladder(let index):
+            self.level = PaintLevelGenerator.generate(index: index)
+        case .daily(let date):
+            self.level = PaintLevelGenerator.generateDaily(date: date)
+        case .endless(let number):
+            self.level = PaintLevelGenerator.generateEndless(number: number)
+        }
         self.pourLimit = level.pourLimit
         if let data = defaults.data(forKey: saveKey),
            let saved = try? JSONDecoder().decode(PaintRun.self, from: data),
@@ -90,8 +123,14 @@ final class PaintEngine: ObservableObject {
         if canvasMatches(canvas, target: level.target) {
             won = true
             lastStars = earnedStars()
-            progress.recordWin(level: levelIndex, stars: lastStars)
+            // STARS INVARIANT: only ladder wins record ladder stars.
+            // Daily and endless wins settle through RetentionStore via
+            // onWin and never touch ProgressStore.
+            if case .ladder(let index) = mode {
+                progress.recordWin(level: index, stars: lastStars)
+            }
             defaults.removeObject(forKey: saveKey)
+            onWin?(lastStars)
             onEvent?(.levelWon(stars: lastStars))
         }
     }
