@@ -3,7 +3,7 @@
 
 Hand-writing 24-hex object IDs is error-prone, so IDs are derived from a
 counter. The output is a standard Xcode project: one iOS application target
-named "PourPaint", 25 Swift sources, portrait-only, iOS 17+, plus the
+named "PourPaint", 25 Swift sources, landscape-only, iOS 17+, plus the
 Google Mobile Ads Swift package (rewarded + interstitial ads).
 
 The PrivacyInfo.xcprivacy manifest and Assets.xcassets catalog are wired
@@ -374,7 +374,7 @@ target_common = [
     f'INFOPLIST_KEY_CFBundleDisplayName = "{DISPLAY_NAME}";',
     'INFOPLIST_KEY_LSRequiresIPhoneOS = YES;',
     'INFOPLIST_KEY_UIDeviceFamily = "1,2";',
-    'INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait";',
+    'INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft,UIInterfaceOrientationLandscapeRight";',
     'IPHONEOS_DEPLOYMENT_TARGET = 17.0;',
     'MARKETING_VERSION = 1.0;',
     f'PRODUCT_BUNDLE_IDENTIFIER = {BUNDLE_ID};',
