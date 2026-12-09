@@ -2,18 +2,27 @@ import SwiftUI
 
 /// MATCH 5 — Cosmetic unlock shop.
 ///
-/// 10 tube styles, 7 backgrounds, 4 paint finishes. ALL buyable with
+/// 9 tube styles, 7 backgrounds, 4 paint finishes. ALL buyable with
 /// earned coins only, switchable anytime, owned state persisted. Every
 /// preview is code-drawn; no art assets are used.
 struct ShopView: View {
     @ObservedObject private var retention = RetentionStore.shared
     @State private var shopMessage: String? = nil
+    @State private var selectedSection = 0
+
+    private var sectionTitle: String {
+        ["Tube Styles", "Backgrounds", "Paint Finishes"][selectedSection]
+    }
+
+    private var sectionItems: [Cosmetic] {
+        [Cosmetics.tubeStyles, Cosmetics.backgrounds, Cosmetics.finishes][selectedSection]
+    }
 
     var body: some View {
         ZStack {
             RetentionBackground(background: retention.equippedBackground)
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: 16) {
                     balanceHeader
                     if let message = shopMessage {
                         Text(message)
@@ -23,9 +32,15 @@ struct ShopView: View {
                             .background(Color.black.opacity(0.45))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
-                    shopSection(title: "Tube Styles", items: Cosmetics.tubeStyles)
-                    shopSection(title: "Backgrounds", items: Cosmetics.backgrounds)
-                    shopSection(title: "Paint Finishes", items: Cosmetics.finishes)
+                    // Landscape: one section at a time in a two-column
+                    // grid, instead of three stacked full-width lists.
+                    Picker("Section", selection: $selectedSection) {
+                        Text("Tube Styles").tag(0)
+                        Text("Backgrounds").tag(1)
+                        Text("Paint Finishes").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    shopSection(title: sectionTitle, items: sectionItems)
                     Text("Everything here is bought with coins you earn by playing. No gems, no real money, no ads to unlock a style.")
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.6))
@@ -81,8 +96,11 @@ struct ShopView: View {
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.6))
             }
-            ForEach(items) { item in
-                shopRow(item)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2),
+                      spacing: 12) {
+                ForEach(items) { item in
+                    shopRow(item)
+                }
             }
         }
     }

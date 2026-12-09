@@ -19,13 +19,21 @@ struct DailyView: View {
         ZStack {
             RetentionBackground(background: retention.equippedBackground)
             ScrollView {
-                VStack(spacing: 18) {
-                    header
-                    targetCard
-                    weekStrip
-                    playButton
-                    rewardStrip
-                    Spacer(minLength: 8)
+                // Landscape: painting + play on the left, week strip and
+                // rewards link on the right, instead of one tall column.
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(spacing: 16) {
+                        header
+                        targetCard
+                        playButton
+                    }
+                    .frame(maxWidth: 340)
+                    VStack(spacing: 16) {
+                        weekStrip
+                        rewardStrip
+                        Spacer(minLength: 8)
+                    }
+                    .frame(maxWidth: 300)
                 }
                 .padding()
             }

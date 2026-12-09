@@ -44,12 +44,19 @@ struct EndlessView: View {
     }
 
     private var unlockedBody: some View {
-        VStack(spacing: 18) {
-            header
-            statsGrid
-            nextCard
-            playButton
-            streakNote
+        // Landscape: stats on the left, next painting + play on the right.
+        HStack(alignment: .top, spacing: 18) {
+            VStack(spacing: 14) {
+                header
+                statsGrid
+            }
+            .frame(maxWidth: 300)
+            VStack(spacing: 14) {
+                nextCard
+                playButton
+                streakNote
+            }
+            .frame(maxWidth: 320)
         }
     }
 
@@ -198,6 +205,7 @@ struct EndlessView: View {
                     .accessibilityIdentifier("endless-see-levels")
             }
         }
+        .frame(maxWidth: 520)
         .padding(.top, 40)
     }
 }

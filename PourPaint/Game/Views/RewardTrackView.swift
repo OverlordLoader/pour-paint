@@ -15,12 +15,22 @@ struct RewardTrackView: View {
         ZStack {
             RetentionBackground(background: retention.equippedBackground)
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     header
-                    ForEach(1...7, id: \.self) { day in
-                        dayRow(day)
+                    // Landscape: days 1-4 left, days 5-7 + note right.
+                    HStack(alignment: .top, spacing: 14) {
+                        VStack(spacing: 10) {
+                            ForEach(1...4, id: \.self) { day in
+                                dayRow(day)
+                            }
+                        }
+                        VStack(spacing: 10) {
+                            ForEach(5...7, id: \.self) { day in
+                                dayRow(day)
+                            }
+                            note
+                        }
                     }
-                    note
                     Spacer(minLength: 8)
                 }
                 .padding()
