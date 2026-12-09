@@ -80,6 +80,7 @@ final class RetentionStore: ObservableObject {
     var dailyStreak: Int { state.dailyStreak }
     var dailyBestStreak: Int { state.dailyBestStreak }
     var rewardTrackDay: Int { state.rewardTrackDay }
+    var rewardLastClaimDate: String? { state.rewardLastClaimDate }
     var endlessBestStreak: Int { state.endlessBestStreak }
     var endlessCurrentStreak: Int { state.endlessCurrentStreak }
     var endlessTotalStars: Int { state.endlessTotalStars }
