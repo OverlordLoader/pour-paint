@@ -1,18 +1,26 @@
 import SpriteKit
 import UIKit
 
-/// SpriteKit playfield: target artwork tube, the player's canvas tube, and
-/// the supply rack. The PaintEngine owns rules and state; this scene owns
-/// the juice.
+/// SpriteKit playfield: target artwork card, the player's canvas beaker,
+/// the paint tray, and the pour-order hint strip. The PaintEngine owns
+/// rules and state; this scene owns the juice (a real liquid pour:
+/// lift -> tilt -> pour -> settle, with a growing band, a meniscus,
+/// ripple, bubbles, and a narrowing stream).
 final class PaintScene: SKScene {
     private weak var engine: PaintEngine?
-    private var targetNode: TubeNode!
-    private var canvasNode: TubeNode!
-    private var supplyNodes: [TubeNode] = []
+    private var targetNode: BoardTubeNode!
+    private var canvasNode: BoardTubeNode!
+    private var supplyNodes: [BoardTubeNode] = []
+    private var hintStrip: SKNode?
     private var visualCanvas: [Int] = []
     private var eventQueue: [PaintEvent] = []
     private var animating = false
     private let palette = Palette.all
+    /// DEBUG smoke only (--smoke-pour): auto-pour the first three target
+    /// bands and freeze the third mid-pour, so the smoke script can
+    /// capture a still with liquid traveling from source to beaker.
+    private var smokePourStepsRemaining = 0
+    private var holdNextPour = false
     var reduceMotion = false {
         didSet {
             if reduceMotion != oldValue, view != nil { rebuildBoard() }
@@ -29,11 +37,30 @@ final class PaintScene: SKScene {
     override func didMove(to view: SKView) {
         rebuildBoard()
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--smoke-pour"),
+           smokePourStepsRemaining == 0, !reduceMotion {
+            // Mid-pour capture: pour the first three target bands and
+            // freeze the third mid-pour (stream + splash visible).
+            smokePourStepsRemaining = 3
+            run(.sequence([.wait(forDuration: 0.6), .run { [weak self] in self?.smokePourNext() }]))
+        }
         if ProcessInfo.processInfo.arguments.contains("--scene-regression"), !regressionStarted {
             regressionStarted = true
             Task { @MainActor in await runSceneRegression() }
         }
         #endif
+    }
+
+    /// DEBUG smoke only: pour the next solution band. The third pour is
+    /// held mid-pour so the screenshot catches liquid in flight.
+    private func smokePourNext() {
+        guard let engine, smokePourStepsRemaining > 0, !engine.won, !engine.busy else { return }
+        smokePourStepsRemaining -= 1
+        if smokePourStepsRemaining == 0 { holdNextPour = true }
+        let next = engine.level.target[min(engine.canvas.count, engine.level.target.count - 1)]
+        if let i = engine.level.supplyColors.firstIndex(of: next) {
+            engine.tapSupply(i)
+        }
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -61,6 +88,23 @@ final class PaintScene: SKScene {
     // MARK: - Background
 
     private func buildBackground() {
+        // Batch 1 starfield as the base (aspect-fill, no distortion),
+        // with the equipped background's gradient over it at half
+        // strength — the review's "lower its contrast" — so the bright
+        // nebula stays visible but never fights the paint.
+        if let tex = BatchOne.starfieldTexture() {
+            let imageAspect = tex.size().width / max(tex.size().height, 1)
+            let sceneAspect = size.width / max(size.height, 1)
+            let scale = sceneAspect > imageAspect
+                ? size.width / tex.size().width
+                : size.height / tex.size().height
+            let field = SKSpriteNode(texture: tex,
+                                     size: CGSize(width: tex.size().width * scale,
+                                                  height: tex.size().height * scale))
+            field.position = CGPoint(x: size.width / 2, y: size.height / 2)
+            field.zPosition = -11
+            addChild(field)
+        }
         // Equipped background (Package A, MATCH 5) drives the gradient.
         let bg = RetentionStore.shared.equippedBackground
         let tex = NodeTextures.verticalGradient(top: UIColor(hex: bg.primaryHex),
@@ -68,6 +112,7 @@ final class PaintScene: SKScene {
         let bgNode = SKSpriteNode(texture: tex, size: CGSize(width: size.width, height: size.height + 2))
         bgNode.position = CGPoint(x: size.width / 2, y: size.height / 2)
         bgNode.zPosition = -10
+        bgNode.alpha = 0.5
         addChild(bgNode)
 
         let glows: [(CGFloat, CGFloat, CGFloat, UInt32)] = [
@@ -127,59 +172,140 @@ final class PaintScene: SKScene {
         }
     }
 
-    /// Landscape board: target tube (left) + canvas beaker (center) side
-    /// by side, supply rail (right) as 1-2 columns of compact tubes.
-    /// The SwiftUI HUD covers the top ~56pt, so art stays below it.
+    /// Landscape board (design review, Dec 9): a compact target card at
+    /// the top-left (~20% of width), the beaker as the hero in the center
+    /// (~40-50% of screen height), and the paint palette in a bottom tray
+    /// (one row to six supplies, two rows beyond). The pour-order hint
+    /// strip sits above the tray; the side panel (quest, streak, coins)
+    /// stays, per Henry's Dec 9 decision. The SwiftUI HUD covers the top
+    /// ~58pt, so art stays below it.
     private func buildBoardLandscape(tubeStyle: Cosmetic, paintFinish: Cosmetic) {
         guard let engine else { return }
-        // Short side is height: scale the board off it, not the width.
-        let k = min(1.0, max(0.35, (size.height - 120) / 300))
         let topLimit = size.height - 58
-        let bottomLimit: CGFloat = 14
-        let centerY = (topLimit + bottomLimit) / 2
-
-        // Target artwork tube (left, smaller, not tappable).
-        targetNode = TubeNode(index: -1, tubeW: 62, segH: 34 * k, capacity: canvasCapacity,
-                              style: tubeStyle, finish: paintFinish)
-        targetNode.homePosition = CGPoint(x: size.width * 0.15, y: centerY - targetNode.tubeH / 2)
-        addChild(targetNode)
-        addLabel("TARGET", above: targetNode)
-
-        // Player canvas tube (center, larger).
-        canvasNode = TubeNode(index: -2, tubeW: 86, segH: 40 * k, capacity: canvasCapacity,
-                              style: tubeStyle, finish: paintFinish)
-        canvasNode.homePosition = CGPoint(x: size.width * 0.42, y: centerY - canvasNode.tubeH / 2)
-        addChild(canvasNode)
-        addLabel("YOUR CANVAS", above: canvasNode)
-
-        // Supply rail (right): compact tubes in 1-2 columns. Tube height
-        // is capped to the available band so 8 colors still fit.
         let n = engine.level.supplyColors.count
-        let cols = n <= 4 ? 1 : 2
-        let rows = (n + cols - 1) / cols
-        let railH = topLimit - bottomLimit
-        let tubeH = min(74, (railH - CGFloat(max(0, rows - 1)) * 10) / CGFloat(rows))
-        let segH = max(8, (tubeH - 30) / 4)
-        let colX: [CGFloat] = cols == 1
-            ? [size.width * 0.86]
-            : [size.width * 0.78, size.width * 0.93]
-        // Rows fill top -> bottom.
-        let totalH = CGFloat(rows) * tubeH + CGFloat(max(0, rows - 1)) * 10
-        var y = centerY + totalH / 2 - tubeH // bottom of the top row
+        let rows = n <= 6 ? 1 : 2
+        let cols = (n + rows - 1) / rows
+        // Tray: one row to six supplies, two rows beyond (up to ten).
+        let imageSize: CGFloat = rows == 1 ? 56 : 44
+        let pillH: CGFloat = rows == 1 ? 14 : 12
+        let nodeH = imageSize + pillH
+        let trayH: CGFloat = rows == 1 ? nodeH : nodeH * 2 + 8
+        let trayGap: CGFloat = 8
+        let trayW = CGFloat(cols) * imageSize + CGFloat(max(0, cols - 1)) * trayGap
+        var x = (size.width - trayW) / 2 + imageSize / 2
+        var y: CGFloat = 0
         for row in 0..<rows {
             for col in 0..<cols {
                 let i = row * cols + col
                 guard i < n else { break }
-                let node = TubeNode(index: i, tubeW: 52, segH: segH, capacity: 4,
-                                    style: tubeStyle, finish: paintFinish)
-                node.homePosition = CGPoint(x: colX[col], y: y)
+                let color = engine.level.supplyColors[i]
+                let node = SupplyTubeNode(index: i, colorId: color,
+                                          imageSize: imageSize, pillH: pillH,
+                                          finish: paintFinish)
+                node.homePosition = CGPoint(x: x, y: y)
                 addChild(node)
                 supplyNodes.append(node)
+                x += imageSize + trayGap
             }
-            y -= tubeH + 10
+            x = (size.width - trayW) / 2 + imageSize / 2
+            y += nodeH + 8
         }
-        // No "PAINT SUPPLY" label here: the rail tops out under the HUD,
-        // so the side panel carries the "tap a tube to pour" instruction.
+
+        // Board area: above the hint strip, below the HUD. The beaker and
+        // the target card sit on the same baseline, labels above them.
+        let boardBottom = trayH + 36
+        let boardH = topLimit - boardBottom
+        let labelOffset: CGFloat = 22
+
+        // Target artwork card (left, compact, ~20% of screen width).
+        let cardSide = min(130, max(80, boardH - 31))
+        targetNode = TargetCardNode(side: cardSide, finish: paintFinish)
+        targetNode.homePosition = CGPoint(x: 12 + cardSide / 2, y: boardBottom)
+        addChild(targetNode)
+        addLabel("TARGET", at: CGPoint(x: targetNode.position.x,
+                                       y: targetNode.position.y + targetNode.tubeH + labelOffset))
+
+        // Player canvas beaker (center, the hero: ~40-50% of height).
+        let beakerH = min(180, max(90, boardH - 31))
+        let beakerW = beakerH * 512 / 768
+        canvasNode = BeakerNode(width: beakerW, height: beakerH, finish: paintFinish)
+        canvasNode.homePosition = CGPoint(x: size.width * 0.54, y: boardBottom)
+        addChild(canvasNode)
+        addLabel("YOUR CANVAS", at: CGPoint(x: canvasNode.position.x,
+                                            y: canvasNode.position.y + canvasNode.tubeH + labelOffset))
+    }
+
+    /// Pour-order hint strip above the tray: the target bands in pour
+    /// order (left -> right = bottom -> top), the next band ringed in
+    /// yellow, completed bands dimmed. Rebuilt on every state change so
+    /// it always agrees with the target, the canvas, and the evaluator.
+    private func renderHintStrip() {
+        hintStrip?.removeFromParent()
+        guard let engine else { return }
+        let strip = SKNode()
+        let n = engine.level.supplyColors.count
+        let rows = n <= 6 ? 1 : 2
+        let imageSize: CGFloat = rows == 1 ? 56 : 44
+        let pillH: CGFloat = rows == 1 ? 14 : 12
+        let trayH: CGFloat = rows == 1 ? imageSize + pillH : (imageSize + pillH) * 2 + 8
+        let y = trayH + 4
+        let target = engine.level.target
+        let prefix = correctPrefixLength(canvas: engine.canvas, target: target)
+        let chipW: CGFloat = 30
+        let chipH: CGFloat = 16
+        let gap: CGFloat = 4
+        let label = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+        label.text = "POUR ORDER"
+        label.fontSize = 10
+        label.fontColor = UIColor(white: 1, alpha: 0.6)
+        label.horizontalAlignmentMode = .left
+        label.verticalAlignmentMode = .center
+        let labelW: CGFloat = 72
+        let totalW = labelW + CGFloat(target.count) * chipW + CGFloat(max(0, target.count - 1)) * gap
+        var cx = (size.width - totalW) / 2
+        label.position = CGPoint(x: cx, y: y + 13)
+        strip.addChild(label)
+        cx += labelW
+        for (j, colorId) in target.enumerated() {
+            let center = CGPoint(x: cx + chipW / 2, y: y + 13)
+            if let tex = BatchOne.bandTexture(for: colorId) {
+                let chip = SKSpriteNode(texture: tex, size: CGSize(width: chipW, height: chipH))
+                chip.position = center
+                chip.zPosition = 1
+                if j < prefix { chip.alpha = 0.35 }
+                strip.addChild(chip)
+            } else {
+                let chip = SKShapeNode(rect: CGRect(x: center.x - chipW / 2, y: center.y - chipH / 2,
+                                                    width: chipW, height: chipH), cornerRadius: 6)
+                chip.fillColor = palette[colorId % palette.count].skColor
+                chip.strokeColor = .clear
+                chip.zPosition = 1
+                if j < prefix { chip.alpha = 0.35 }
+                strip.addChild(chip)
+            }
+            if j == prefix {
+                let ring = SKShapeNode(rect: CGRect(x: center.x - chipW / 2 - 3, y: center.y - chipH / 2 - 3,
+                                                    width: chipW + 6, height: chipH + 6), cornerRadius: 9)
+                ring.fillColor = .clear
+                ring.strokeColor = UIColor(hex: 0xFFD60A)
+                ring.lineWidth = 2.5
+                ring.zPosition = 2
+                strip.addChild(ring)
+            }
+            let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            mark.text = String(colorId + 1)
+            mark.fontSize = 9
+            mark.fontColor = BatchOneNodes.luminanceTextColor(for: palette[colorId % palette.count])
+            mark.verticalAlignmentMode = .center
+            mark.position = center
+            mark.zPosition = 3
+            if j < prefix { mark.alpha = 0.35 }
+            strip.addChild(mark)
+            cx += chipW + gap
+        }
+        strip.zPosition = 25
+        addChild(strip)
+        hintStrip = strip
     }
 
     private func buildBoardPortrait(tubeStyle: Cosmetic, paintFinish: Cosmetic) {
@@ -232,7 +358,7 @@ final class PaintScene: SKScene {
         addLabel("YOUR CANVAS", above: canvasNode)
     }
 
-    private func addLabel(_ text: String, above node: TubeNode) {
+    private func addLabel(_ text: String, above node: BoardTubeNode) {
         addLabel(text, at: CGPoint(x: node.position.x, y: node.position.y + node.tubeH + 26))
     }
 
@@ -254,6 +380,7 @@ final class PaintScene: SKScene {
             let color = engine.level.supplyColors[i]
             node.render(Array(repeating: color, count: 4), palette: palette)
         }
+        renderHintStrip()
     }
 
     // MARK: - Input
@@ -262,8 +389,8 @@ final class PaintScene: SKScene {
         guard let engine, let touch = touches.first else { return }
         let p = touch.location(in: self)
         var node: SKNode? = atPoint(p)
-        while let n = node, !(n is TubeNode) { node = n.parent }
-        if let tube = node as? TubeNode, tube.index >= 0 {
+        while let n = node, !(n is BoardTubeNode) { node = n.parent }
+        if let tube = node as? BoardTubeNode, tube.index >= 0 {
             engine.tapSupply(tube.index)
         }
     }
@@ -314,6 +441,13 @@ final class PaintScene: SKScene {
         animating = false
         if eventQueue.isEmpty {
             engine?.setBusy(false)
+            #if DEBUG
+            // Smoke-pour chain: after each pour settles, pour the next.
+            if smokePourStepsRemaining > 0 {
+                run(.sequence([.wait(forDuration: 0.15),
+                               .run { [weak self] in self?.smokePourNext() }]))
+            }
+            #endif
         } else {
             pump()
         }
@@ -321,19 +455,253 @@ final class PaintScene: SKScene {
 
     // MARK: - Animations
 
+    /// The pour: Lift -> Tilt -> Pour -> Settle. The supply tube rises
+    /// from the tray, moves toward the beaker as the tilted pouring tube,
+    /// and a thick curved stream connects it to the beaker. The fresh
+    /// band grows in the beaker (never a whole-beaker blend — layering
+    /// only), with a meniscus, ripple, bubbles, and a soft wobble as it
+    /// settles. The stream narrows as the pour finishes. Pour timing is
+    /// ~0.8s, or ~0.4s with the fast-pour setting. Calm, no sparks.
     private func animatePour(supplyIndex: Int, color: Int, completion: @escaping () -> Void) {
         guard supplyIndex < supplyNodes.count,
               let engine else { completion(); return }
         let fromNode = supplyNodes[supplyIndex]
         let colorSK = palette[color % palette.count].skColor
+        let total: TimeInterval = ProgressStore.shared.fastPour ? 0.4 : 0.8
+        let liftDur = total * 0.15
+        let moveDur = total * 0.22
+        let pourDur = total * 0.45
+        let settleDur = total * 0.18
 
         // The supply tube is bottomless: it tips, streams, and stays full.
+        // During the pour the tray tube hides and the tilted pouring tube
+        // (the same tube, tipped, liquid pooled at its mouth) takes its
+        // place; the tray tube returns full when the pour settles.
+        let startMouth = CGPoint(x: fromNode.position.x,
+                                 y: fromNode.position.y + fromNode.tubeH / 2)
+        let mouth = pourMouth()
+        let landing = landingPoint()
+        SoundManager.shared.play(.pour)
+        Haptics.pour()
+
+        // Tilted pouring tube (flipped so its mouth points down-left into
+        // the beaker). Its anchor is the mouth, so the sprite's position
+        // IS the mouth.
+        guard let tiltedTex = BatchOne.tiltedTubeTexture(for: color) else {
+            // Art missing: fall back to the old blob stream.
+            animatePourFallback(supplyIndex: supplyIndex, color: color, completion: completion)
+            return
+        }
+        let tilted = SKSpriteNode(texture: tiltedTex, size: CGSize(width: 64, height: 64))
+        tilted.anchorPoint = BatchOne.tiltedMouthUnit
+        tilted.xScale = -1
+        tilted.position = startMouth
+        tilted.zPosition = 25
+        tilted.alpha = 0
+
+        // Curved stream (flipped so it flows down-left). Its anchor is
+        // the tip, so the sprite's position IS the source; it is sized
+        // and rotated to reach the landing point.
+        let stream: SKSpriteNode?
+        if let streamTex = BatchOne.streamTexture(for: color) {
+            let dx = landing.x - mouth.x
+            let dy = landing.y - mouth.y
+            let distance = max(40, hypot(dx, dy))
+            let w = distance / 1.48
+            let s = SKSpriteNode(texture: streamTex, size: CGSize(width: w, height: w * 2))
+            s.anchorPoint = BatchOne.streamTipUnit
+            s.xScale = -1
+            s.position = mouth
+            s.zPosition = 24
+            let natural = atan2(BatchOne.streamVectorUnit.dy, BatchOne.streamVectorUnit.dx)
+            let desired = atan2(dy, dx)
+            s.zRotation = desired - natural
+            s.alpha = 0
+            stream = s
+        } else {
+            stream = nil
+        }
+
+        // Splash at the landing point.
+        let splash: SKSpriteNode?
+        if let splashTex = BatchOne.splashTexture(for: color) {
+            let s = SKSpriteNode(texture: splashTex, size: CGSize(width: 90, height: 45))
+            s.position = landing
+            s.zPosition = 26
+            s.alpha = 0
+            splash = s
+        } else {
+            splash = nil
+        }
+
+        // Part A: lift, move to the beaker, stream + splash appear, the
+        // band starts growing. The hold freezes here (DEBUG --smoke-pour):
+        // tilted tube + stream + splash visible, band mid-rise.
+        let lift = SKAction.sequence([
+            .run { [weak self] in
+                guard let self else { return }
+                fromNode.run(.moveBy(x: 0, y: 10, duration: liftDur))
+            },
+            .wait(forDuration: liftDur),
+            .run { [weak self] in
+                guard let self else { return }
+                fromNode.isHidden = true
+                self.addChild(tilted)
+                tilted.run(.fadeAlpha(to: 1, duration: 0.08))
+            },
+            .run { [weak self] in
+                guard let self else { return }
+                tilted.run(.move(to: mouth, duration: moveDur))
+            },
+            .wait(forDuration: moveDur),
+            .run { [weak self] in
+                guard let self else { return }
+                if let stream { self.addChild(stream) }
+                if let splash { self.addChild(splash) }
+                stream?.run(.fadeAlpha(to: 1, duration: 0.08))
+                splash?.run(.sequence([
+                    .fadeAlpha(to: 1, duration: 0.08),
+                    .scale(to: 1.08, duration: 0.12),
+                    .scale(to: 1.0, duration: 0.12),
+                ]))
+                // The stream narrows as the pour finishes.
+                stream?.run(.scaleX(to: -0.4, duration: pourDur))
+                // The fresh band grows in the beaker.
+                self.visualCanvas = engine.canvas
+                if let beaker = self.canvasNode as? BeakerNode {
+                    beaker.render(Array(self.visualCanvas.dropLast()), palette: self.palette)
+                    beaker.landBand(colorId: color, palette: self.palette,
+                                    bandIndex: self.visualCanvas.count - 1, duration: pourDur)
+                } else {
+                    self.canvasNode.render(self.visualCanvas, palette: self.palette)
+                    self.canvasNode.popTop()
+                }
+                SoundManager.shared.play(.pop)
+            },
+            .wait(forDuration: pourDur * 0.55),
+        ])
+        run(lift) { [weak self] in
+            guard let self else { completion(); return }
+            if self.holdNextPour {
+                // Freeze mid-pour for the smoke screenshot: the tilted
+                // tube, the stream, and the splash stay visible, the band
+                // finishes growing on its own. No completion — the engine
+                // stays busy and the app is terminated after the shot.
+                self.holdNextPour = false
+                return
+            }
+            self.finishPour(stream: stream, splash: splash, fromNode: fromNode,
+                            tilted: tilted, landing: landing, colorSK: colorSK,
+                            settleDur: settleDur, completion: completion)
+        }
+    }
+
+    /// Part B: the stream and tilted tube fade, the supply tube returns,
+    /// and the landing settles (ripple, bubbles, droplets, wobble).
+    private func finishPour(stream: SKSpriteNode?, splash: SKSpriteNode?,
+                            fromNode: BoardTubeNode, tilted: SKSpriteNode,
+                            landing: CGPoint, colorSK: SKColor,
+                            settleDur: TimeInterval, completion: @escaping () -> Void) {
+        // Ripple on the fresh surface.
+        let ripple = SKShapeNode(ellipseOf: CGSize(width: 56, height: 12))
+        ripple.position = landing
+        ripple.fillColor = .clear
+        ripple.strokeColor = colorSK.withAlphaComponent(0.7)
+        ripple.lineWidth = 2
+        ripple.zPosition = 27
+        addChild(ripple)
+        ripple.run(.sequence([
+            .group([.scale(to: 1.6, duration: settleDur * 2),
+                    .fadeAlpha(to: 0, duration: settleDur * 2)]),
+            .removeFromParent(),
+        ]))
+        // Small bubbles that rise and disappear.
+        for k in 0..<3 {
+            let bubble = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
+                                      size: CGSize(width: 7, height: 7))
+            bubble.colorBlendFactor = 1
+            bubble.alpha = 0.7
+            bubble.position = CGPoint(x: landing.x + CGFloat(k - 1) * 12, y: landing.y + 4)
+            bubble.zPosition = 27
+            addChild(bubble)
+            bubble.run(.sequence([
+                .group([.moveBy(x: CGFloat(k - 1) * 6, y: 22, duration: 0.55),
+                        .fadeAlpha(to: 0, duration: 0.55)]),
+                .removeFromParent(),
+            ]))
+        }
+        // Droplets splash at impact.
+        for k in 0..<3 {
+            let drop = SKSpriteNode(texture: NodeTextures.softCircle, color: colorSK,
+                                    size: CGSize(width: 9, height: 9))
+            drop.colorBlendFactor = 1
+            drop.position = landing
+            drop.zPosition = 27
+            addChild(drop)
+            let dx = CGFloat(k - 1) * 14
+            drop.run(.sequence([
+                .group([.moveBy(x: dx, y: 18, duration: 0.18),
+                        .fadeAlpha(to: 0.9, duration: 0.18)]),
+                .group([.moveBy(x: dx * 0.5, y: -22, duration: 0.22),
+                        .fadeAlpha(to: 0, duration: 0.22)]),
+                .removeFromParent(),
+            ]))
+        }
+        // Soft wobble as the liquid settles; the beaker tilts slightly.
+        canvasNode.run(.sequence([
+            .rotate(toAngle: 0.02, duration: 0.09),
+            .rotate(toAngle: -0.015, duration: 0.12),
+            .rotate(toAngle: 0, duration: 0.12),
+        ]))
+        // The stream and tilted tube leave; the supply tube returns full.
+        stream?.run(.sequence([.fadeAlpha(to: 0, duration: settleDur), .removeFromParent()]))
+        splash?.run(.sequence([.fadeAlpha(to: 0, duration: settleDur), .removeFromParent()]))
+        tilted.run(.sequence([.fadeAlpha(to: 0, duration: settleDur), .removeFromParent()]))
+        run(.sequence([
+            .wait(forDuration: settleDur),
+            .run { [weak fromNode] in
+                fromNode?.isHidden = false
+                fromNode?.run(.moveTo(y: fromNode?.homePosition.y ?? 0, duration: 0.12))
+            },
+            .wait(forDuration: 0.05),
+        ]), completion: completion)
+    }
+
+    /// The tilted tube's mouth: just above the beaker's rim, slightly
+    /// toward the tray, so the stream is visible in the air.
+    private func pourMouth() -> CGPoint {
+        CGPoint(x: canvasNode.position.x + 12,
+                y: canvasNode.position.y + canvasNode.tubeH + 10)
+    }
+
+    /// The fresh paint's landing point: the current liquid surface.
+    private func landingPoint() -> CGPoint {
+        let cx = canvasNode.position.x
+        if canvasNode is BeakerNode {
+            let h = canvasNode.tubeH
+            let count = visualCanvas.count
+            let rect = BatchOne.beakerBandRect(band: max(0, count - 1))
+            let unitY = count == 0 ? rect.minY : rect.maxY
+            return CGPoint(x: cx, y: canvasNode.position.y + unitY * h)
+        }
+        // Portrait TubeNode fallback: top of the top band.
+        let segH = (canvasNode as? TubeNode)?.segH ?? 40
+        let y = 13 + CGFloat(max(0, visualCanvas.count)) * segH - 4
+        return CGPoint(x: cx, y: canvasNode.position.y + max(y, 13))
+    }
+
+    /// Fallback pour (art missing): the old blob stream, so the game
+    /// still pours visibly without the Batch 1 assets.
+    private func animatePourFallback(supplyIndex: Int, color: Int, completion: @escaping () -> Void) {
+        guard supplyIndex < supplyNodes.count,
+              let engine else { completion(); return }
+        let fromNode = supplyNodes[supplyIndex]
+        let colorSK = palette[color % palette.count].skColor
         let start = fromNode.convert(CGPoint(x: 0, y: fromNode.tubeH + 6), to: self)
         let end = canvasNode.convert(CGPoint(x: 0, y: canvasNode.tubeH + 6), to: self)
         fromNode.tilt(angle: end.x > start.x ? -0.35 : 0.35)
         SoundManager.shared.play(.pour)
         Haptics.pour()
-
         let path = CGMutablePath()
         path.move(to: start)
         path.addQuadCurve(to: end,
@@ -354,7 +722,6 @@ final class PaintScene: SKScene {
                 .removeFromParent(),
             ]))
         }
-
         let arrive = SKAction.sequence([
             .wait(forDuration: 0.16 + 0.36 + 0.14),
             .run { [weak self] in

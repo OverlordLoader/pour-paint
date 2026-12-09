@@ -44,37 +44,25 @@ enum NodeTextures {
     }
 }
 
-// MARK: - Tube node
+// MARK: - Board tube base
 
-/// One paint tube. Origin is at the bottom-center of the tube.
-/// Renders a stack of color-id bands, bottom -> top.
-final class TubeNode: SKNode {
+/// Common board-tube interface: origin at the bottom-center, a fixed size,
+/// and the render/juice methods the scene drives. TubeNode (procedural
+/// glass) and the Batch 1 art nodes (target card, beaker, supply tube)
+/// share it, so the scene, the regression probe, and the UI tests treat
+/// them alike. Subclasses override render/popTop/flash/tilt as needed;
+/// the defaults are no-ops except shake, which works for any node.
+class BoardTubeNode: SKNode {
     let index: Int
     let tubeW: CGFloat
-    let segH: CGFloat
-    let capacity: Int
-    /// Equipped cosmetics (Package A, MATCH 5). Defaults keep the classic look.
-    let style: Cosmetic
-    let finish: Cosmetic
-
-    var tubeH: CGFloat { segH * CGFloat(capacity) + 30 }
-
-    private var liquidLayer: SKNode!
-    private var glowNode: SKSpriteNode!
-    private var stripeNode: SKShapeNode!
+    let tubeH: CGFloat
     private var home: CGPoint = .zero
 
-    init(index: Int, tubeW: CGFloat, segH: CGFloat, capacity: Int,
-         style: Cosmetic = Cosmetics.tubeStyles[0],
-         finish: Cosmetic = Cosmetics.finishes[0]) {
+    init(index: Int, tubeW: CGFloat, tubeH: CGFloat) {
         self.index = index
         self.tubeW = tubeW
-        self.segH = segH
-        self.capacity = capacity
-        self.style = style
-        self.finish = finish
+        self.tubeH = tubeH
         super.init()
-        buildGlass()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
@@ -83,6 +71,61 @@ final class TubeNode: SKNode {
         get { home }
         set { home = newValue; position = newValue }
     }
+
+    /// Rebuild the liquid bands from model state (color ids, bottom -> top).
+    func render(_ bands: [Int], palette: [GameColor]) {}
+
+    /// Juicy pop when new liquid lands.
+    func popTop() {}
+
+    /// Flash the tube to draw attention (used for the "reveal next band" hint).
+    func flash(duration: TimeInterval = 1.4) {}
+
+    /// Tip toward the destination tube while pouring.
+    func tilt(angle: CGFloat) {}
+
+    func untilt() { tilt(angle: 0) }
+
+    /// Wiggle for an illegal move. Net displacement is zero.
+    func shake() {
+        removeAction(forKey: "shake")
+        let shake = SKAction.sequence([
+            .moveBy(x: -10, y: 0, duration: 0.05),
+            .moveBy(x: 20, y: 0, duration: 0.08),
+            .moveBy(x: -14, y: 0, duration: 0.06),
+            .moveBy(x: 4, y: 0, duration: 0.05),
+        ])
+        run(shake, withKey: "shake")
+    }
+}
+
+// MARK: - Tube node
+
+/// One paint tube. Origin is at the bottom-center of the tube.
+/// Renders a stack of color-id bands, bottom -> top.
+final class TubeNode: BoardTubeNode {
+    let segH: CGFloat
+    let capacity: Int
+    /// Equipped cosmetics (Package A, MATCH 5). Defaults keep the classic look.
+    let style: Cosmetic
+    let finish: Cosmetic
+
+    private var liquidLayer: SKNode!
+    private var glowNode: SKSpriteNode!
+    private var stripeNode: SKShapeNode!
+
+    init(index: Int, tubeW: CGFloat, segH: CGFloat, capacity: Int,
+         style: Cosmetic = Cosmetics.tubeStyles[0],
+         finish: Cosmetic = Cosmetics.finishes[0]) {
+        self.segH = segH
+        self.capacity = capacity
+        self.style = style
+        self.finish = finish
+        super.init(index: index, tubeW: tubeW, tubeH: segH * CGFloat(capacity) + 30)
+        buildGlass()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
     private func buildGlass() {
         let w = tubeW
@@ -141,7 +184,7 @@ final class TubeNode: SKNode {
     }
 
     /// Rebuild the liquid bands from model state (color ids, bottom -> top).
-    func render(_ bands: [Int], palette: [GameColor]) {
+    override func render(_ bands: [Int], palette: [GameColor]) {
         liquidLayer.removeAllChildren()
         let w = tubeW
         for (i, colorId) in bands.enumerated() {
@@ -203,7 +246,7 @@ final class TubeNode: SKNode {
     }
 
     /// Flash the tube to draw attention (used for the "reveal next band" hint).
-    func flash(duration: TimeInterval = 1.4) {
+    override func flash(duration: TimeInterval = 1.4) {
         removeAction(forKey: "flash")
         let pulse = SKAction.sequence([
             .group([
@@ -220,7 +263,7 @@ final class TubeNode: SKNode {
     }
 
     /// Juicy pop when new liquid lands.
-    func popTop() {
+    override func popTop() {
         liquidLayer.removeAction(forKey: "pop")
         liquidLayer.setScale(1.0)
         let pop = SKAction.sequence([
@@ -231,25 +274,11 @@ final class TubeNode: SKNode {
         liquidLayer.run(pop, withKey: "pop")
     }
 
-    /// Wiggle for an illegal move. Net displacement is zero.
-    func shake() {
-        removeAction(forKey: "shake")
-        let shake = SKAction.sequence([
-            .moveBy(x: -10, y: 0, duration: 0.05),
-            .moveBy(x: 20, y: 0, duration: 0.08),
-            .moveBy(x: -14, y: 0, duration: 0.06),
-            .moveBy(x: 4, y: 0, duration: 0.05),
-        ])
-        run(shake, withKey: "shake")
-    }
-
     /// Tip toward the destination tube while pouring.
-    func tilt(angle: CGFloat) {
+    override func tilt(angle: CGFloat) {
         removeAction(forKey: "tilt")
         let a = SKAction.rotate(toAngle: angle, duration: 0.18)
         a.timingMode = .easeInEaseOut
         run(a, withKey: "tilt")
     }
-
-    func untilt() { tilt(angle: 0) }
 }
