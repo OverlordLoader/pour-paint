@@ -323,12 +323,13 @@ struct PlaySidePanel: View {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 4) {
                     Image(systemName: icon).font(.title3.bold())
-                    // Explicit 10pt: "Restart" is 33pt at 10pt and fits
-                    // the ~34pt button at scale 1.0. (minimumScaleFactor
-                    // alone did not shrink it — the label rendered at its
-                    // 11pt ideal width and clipped at the panel edge.)
+                    // 9pt: "Restart" is ~30pt and clears the button's
+                    // rounded corner with margin on both sides. (At 10pt
+                    // it was ~33pt in a ~36pt button — technically inside,
+                    // but its last glyph sat on the corner curve and read
+                    // as clipped.)
                     Text(label)
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
