@@ -89,7 +89,8 @@ func utcDate(_ string: String) -> Date {
         progress.recordWin(level: 999, stars: 99)
         precondition(progress.totalStars == 150)
 
-        let full = engine(49)        let wrong = full.level.supplyColors.first { $0 != full.level.target[0] }!
+        let full = engine(49)
+        let wrong = full.level.supplyColors.first { $0 != full.level.target[0] }!
         for _ in 0..<canvasCapacity { full.tapSupply(full.level.supplyColors.firstIndex(of: wrong)!) }
         precondition(!full.won && full.canvas.count == canvasCapacity)
         let before = full.poursUsed
