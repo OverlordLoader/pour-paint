@@ -38,8 +38,8 @@ enum DailyPuzzle {
         return calendar.date(byAdding: .day, value: -n, to: date) ?? date
     }
 
-    static func isYesterday(_ dateString: String, relativeTo today: Date) -> Bool {
-        guard let day = date(from: dateString) else { return false }
+    static func isYesterday(_ dayString: String, relativeTo today: Date) -> Bool {
+        guard let day = date(from: dayString) else { return false }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = utcTimeZone
         guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { return false }
