@@ -48,6 +48,44 @@ struct PaintLevel {
     let pourLimit: Int         // standard-moves budget (par + slack); soft
 }
 
+// MARK: - Level kinds (Package B, MATCH 7-8)
+
+/// What kind of ladder level this is. Challenge levels (every 15) cap
+/// pours and cost a heart on failure; Masterpiece levels (end of each
+/// 10-level set) pay a chest and complete a Gallery set. Level 30
+/// (index 29) is BOTH: challenge rules + Masterpiece rewards + it
+/// completes Gallery set 3. Daily/endless runs are never special kinds.
+enum LevelKind: Equatable {
+    case normal
+    case challenge
+    case masterpiece
+    case challengeMasterpiece
+
+    var isChallenge: Bool { self == .challenge || self == .challengeMasterpiece }
+    var isMasterpiece: Bool { self == .masterpiece || self == .challengeMasterpiece }
+}
+
+extension PaintLevelGenerator {
+    /// Ladder index (0-based) -> kind. Challenge: levels 15, 30, 45
+    /// (index 14, 29, 44). Masterpiece: levels 10, 20, 40, 50 (index 9,
+    /// 19, 39, 49). Level 30 (index 29) is both.
+    static func kind(for index: Int) -> LevelKind {
+        let isChallenge = index == 14 || index == 29 || index == 44
+        let isMasterpiece = index == 9 || index == 19 || index == 29 || index == 39 || index == 49
+        switch (isChallenge, isMasterpiece) {
+        case (true, true): return .challengeMasterpiece
+        case (true, false): return .challenge
+        case (false, true): return .masterpiece
+        case (false, false): return .normal
+        }
+    }
+
+    /// Gallery set index (0-4) for a ladder index: sets are 10 levels
+    /// each (1-10, 11-20, 21-30, 31-40, 41-50). A set completes when
+    /// its finale (10/20/30/40/50) is won.
+    static func gallerySet(for index: Int) -> Int { index / 10 }
+}
+
 // MARK: - Rules (single source of truth)
 
 /// Par is the mastery line, not a fail state (design review, Dec 9):

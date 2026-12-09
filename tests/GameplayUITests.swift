@@ -70,6 +70,43 @@ final class GameplayUITests: XCTestCase {
         screenshot("returned-to-levels")
     }
 
+    /// Package B screens: challenge/Masterpiece badges on the level grid,
+    /// the challenge HUD with hearts on level 15, and the Artist Stats
+    /// screen. Level 30's dual badges are covered by the same label rule
+    /// (asserted in the engine tests); the grid check here proves the
+    /// badges render on real cells.
+    @MainActor
+    func testPackageBScreens() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression", "--ui-reset", "--smoke-unlock-all"]
+        app.launch()
+        func screenshot(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        app.buttons["Play"].tap()
+        let level15 = app.buttons["level-15"]
+        XCTAssertTrue(level15.waitForExistence(timeout: 10))
+        XCTAssertTrue(level15.label.contains("Challenge"), "Level 15 cell must say Challenge, got: \(level15.label)")
+        let level10 = app.buttons["level-10"]
+        XCTAssertTrue(level10.label.contains("Masterpiece"), "Level 10 cell must say Masterpiece, got: \(level10.label)")
+        level15.tap()
+        XCTAssertTrue(app.staticTexts["challenge-hearts"].waitForExistence(timeout: 10),
+                      "Challenge HUD must show hearts on level 15")
+        screenshot("package-b-challenge")
+        app.buttons["Back to levels"].tap()
+        XCTAssertTrue(app.buttons["level-15"].waitForExistence(timeout: 10))
+        let stats = app.buttons["stats-entry"]
+        XCTAssertTrue(stats.waitForExistence(timeout: 10))
+        stats.tap()
+        XCTAssertTrue(app.staticTexts["stats-artist-level"].waitForExistence(timeout: 10),
+                      "Stats screen must show the Artist level")
+        screenshot("package-b-stats")
+    }
+
     /// Package A retention screens: daily, reward track, shop, endless.
     /// Every entry point is tapped and its destination shown; the reward
     /// claim and the unaffordable shop buy are exercised, not just rendered.

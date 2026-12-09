@@ -23,6 +23,14 @@ final class PaintEngine: ObservableObject {
     @Published private(set) var showWinOverlay: Bool = false
     @Published private(set) var lastStars: Int = 0
     @Published private(set) var hintText = ""
+    /// MATCH 7 — a challenge attempt that ran out of pours without
+    /// winning. Input locks until Retry (restart) or Leave.
+    @Published private(set) var challengeFailed: Bool = false
+    /// MATCH 12 — per-attempt booster allowances, in memory only.
+    /// 2 hints and 1 extra-pours refill per attempt. Undo is unlimited
+    /// and free and never counted.
+    @Published private(set) var hintsRemaining = 2
+    @Published private(set) var extraPoursRemaining = 1
 
     let level: PaintLevel
     let mode: GameMode
@@ -35,17 +43,50 @@ final class PaintEngine: ObservableObject {
     /// are recorded by the engine itself (see tapSupply).
     var onWin: ((Int) -> Void)?
 
+    /// MATCH 7 — called when a challenge attempt fails (out of pours
+    /// without winning). The view loses a heart, resets the win streak,
+    /// and shows the fail sheet.
+    var onChallengeFailed: (() -> Void)?
+
     var levelIndex: Int { level.index }
     var levelNumber: Int { level.index + 1 }
     var par: Int { level.par }
+    /// Challenge/Masterpiece kinds apply to ladder levels only: a daily
+    /// or endless run's pseudo-index must never make it a challenge level.
+    var isChallenge: Bool {
+        if case .ladder(let index) = mode { return PaintLevelGenerator.kind(for: index).isChallenge }
+        return false
+    }
+    var isMasterpiece: Bool {
+        if case .ladder(let index) = mode { return PaintLevelGenerator.kind(for: index).isMasterpiece }
+        return false
+    }
     /// Remaining standard moves (the 2-star budget). Reaching zero is a
     /// soft milestone, never a block: pouring stays legal and free Undo
     /// is always available. See legalCanvasPour.
     var poursLeft: Int { max(0, pourLimit - poursUsed) }
-    var canUndo: Bool { !history.isEmpty && !busy && !won }
+    var canUndo: Bool { !history.isEmpty && !busy && !won && !challengeFailed }
     /// All standard moves used. Soft only — the player can keep pouring
     /// (for 1 star) or take +2 pours to restore the 2-star window.
     var outOfPours: Bool { !won && poursUsed >= pourLimit && !busy }
+
+    /// MATCH 11 — dead-end / stuck detection. Nil when won or the canvas
+    /// is empty. A wrong band buried under later bands can never be fixed
+    /// by pouring — only Undo (or Restart) recovers it. A full canvas
+    /// that isn't won is the same story. "Stuck" means "must undo", never
+    /// "must pay" — undo is free and unlimited. The wrong-band message
+    /// takes precedence when both apply.
+    var stuckReason: String? {
+        if won || canvas.isEmpty { return nil }
+        let prefix = correctPrefixLength(canvas: canvas, target: level.target)
+        if prefix < canvas.count {
+            return "Band \(prefix + 1) doesn't match — Undo to fix it."
+        }
+        if canvas.count == canvasCapacity {
+            return "Canvas full — Undo or Restart."
+        }
+        return nil
+    }
 
     /// HUD title for the run. Daily/endless runs show their own name, not
     /// a ladder number (a daily level's index is a difficulty pseudo-index).
@@ -111,9 +152,13 @@ final class PaintEngine: ObservableObject {
 
     /// One tap on a supply tube pours a single band of its color.
     func tapSupply(_ i: Int) {
-        guard !busy, !won, level.supplyColors.indices.contains(i) else { return }
+        guard !busy, !won, !challengeFailed, level.supplyColors.indices.contains(i) else { return }
         let color = level.supplyColors[i]
-        guard legalCanvasPour(canvas: canvas) else {
+        // MATCH 7 — on challenge levels the pour limit is a HARD cap, in
+        // addition to canvas room. On normal levels a pour is legal
+        // whenever the canvas has room (par is the mastery line, not a
+        // fail state).
+        guard legalCanvasPour(canvas: canvas), !isChallenge || poursUsed < pourLimit else {
             onEvent?(.illegal)
             return
         }
@@ -136,6 +181,12 @@ final class PaintEngine: ObservableObject {
             defaults.removeObject(forKey: saveKey)
             onWin?(lastStars)
             onEvent?(.levelWon(stars: lastStars))
+        } else if isChallenge && (poursUsed >= pourLimit || canvas.count == canvasCapacity) {
+            // Out of pours on a challenge level without winning: the
+            // attempt FAILS. Win always takes precedence over fail.
+            challengeFailed = true
+            saveRun()
+            onChallengeFailed?()
         }
     }
 
@@ -153,7 +204,9 @@ final class PaintEngine: ObservableObject {
     }
 
     func restart() {
-        guard !busy else { return }
+        // A failed challenge attempt must always be retryable, even if
+        // the failing pour's animation is still running (busy).
+        guard !busy || challengeFailed else { return }
         canvas = []
         poursUsed = 0
         pourLimit = level.pourLimit
@@ -161,6 +214,9 @@ final class PaintEngine: ObservableObject {
         usedExtraHelp = false
         won = false
         showWinOverlay = false
+        challengeFailed = false
+        hintsRemaining = 2
+        extraPoursRemaining = 1
         history = []
         lastStars = 0
         hintText = ""
@@ -175,7 +231,7 @@ final class PaintEngine: ObservableObject {
     /// "Reveal next band" hint: returns the color id of the first target band
     /// that is not yet correctly placed. Counts against the star rating.
     func revealHint() -> Int? {
-        guard !busy, !won else { return nil }
+        guard !busy, !won, !challengeFailed else { return nil }
         let p = correctPrefixLength(canvas: canvas, target: level.target)
         guard p < level.target.count else { return nil }
         hintsUsed += 1
@@ -193,7 +249,9 @@ final class PaintEngine: ObservableObject {
     /// +2 pours, granted by a rewarded ad or an Extra Pours booster.
     /// Extends the standard-moves budget (the 2-star window). It never
     /// gates completion — pouring past the budget is always free — and it
-    /// never caps stars by itself; only a hint does that.
+    /// never caps stars by itself; only a hint does that. DISABLED on
+    /// challenge levels (MATCH 7): the canvas (6) is the binding
+    /// constraint there, so +2 would do nothing.
     @discardableResult
     func addPours(_ n: Int) -> Bool {
         guard canAddPours(n) else { return false }
@@ -206,8 +264,33 @@ final class PaintEngine: ObservableObject {
     }
 
     func canAddPours(_ n: Int) -> Bool {
-        !won && n > 0 && pourLimit <= Int.max - n
+        !won && !challengeFailed && !isChallenge && n > 0 && pourLimit <= Int.max - n
     }
+
+    // MARK: - Booster allowances (MATCH 12)
+
+    /// Spend 1 hint allowance for this attempt. False when none remain —
+    /// the view then offers a rewarded-video refill instead.
+    @discardableResult
+    func useHintAllowance() -> Bool {
+        guard hintsRemaining > 0 else { return false }
+        hintsRemaining -= 1
+        return true
+    }
+
+    /// Spend 1 extra-pours allowance for this attempt.
+    @discardableResult
+    func useExtraPoursAllowance() -> Bool {
+        guard extraPoursRemaining > 0 else { return false }
+        extraPoursRemaining -= 1
+        return true
+    }
+
+    /// Rewarded-video refill: +1 hint allowance for this attempt.
+    func refillHintAllowance() { hintsRemaining += 1 }
+
+    /// Rewarded-video refill: +1 extra-pours allowance for this attempt.
+    func refillExtraPoursAllowance() { extraPoursRemaining += 1 }
 
     private func saveRun() {
         let saved = PaintRun(target: level.target, canvas: canvas, poursUsed: poursUsed,

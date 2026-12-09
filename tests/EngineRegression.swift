@@ -316,6 +316,223 @@ func utcDate(_ string: String) -> Date {
         // MATCH 4 — stars-NEVER-sold: no retention flow above granted a
         // ladder star. The ladder still holds exactly the 150 from play.
         precondition(progress.totalStars == 150 && progress.unlocked == 50)
+
+        // MARK: - Package B (MATCH 7-12): level kinds, challenge fail
+        // and hearts, chests, Artist level curve, streak, settleWin,
+        // stuck detection, allowances. totalStars must still be 150
+        // after all of it — no new star paths.
+
+        // Level kinds (MATCH 7-8): challenge every 15, Masterpiece at
+        // the end of each 10-level set, level 30 both.
+        precondition(PaintLevelGenerator.kind(for: 14) == .challenge)
+        precondition(PaintLevelGenerator.kind(for: 29) == .challengeMasterpiece)
+        precondition(PaintLevelGenerator.kind(for: 44) == .challenge)
+        precondition(PaintLevelGenerator.kind(for: 9) == .masterpiece)
+        precondition(PaintLevelGenerator.kind(for: 19) == .masterpiece)
+        precondition(PaintLevelGenerator.kind(for: 39) == .masterpiece)
+        precondition(PaintLevelGenerator.kind(for: 49) == .masterpiece)
+        precondition(PaintLevelGenerator.kind(for: 0) == .normal)
+        precondition(PaintLevelGenerator.kind(for: 29).isChallenge
+                     && PaintLevelGenerator.kind(for: 29).isMasterpiece)
+        precondition(PaintLevelGenerator.gallerySet(for: 29) == 2)
+        precondition(PaintLevelGenerator.gallerySet(for: 9) == 0)
+        precondition(engine(14).isChallenge && !engine(14).isMasterpiece)
+        precondition(engine(29).isChallenge && engine(29).isMasterpiece)
+        precondition(engine(9).isMasterpiece && !engine(9).isChallenge)
+        precondition(!engine(0).isChallenge && !engine(0).isMasterpiece)
+        // Daily/endless runs are never special kinds, even when their
+        // pseudo-index would be one on the ladder (endless uses 49).
+        let endlessKindCheck = retentionEngine(mode: .endless(number: 1))
+        precondition(!endlessKindCheck.isChallenge && !endlessKindCheck.isMasterpiece)
+        let dailyKindCheck = retentionEngine(mode: .daily(date: dec8))
+        precondition(!dailyKindCheck.isChallenge && !dailyKindCheck.isMasterpiece)
+        // +2 pours are disabled on challenge levels (MATCH 7).
+        precondition(!engine(14).addPours(2))
+
+        // MATCH 7 — challenge fail: level 15 (pour limit 6) fails on the
+        // 6th pour without a win; input locks; restart clears it.
+        let challenge = engine(14)
+        precondition(challenge.pourLimit == 6)
+        let wrong14 = challenge.level.supplyColors.first { $0 != challenge.level.target[0] }!
+        for _ in 0..<challenge.pourLimit {
+            challenge.tapSupply(challenge.level.supplyColors.firstIndex(of: wrong14)!)
+        }
+        precondition(challenge.challengeFailed && !challenge.won)
+        precondition(challenge.canvas.count == canvasCapacity)
+        let failedPours = challenge.poursUsed
+        challenge.tapSupply(0)
+        precondition(challenge.poursUsed == failedPours)
+        precondition(!challenge.addPours(2))
+        challenge.restart()
+        precondition(!challenge.challengeFailed && challenge.canvas.isEmpty && challenge.poursUsed == 0)
+        solve(challenge)
+        precondition(challenge.won && challenge.lastStars == 3 && !challenge.challengeFailed)
+        // Level 45 (pour limit 7 > canvas 6) fails on the canvas-full
+        // clause instead.
+        let challenge45 = engine(44)
+        precondition(challenge45.isChallenge && challenge45.pourLimit == 7)
+        let wrong45 = challenge45.level.supplyColors.first { $0 != challenge45.level.target[0] }!
+        for _ in 0..<canvasCapacity {
+            challenge45.tapSupply(challenge45.level.supplyColors.firstIndex(of: wrong45)!)
+        }
+        precondition(challenge45.challengeFailed && !challenge45.won)
+        challenge45.restart()
+        solve(challenge45)
+        precondition(challenge45.won && challenge45.lastStars == 3)
+
+        // MATCH 7 — hearts: 3 max, 1 per 30 minutes, ad +1 (capped).
+        let storeH = RetentionStore(fileURL: retentionURL())
+        let heartNow = Date()
+        precondition(storeH.challengeHearts == 3)
+        storeH.noteChallengeLoss(asOf: heartNow)
+        precondition(storeH.challengeHearts == 2)
+        precondition(storeH.minutesUntilNextHeart == 30)
+        storeH.refillHearts(asOf: heartNow.addingTimeInterval(29 * 60))
+        precondition(storeH.challengeHearts == 2)
+        storeH.refillHearts(asOf: heartNow.addingTimeInterval(30 * 60))
+        precondition(storeH.challengeHearts == 3)
+        precondition(storeH.minutesUntilNextHeart == nil)
+        storeH.noteChallengeLoss(asOf: heartNow)
+        storeH.noteChallengeLoss(asOf: heartNow)
+        precondition(storeH.challengeHearts == 1)
+        storeH.refillHearts(asOf: heartNow.addingTimeInterval(61 * 60))
+        precondition(storeH.challengeHearts == 3)
+        storeH.noteChallengeLoss(asOf: heartNow)
+        precondition(storeH.grantChallengeHeart() == 3)
+        precondition(storeH.grantChallengeHeart() == 3)
+
+        // MATCH 9 — Artist level curve: cumulative XP 50*L*(L-1).
+        precondition(CoinRules.cumulativeXP(forLevel: 1) == 0)
+        precondition(CoinRules.cumulativeXP(forLevel: 2) == 100)
+        precondition(CoinRules.cumulativeXP(forLevel: 3) == 300)
+        precondition(CoinRules.cumulativeXP(forLevel: 4) == 600)
+        precondition(CoinRules.cumulativeXP(forLevel: 5) == 1000)
+        precondition(CoinRules.artistLevel(forXP: 0) == 1)
+        precondition(CoinRules.artistLevel(forXP: 99) == 1)
+        precondition(CoinRules.artistLevel(forXP: 100) == 2)
+        precondition(CoinRules.artistLevel(forXP: 299) == 2)
+        precondition(CoinRules.artistLevel(forXP: 300) == 3)
+        precondition(CoinRules.artistLevel(forXP: 600) == 4)
+        precondition(CoinRules.xpIntoLevel(forXP: 150) == 50)
+        precondition(CoinRules.xpForNextLevel(forXP: 150) == 150)
+        // Level-up rewards, paid once: 4 x 3-star wins = 100 XP -> L2.
+        let storeL = RetentionStore(fileURL: retentionURL())
+        for _ in 0..<4 { _ = storeL.recordLadderWin(stars: 3) }
+        precondition(storeL.artistXP == 100 && storeL.artistLevel == 2)
+        precondition(storeL.collectArtistLevelUps() == ["Artist Level 2! +40 coins"])
+        precondition(storeL.coins == 120)
+        precondition(storeL.collectArtistLevelUps().isEmpty)
+        // Every 5th level also grants the first unowned cosmetic:
+        // 40 x 3-star wins = 1000 XP -> L5, grants Vintage Glass.
+        let storeM = RetentionStore(fileURL: retentionURL())
+        for _ in 0..<40 { _ = storeM.recordLadderWin(stars: 3) }
+        precondition(storeM.artistXP == 1000 && storeM.artistLevel == 5)
+        let ups5 = storeM.collectArtistLevelUps()
+        precondition(ups5.count == 4)
+        precondition(ups5[3].contains("Vintage Glass"))
+        precondition(storeM.isOwned(Cosmetics.cosmetic(id: "tube-vintage")!))
+        precondition(storeM.coins == 1020)
+        precondition(storeM.collectArtistLevelUps().isEmpty)
+
+        // MATCH 10 — win streak, best pours, and the single settlement
+        // entry point. Streak = consecutive wins since the last
+        // challenge loss; only a challenge loss resets it.
+        let storeS = RetentionStore(fileURL: retentionURL())
+        var settled = storeS.settleWin(mode: .ladder(index: 0), stars: 3, poursUsed: 3)
+        precondition(settled.coins == 20 && settled.lines == ["+20 coins"])
+        precondition(storeS.winStreak == 1 && storeS.totalWins == 1 && storeS.bestWinStreak == 1)
+        precondition(storeS.bestPours(for: 0) == 3)
+        settled = storeS.settleWin(mode: .ladder(index: 1), stars: 3, poursUsed: 4)
+        precondition(settled.coins == 20 && settled.lines.contains("🏆 2-win streak"))
+        precondition(storeS.winStreak == 2 && storeS.bestWinStreak == 2 && storeS.bestPours(for: 1) == 4)
+        settled = storeS.settleWin(mode: .ladder(index: 1), stars: 3, poursUsed: 3)
+        precondition(settled.coins == 20 && storeS.bestPours(for: 1) == 3)
+        precondition(storeS.winStreak == 3 && storeS.totalWins == 3)
+        storeS.noteChallengeLoss()
+        precondition(storeS.winStreak == 0 && storeS.bestWinStreak == 3 && storeS.challengeHearts == 2)
+        // Challenge chest, once per level (MATCH 7): 20 win + 50 chest.
+        let storeC2 = RetentionStore(fileURL: retentionURL())
+        var chest = storeC2.settleWin(mode: .ladder(index: 14), stars: 3, poursUsed: 4)
+        precondition(chest.coins == 70)
+        precondition(chest.lines.contains("Challenge chest! +50 coins + Vintage Glass"))
+        precondition(storeC2.isOwned(Cosmetics.cosmetic(id: "tube-vintage")!))
+        chest = storeC2.settleWin(mode: .ladder(index: 14), stars: 3, poursUsed: 4)
+        precondition(chest.coins == 20 && !chest.lines.joined(separator: " ").contains("chest"))
+        // Masterpiece chest, once per level (MATCH 8): 20 win + 75 chest
+        // + 25 3-star bonus; winning it completes Gallery set 1.
+        let storeM2 = RetentionStore(fileURL: retentionURL())
+        var mChest = storeM2.settleWin(mode: .ladder(index: 9), stars: 3, poursUsed: 4)
+        precondition(mChest.coins == 120)
+        precondition(mChest.lines.contains("Masterpiece chest! +75 coins + Vintage Glass · +25 3-star bonus"))
+        precondition(storeM2.isGallerySetComplete(0))
+        mChest = storeM2.settleWin(mode: .ladder(index: 9), stars: 3, poursUsed: 4)
+        precondition(mChest.coins == 20 && !mChest.lines.joined(separator: " ").contains("chest"))
+        // Level 30 is both: challenge chest only, plus Gallery set 3.
+        let storeL30 = RetentionStore(fileURL: retentionURL())
+        let l30 = storeL30.settleWin(mode: .ladder(index: 29), stars: 3, poursUsed: 4)
+        precondition(l30.coins == 70)
+        precondition(l30.lines.contains("Challenge chest! +50 coins + Vintage Glass"))
+        precondition(!l30.lines.joined(separator: " ").contains("Masterpiece chest"))
+        precondition(storeL30.isGallerySetComplete(2))
+        // Daily alreadyDone through settleWin pays 0 and says so.
+        let storeD2 = RetentionStore(fileURL: retentionURL())
+        var dSettled = storeD2.settleWin(mode: .daily(date: utcDate("2026-12-10")), stars: 3, poursUsed: 3)
+        precondition(dSettled.coins == 40 && !dSettled.lines.isEmpty)
+        precondition(storeD2.winStreak == 1)
+        dSettled = storeD2.settleWin(mode: .daily(date: utcDate("2026-12-10")), stars: 3, poursUsed: 3)
+        precondition(dSettled.coins == 0 && dSettled.lines == ["Already claimed today — no coins this time."])
+        precondition(storeD2.winStreak == 1)
+        // Endless through settleWin.
+        let storeE = RetentionStore(fileURL: retentionURL())
+        let eSettled = storeE.settleWin(mode: .endless(number: 1), stars: 2, poursUsed: 6)
+        precondition(eSettled.coins == 15 && eSettled.lines.contains("+15 coins · endless streak 1"))
+        precondition(storeE.endlessCurrentStreak == 1 && storeE.winStreak == 1)
+
+        // MATCH 11 — stuck detection: wrong band buried under later
+        // bands; a full wrong canvas stays stuck (wrong-band message
+        // takes precedence); a correct prefix is not stuck; empty is not.
+        let stuckE = engine(0)
+        precondition(stuckE.stuckReason == nil)
+        let sWrong = stuckE.level.supplyColors.first { $0 != stuckE.level.target[0] }!
+        stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: sWrong)!)
+        precondition(stuckE.stuckReason == "Band 1 doesn't match — Undo to fix it.")
+        stuckE.undo()
+        precondition(stuckE.stuckReason == nil)
+        stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: stuckE.level.target[0])!)
+        precondition(stuckE.stuckReason == nil)
+        let sWrong2 = stuckE.level.supplyColors.first { $0 != stuckE.level.target[1] }!
+        stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: sWrong2)!)
+        precondition(stuckE.stuckReason == "Band 2 doesn't match — Undo to fix it.")
+        for _ in 0..<(canvasCapacity - 2) {
+            stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: sWrong2)!)
+        }
+        precondition(stuckE.canvas.count == canvasCapacity)
+        precondition(stuckE.stuckReason == "Band 2 doesn't match — Undo to fix it.")
+
+        // MATCH 12 — per-attempt booster allowances: 2 hints, 1 +2;
+        // refill +1 each; restart resets; undo stays free and unlimited.
+        let allow = engine(0)
+        allow.restart()
+        precondition(allow.hintsRemaining == 2 && allow.extraPoursRemaining == 1)
+        precondition(allow.useHintAllowance() && allow.hintsRemaining == 1)
+        precondition(allow.useHintAllowance() && allow.hintsRemaining == 0)
+        precondition(!allow.useHintAllowance() && allow.hintsRemaining == 0)
+        allow.refillHintAllowance()
+        precondition(allow.hintsRemaining == 1)
+        precondition(allow.useExtraPoursAllowance() && allow.extraPoursRemaining == 0)
+        precondition(!allow.useExtraPoursAllowance())
+        allow.refillExtraPoursAllowance()
+        precondition(allow.extraPoursRemaining == 1)
+        precondition(!allow.canUndo)
+        allow.tapSupply(allow.level.supplyColors.firstIndex(of: allow.level.target[0])!)
+        precondition(allow.canUndo)
+        allow.undo()
+        precondition(allow.canvas.isEmpty && allow.poursUsed == 0)
+        allow.restart()
+        precondition(allow.hintsRemaining == 2 && allow.extraPoursRemaining == 1)
+
+        // No new star paths: the ladder still holds exactly 150.
+        precondition(progress.totalStars == 150)
         print("PASS: 50 level solutions, run recovery/undo, hints/stars, capacity, progress, duplicate/revoked grants and inventory persistence")
     }
 }

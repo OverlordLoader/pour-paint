@@ -4,7 +4,15 @@ struct LevelSelectView: View {
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var retention = RetentionStore.shared
     @State private var showSettings = false
+    @State private var showNoHearts = false
+    @State private var adMessage: String?
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 10)
+
+    /// Navigation for level cells: ContentView owns the path, so cells
+    /// are Buttons that ask it to push. (A plain NavigationLink cannot
+    /// gate a tap — a challenge level with 0 hearts must show the
+    /// refill alert instead of navigating.)
+    let onPlayLevel: (Int) -> Void
 
     var body: some View {
         ZStack {
@@ -59,6 +67,12 @@ struct LevelSelectView: View {
                                             : "Finish level 50")
                             }
                             .accessibilityIdentifier("endless-entry")
+                            NavigationLink(value: Route.stats) {
+                                entryRow(icon: "chart.bar.fill", color: Color(hex: 0xFF8A00),
+                                         title: "Artist Stats",
+                                         subtitle: "Lv \(retention.artistLevel) · \(retention.winStreak)-win streak")
+                            }
+                            .accessibilityIdentifier("stats-entry")
                         }
                         .frame(width: 200)
                     }
@@ -88,6 +102,23 @@ struct LevelSelectView: View {
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .alert("No Hearts", isPresented: $showNoHearts) {
+            Button("Watch Ad for +1 Heart") {
+                AdsManager.shared.showRewarded { earned in
+                    if earned {
+                        _ = retention.grantChallengeHeart()
+                    } else {
+                        adMessage = "No ad available — try again later."
+                    }
+                }
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("No hearts — next heart in \(retention.minutesUntilNextHeart ?? 30) min. Watch an ad for +1 heart now, or play another level.")
+        }
+        .alert("Paint help", isPresented: Binding(get: { adMessage != nil }, set: { if !$0 { adMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(adMessage ?? "") }
         .tint(Color(hex: 0xFFD60A))
     }
 
@@ -121,10 +152,46 @@ struct LevelSelectView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
+    /// MATCH 8 — challenge (flame, orange) and Masterpiece (crown, gold)
+    /// badges. Level 30 shows both. Badges show on locked cells too.
+    private func levelBadges(_ kind: LevelKind) -> some View {
+        HStack(spacing: 3) {
+            if kind.isChallenge {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 9))
+                    .foregroundColor(.orange)
+            }
+            if kind.isMasterpiece {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 9))
+                    .foregroundColor(Color(hex: 0xFFD60A))
+            }
+        }
+    }
+
+    private func levelAccessibilityLabel(_ i: Int) -> String {
+        let kind = PaintLevelGenerator.kind(for: i)
+        var parts = ["Level \(i + 1)"]
+        if kind.isChallenge { parts.append("Challenge") }
+        if kind.isMasterpiece { parts.append("Masterpiece") }
+        parts.append("\(progress.stars(for: i)) stars")
+        return parts.joined(separator: ", ")
+    }
+
     @ViewBuilder
     private func levelCell(_ i: Int) -> some View {
+        let kind = PaintLevelGenerator.kind(for: i)
         if i < progress.unlocked {
-            NavigationLink(value: Route.game(i)) {
+            Button {
+                SoundManager.shared.play(.click)
+                Haptics.tap()
+                // MATCH 7 — entering a challenge level needs a heart.
+                if kind.isChallenge && retention.challengeHearts == 0 {
+                    showNoHearts = true
+                } else {
+                    onPlayLevel(i)
+                }
+            } label: {
                 VStack(spacing: 5) {
                     Text("\(i + 1)")
                         .font(.headline)
@@ -136,19 +203,29 @@ struct LevelSelectView: View {
                                 .foregroundColor(.yellow)
                         }
                     }
+                    if kind != .normal {
+                        levelBadges(kind)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.14)))
             }
-            .accessibilityLabel("Level \(i + 1), \(progress.stars(for: i)) stars")
+            .accessibilityLabel(levelAccessibilityLabel(i))
             .accessibilityIdentifier("level-\(i + 1)")
         } else {
-            Image(systemName: "lock.fill")
-                .foregroundColor(.white.opacity(0.35))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 20)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
+            VStack(spacing: 5) {
+                Image(systemName: "lock.fill")
+                    .foregroundColor(.white.opacity(0.35))
+                if kind != .normal {
+                    levelBadges(kind)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
+            .accessibilityLabel(levelAccessibilityLabel(i))
+            .accessibilityIdentifier("level-\(i + 1)")
         }
     }
 }

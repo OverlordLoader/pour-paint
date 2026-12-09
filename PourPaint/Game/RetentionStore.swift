@@ -35,6 +35,26 @@ struct RetentionState: Codable {
     var endlessTotalStars: Int = 0
     var endlessPlayed: Int = 0
     var endlessBestLevel: Int = 0               // highest endless # completed
+
+    // Challenge hearts (MATCH 7) — lives exist ONLY on challenge levels.
+    // Normal levels can never be lost, so they never cost a heart.
+    var challengeHearts: Int = 3               // max 3
+    var challengeHeartsRefillAt: Date? = nil    // when the next heart refills
+
+    // Once-per-level chests (MATCH 7-8)
+    var challengeChestsClaimed: Set<Int> = []   // ladder index
+    var masterpieceChestsClaimed: Set<Int> = [] // ladder index
+    var completedGallerySets: Set<Int> = []     // set index 0-4
+
+    // Win streak + best pours (MATCH 10)
+    var winStreak: Int = 0
+    var bestWinStreak: Int = 0
+    var totalWins: Int = 0
+    var bestPours: [Int: Int] = [:]             // ladder index -> fewest pours
+
+    // Artist level-up rewards paid (MATCH 9): level-ups paid through.
+    // Level 1 is the starting level, so this starts at 1 (no reward).
+    var artistLevelRewardsPaidThrough: Int = 1
 }
 
 struct DailyWinOutcome {
@@ -53,7 +73,8 @@ struct ClaimOutcome {
 }
 
 /// Owns coins, the daily streak, the 7-day reward track, cosmetic
-/// ownership/equipment, endless records, and the Artist-XP hook.
+/// ownership/equipment, endless records, the Artist-XP hook, challenge
+/// hearts, once-per-level chests, the win streak and per-level best pours.
 /// Stars are NEVER touched here — see the STARS INVARIANT in Models.swift.
 final class RetentionStore: ObservableObject {
     static let shared = RetentionStore()
@@ -86,6 +107,39 @@ final class RetentionStore: ObservableObject {
     var endlessTotalStars: Int { state.endlessTotalStars }
     var endlessPlayed: Int { state.endlessPlayed }
     var endlessBestLevel: Int { state.endlessBestLevel }
+
+    // MARK: - Package B read accessors (MATCH 7-10)
+
+    static let maxChallengeHearts = 3
+    static let challengeHeartRefillInterval: TimeInterval = 30 * 60
+
+    /// Hearts, with the refill clock advanced to now first (1 heart
+    /// per 30 minutes while below max).
+    var challengeHearts: Int {
+        refillHearts(asOf: Date())
+        return state.challengeHearts
+    }
+
+    /// Whole minutes until the next heart refills, or nil when full.
+    var minutesUntilNextHeart: Int? {
+        refillHearts(asOf: Date())
+        guard state.challengeHearts < Self.maxChallengeHearts,
+              let refillAt = state.challengeHeartsRefillAt else { return nil }
+        return max(1, Int(ceil(refillAt.timeIntervalSince(Date()) / 60)))
+    }
+
+    var winStreak: Int { state.winStreak }
+    var bestWinStreak: Int { state.bestWinStreak }
+    var totalWins: Int { state.totalWins }
+    var lifetimeCoinsEarned: Int { state.lifetimeCoinsEarned }
+    var bestPours: [Int: Int] { state.bestPours }
+    var completedGallerySets: Set<Int> { state.completedGallerySets }
+
+    func bestPours(for level: Int) -> Int? { state.bestPours[level] }
+    func isGallerySetComplete(_ set: Int) -> Bool { state.completedGallerySets.contains(set) }
+
+    /// Artist level from lifetime XP (MATCH 9).
+    var artistLevel: Int { CoinRules.artistLevel(forXP: state.artistXP) }
 
     /// Next endless level to play: one past the highest completed.
     var nextEndlessNumber: Int { state.endlessBestLevel + 1 }
@@ -210,6 +264,204 @@ final class RetentionStore: ObservableObject {
         save()
     }
 
+    // MARK: - Challenge hearts (MATCH 7)
+
+    /// Advance the refill clock to `date`: +1 heart per 30 minutes
+    /// while below max. Driven by the lazy read (real time) and by
+    /// tests (controllable clock via this method).
+    func refillHearts(asOf date: Date) {
+        guard state.challengeHearts < Self.maxChallengeHearts else {
+            if state.challengeHeartsRefillAt != nil {
+                state.challengeHeartsRefillAt = nil
+                save()
+            }
+            return
+        }
+        guard let refillAt = state.challengeHeartsRefillAt else {
+            state.challengeHeartsRefillAt = date.addingTimeInterval(Self.challengeHeartRefillInterval)
+            save()
+            return
+        }
+        var hearts = state.challengeHearts
+        var next = refillAt
+        var changed = false
+        while hearts < Self.maxChallengeHearts && next <= date {
+            hearts += 1
+            next = next.addingTimeInterval(Self.challengeHeartRefillInterval)
+            changed = true
+        }
+        guard changed else { return }
+        state.challengeHearts = hearts
+        state.challengeHeartsRefillAt = hearts >= Self.maxChallengeHearts ? nil : next
+        save()
+    }
+
+    /// A rewarded ad grants +1 heart (up to max). Returns the new count.
+    /// When the refill timer was already running, it keeps running for
+    /// the next heart; it clears only at max.
+    @discardableResult
+    func grantChallengeHeart() -> Int {
+        refillHearts(asOf: Date())
+        guard state.challengeHearts < Self.maxChallengeHearts else { return state.challengeHearts }
+        state.challengeHearts += 1
+        if state.challengeHearts >= Self.maxChallengeHearts {
+            state.challengeHeartsRefillAt = nil
+        }
+        save()
+        return state.challengeHearts
+    }
+
+    /// A challenge loss costs 1 heart (if any remain) and breaks the
+    /// win streak. Normal levels cannot be lost, so only a challenge
+    /// loss resets the streak. When a heart is lost and no refill timer
+    /// is running, one starts (next heart in 30 minutes).
+    func noteChallengeLoss(asOf date: Date = Date()) {
+        refillHearts(asOf: date)
+        if state.challengeHearts > 0 {
+            state.challengeHearts -= 1
+        }
+        if state.challengeHearts < Self.maxChallengeHearts,
+           state.challengeHeartsRefillAt == nil {
+            state.challengeHeartsRefillAt = date.addingTimeInterval(Self.challengeHeartRefillInterval)
+        }
+        state.winStreak = 0
+        save()
+    }
+
+    // MARK: - Artist level-ups (MATCH 9)
+
+    /// Pay every unclaimed Artist level-up reward, in order. Coins are
+    /// 20 + 10 * newLevel; every 5th level ALSO grants the first unowned
+    /// cosmetic (or +50 coins when the collection is complete). Returns
+    /// one display line per level-up paid ("Artist Level 3! +50 coins").
+    /// Level-ups are paid once — `artistLevelRewardsPaidThrough` tracks it.
+    @discardableResult
+    func collectArtistLevelUps() -> [String] {
+        let level = CoinRules.artistLevel(forXP: state.artistXP)
+        var lines: [String] = []
+        while state.artistLevelRewardsPaidThrough < level {
+            let newLevel = state.artistLevelRewardsPaidThrough + 1
+            state.artistLevelRewardsPaidThrough = newLevel
+            let coins = CoinRules.artistLevelUpCoins(forLevel: newLevel)
+            earnCoins(coins)
+            var line = "Artist Level \(newLevel)! +\(coins) coins"
+            if newLevel % 5 == 0 {
+                if let first = Cosmetics.all.first(where: { !state.ownedCosmeticIDs.contains($0.id) }) {
+                    state.ownedCosmeticIDs.insert(first.id)
+                    line += " + \(first.name)"
+                } else {
+                    earnCoins(CoinRules.artistLevelMilestoneBonusCoins)
+                    line += " +\(CoinRules.artistLevelMilestoneBonusCoins) coins"
+                }
+            }
+            lines.append(line)
+        }
+        if !lines.isEmpty { save() }
+        return lines
+    }
+
+    // MARK: - Win settlement (MATCH 10)
+
+    /// The single settlement entry point for every win. Calls the
+    /// existing record methods internally (their signatures are unchanged
+    /// — tests use them), then streak/best-pours/chests/level-ups, and
+    /// returns the total coins paid plus display lines for the win
+    /// overlay (e.g. "+20 coins", "🏆 7-win streak", "Challenge chest!
+    /// +50 coins + Vintage Glass", "Artist Level 3! +50 coins").
+    /// A second daily completion pays 0 and says so.
+    func settleWin(mode: GameMode, stars: Int, poursUsed: Int) -> (coins: Int, lines: [String]) {
+        var coins = 0
+        var lines: [String] = []
+        switch mode {
+        case .ladder(let index):
+            let winCoins = recordLadderWin(stars: stars)
+            coins += winCoins
+            lines.append("+\(winCoins) coins")
+            noteWinStreak()
+            if let best = state.bestPours[index] {
+                state.bestPours[index] = min(best, poursUsed)
+            } else {
+                state.bestPours[index] = poursUsed
+            }
+            if state.winStreak >= 2 { lines.append("🏆 \(state.winStreak)-win streak") }
+            let kind = PaintLevelGenerator.kind(for: index)
+            if kind.isChallenge, !state.challengeChestsClaimed.contains(index) {
+                // Level 30 is both: it pays the challenge chest, not a
+                // second Masterpiece chest.
+                state.challengeChestsClaimed.insert(index)
+                let (chestCoins, granted) = openChest(
+                    coins: CoinRules.challengeChestCoins,
+                    bonusCoins: CoinRules.challengeChestBonusCoinsWhenCollectionComplete)
+                coins += chestCoins
+                lines.append("Challenge chest! +\(chestCoins) coins" + (granted.map { " + \($0.name)" } ?? ""))
+            } else if kind.isMasterpiece, !state.masterpieceChestsClaimed.contains(index) {
+                state.masterpieceChestsClaimed.insert(index)
+                let (chestCoins, granted) = openChest(
+                    coins: CoinRules.masterpieceChestCoins,
+                    bonusCoins: CoinRules.masterpieceChestBonusCoinsWhenCollectionComplete)
+                var total = chestCoins
+                var line = "Masterpiece chest! +\(chestCoins) coins" + (granted.map { " + \($0.name)" } ?? "")
+                if stars == 3 {
+                    earnCoins(CoinRules.masterpieceThreeStarBonus)
+                    total += CoinRules.masterpieceThreeStarBonus
+                    line += " · +\(CoinRules.masterpieceThreeStarBonus) 3-star bonus"
+                }
+                coins += total
+                lines.append(line)
+            }
+            if kind.isMasterpiece {
+                let set = PaintLevelGenerator.gallerySet(for: index)
+                if state.completedGallerySets.insert(set).inserted {
+                    lines.append("Gallery Set \(set + 1) complete!")
+                }
+            }
+        case .daily(let date):
+            let outcome = recordDailyWin(date: date, stars: stars)
+            if outcome.alreadyDone {
+                return (0, ["Already claimed today — no coins this time."])
+            }
+            coins += outcome.coinsEarned
+            lines.append("+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak")
+            if outcome.milestoneBonus > 0 {
+                lines.append("Streak milestone! +\(outcome.milestoneBonus) coins")
+            }
+            noteWinStreak()
+            if state.winStreak >= 2 { lines.append("🏆 \(state.winStreak)-win streak") }
+        case .endless(let number):
+            let winCoins = recordEndlessWin(number: number, stars: stars)
+            coins += winCoins
+            lines.append("+\(winCoins) coins · endless streak \(state.endlessCurrentStreak)")
+            noteWinStreak()
+            if state.winStreak >= 2 { lines.append("🏆 \(state.winStreak)-win streak") }
+        }
+        lines.append(contentsOf: collectArtistLevelUps())
+        save()
+        return (coins, lines)
+    }
+
+    /// Win streak: consecutive wins since the last challenge loss.
+    /// Every win (ladder/daily/endless) increments it; only a challenge
+    /// loss (noteChallengeLoss) resets it — normal levels cannot be lost.
+    private func noteWinStreak() {
+        state.winStreak += 1
+        state.totalWins += 1
+        state.bestWinStreak = max(state.bestWinStreak, state.winStreak)
+    }
+
+    /// A chest: base coins + the first unowned cosmetic in catalog
+    /// order, or base + bonus coins when the collection is complete.
+    /// Returns the coins paid and the cosmetic granted, if any.
+    private func openChest(coins baseCoins: Int, bonusCoins: Int) -> (coins: Int, cosmetic: Cosmetic?) {
+        if let first = Cosmetics.all.first(where: { !state.ownedCosmeticIDs.contains($0.id) }) {
+            state.ownedCosmeticIDs.insert(first.id)
+            earnCoins(baseCoins)
+            return (baseCoins, first)
+        }
+        let total = baseCoins + bonusCoins
+        earnCoins(total)
+        return (total, nil)
+    }
+
     // MARK: - Daily reward track (MATCH 2)
 
     /// One claim per calendar day; a missed day costs nothing — the track
@@ -279,7 +531,8 @@ final class RetentionStore: ObservableObject {
     // MARK: - Persistence
 
     /// Wipe all retention state back to a fresh install (coins, streaks,
-    /// reward track, shop ownership/equipment, endless records, XP).
+    /// reward track, shop ownership/equipment, endless records, XP,
+    /// challenge hearts, chests, Gallery sets, win streak, best pours).
     /// Used by the `--ui-reset` launch argument so UI tests start hermetic
     /// instead of inheriting whatever the smoke launches persisted.
     func resetAll() {

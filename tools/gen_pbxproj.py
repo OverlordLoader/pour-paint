@@ -55,6 +55,7 @@ SOURCES = [
     ("Game/Views/RewardTrackView.swift", "Views"),
     ("Game/Views/ShopView.swift", "Views"),
     ("Game/Views/EndlessView.swift", "Views"),
+    ("Game/Views/StatsView.swift", "Views"),
 ]
 
 # Sanity check: every referenced source file must exist on disk.

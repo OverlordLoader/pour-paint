@@ -11,6 +11,9 @@ struct GameView: View {
     @State private var showSettings = false
     @State private var showHintOffer = false
     @State private var showExtraPoursOffer = false
+    @State private var showHintRefill = false
+    @State private var showExtraPoursRefill = false
+    @State private var showNoHearts = false
     @State private var transitioning = false
     @State private var adMessage: String?
     @StateObject private var winSettlement = WinSettlement()
@@ -73,30 +76,29 @@ struct GameView: View {
                 }
                 .onAppear {
                     SoundManager.shared.enabled = ProgressStore.shared.soundEnabled
-                    // Settle the win through the retention layer. Ladder stars
-                    // are already recorded by the engine; coins/XP and the
-                    // daily/endless records live here, once per win. The text
-                    // goes through WinSettlement (a class) because the closure
+                    // Settle the win through the retention layer's single
+                    // entry point (MATCH 10). Ladder stars are already
+                    // recorded by the engine; coins, streak, chests and
+                    // level-ups live here, once per win. The lines go
+                    // through WinSettlement (a class) because the closure
                     // cannot mutate the view's @State from a struct capture.
-                    engine.onWin = { [weak winSettlement, mode] stars in
+                    engine.onWin = { [weak winSettlement, weak engine, mode] stars in
+                        guard let winSettlement, let engine else { return }
+                        let outcome = RetentionStore.shared.settleWin(
+                            mode: mode, stars: stars, poursUsed: engine.poursUsed)
+                        winSettlement.lines = outcome.lines
+                    }
+                    // MATCH 7 — a challenge fail costs 1 heart and breaks
+                    // the win streak, then shows the fail sheet.
+                    engine.onChallengeFailed = { [weak winSettlement] in
                         guard let winSettlement else { return }
-                        switch mode {
-                        case .ladder:
-                            let coins = RetentionStore.shared.recordLadderWin(stars: stars)
-                            winSettlement.text = "+\(coins) coins"
-                        case .daily(let date):
-                            let outcome = RetentionStore.shared.recordDailyWin(date: date, stars: stars)
-                            if outcome.alreadyDone {
-                                winSettlement.text = "Already claimed today"
-                            } else if outcome.milestoneBonus > 0 {
-                                winSettlement.text = "+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak! (+\(outcome.milestoneBonus) milestone)"
-                            } else {
-                                winSettlement.text = "+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak"
-                            }
-                        case .endless(let number):
-                            let coins = RetentionStore.shared.recordEndlessWin(number: number, stars: stars)
-                            winSettlement.text = "+\(coins) coins · streak \(RetentionStore.shared.endlessCurrentStreak)"
-                        }
+                        RetentionStore.shared.noteChallengeLoss()
+                        winSettlement.heartAdFailed = false
+                        winSettlement.challengeFailed = true
+                    }
+                    // MATCH 7 — entering a challenge level needs a heart.
+                    if engine.isChallenge && RetentionStore.shared.challengeHearts == 0 {
+                        showNoHearts = true
                     }
                     if scene == nil {
                         let s = PaintScene(size: playGeo.size, engine: engine)
@@ -106,15 +108,75 @@ struct GameView: View {
                         scene = s
                     }
                 }
+                // MATCH 7 — no hearts left on a challenge level: watch an
+                // ad for +1, or go back. Attached here (not the root) so
+                // it never competes with the root's payment alerts.
+                .alert("No Hearts", isPresented: $showNoHearts) {
+                    Button("Watch Ad for +1 Heart") {
+                        AdsManager.shared.showRewarded { earned in
+                            if earned {
+                                _ = retention.grantChallengeHeart()
+                            } else {
+                                adMessage = "No ad available — try again later."
+                            }
+                        }
+                    }
+                    Button("Back to Levels", role: .cancel) { returnToLevels() }
+                } message: {
+                    Text("No hearts — next heart in \(retention.minutesUntilNextHeart ?? 30) min. Watch an ad for +1 heart now, or play another level.")
+                }
+                // MATCH 12 — allowance refills, optional and never required.
+                .alert("Out of Hints", isPresented: $showHintRefill) {
+                    Button("Watch Ad for +1 Hint") {
+                        AdsManager.shared.showRewarded { earned in
+                            if earned {
+                                engine.refillHintAllowance()
+                            } else {
+                                adMessage = "No ad available — try again later."
+                            }
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Out of hints for this level — watch an ad for +1 hint (free, optional), or Undo/Restart for free.")
+                }
+                .alert("Out of +2 Pours", isPresented: $showExtraPoursRefill) {
+                    Button("Watch Ad for +1") {
+                        AdsManager.shared.showRewarded { earned in
+                            if earned {
+                                engine.refillExtraPoursAllowance()
+                            } else {
+                                adMessage = "No ad available — try again later."
+                            }
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Out of +2 pours for this level — watch an ad for +1 (free, optional), or Undo/Restart for free.")
+                }
             }
             PlaySidePanel(
                 engine: engine,
                 onUndo: { SoundManager.shared.play(.click); Haptics.tap(); engine.undo() },
-                onHint: { SoundManager.shared.play(.click); Haptics.tap(); showHintOffer = true },
+                onHint: {
+                    SoundManager.shared.play(.click)
+                    Haptics.tap()
+                    // MATCH 12 — no hint allowance left: offer a rewarded
+                    // refill instead of the payment sheet.
+                    if engine.hintsRemaining == 0 {
+                        showHintRefill = true
+                    } else {
+                        showHintOffer = true
+                    }
+                },
                 onExtraPours: {
                     SoundManager.shared.play(.click)
                     Haptics.tap()
-                    if store.extraPoursCount > 0 {
+                    // MATCH 12 — no +2 allowance left: offer a rewarded
+                    // refill instead of the payment sheet.
+                    if engine.extraPoursRemaining == 0 {
+                        showExtraPoursRefill = true
+                    } else if store.extraPoursCount > 0 {
                         useOwnedRefill()
                     } else {
                         showExtraPoursOffer = true
@@ -148,25 +210,33 @@ struct GameView: View {
             if won {
                 AdsManager.shared.recordLevelCompleted()
             } else {
-                winSettlement.text = ""
+                winSettlement.lines = []
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: Binding(get: { winSettlement.challengeFailed },
+                                    set: { winSettlement.challengeFailed = $0 })) {
+            challengeFailSheet
+        }
         .alert("Paint help", isPresented: Binding(get: { adMessage != nil }, set: { if !$0 { adMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(adMessage ?? "") }
         .alert("Reveal Next Band?", isPresented: $showHintOffer) {
             Button(store.removeAds ? "Reveal Hint" : "Watch Ad") {
+                // MATCH 12 — a hint costs 1 allowance in addition to the
+                // payment (ad or coins). Consume it up front; the hint
+                // itself still reveals even if no ad was available.
+                guard engine.useHintAllowance() else { showHintRefill = true; return }
                 AdsManager.shared.showRewarded { _ in
-                    // Graceful offline: the hint still reveals if no ad
-                    // was available, and it always counts against stars.
                     _ = engine.revealHint()
                 }
             }
             Button("Hint — 15 coins (\(retention.coins))") {
+                guard engine.useHintAllowance() else { showHintRefill = true; return }
                 if retention.spendCoins(CoinRules.hintCost) {
                     _ = engine.revealHint()
                 } else {
+                    engine.refillHintAllowance()
                     adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
                 }
             }
@@ -178,15 +248,23 @@ struct GameView: View {
         }
         .alert("No Extra Pours", isPresented: $showExtraPoursOffer) {
             Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
+                // MATCH 12 — +2 costs 1 allowance in addition to the
+                // payment. Refund it when no reward was earned.
+                guard engine.useExtraPoursAllowance() else { showExtraPoursRefill = true; return }
                 AdsManager.shared.showRewarded { earned in
                     if earned { engine.addPours(2) }
-                    else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
+                    else {
+                        engine.refillExtraPoursAllowance()
+                        adMessage = "No reward was earned. You can always Undo or Restart for free."
+                    }
                 }
             }
             Button("+2 Pours — 20 coins (\(retention.coins))") {
+                guard engine.useExtraPoursAllowance() else { showExtraPoursRefill = true; return }
                 if retention.spendCoins(CoinRules.extraPoursCost) {
                     engine.addPours(2)
                 } else {
+                    engine.refillExtraPoursAllowance()
                     adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
                 }
             }
@@ -214,9 +292,11 @@ struct GameView: View {
 
     private func useOwnedRefill() {
         guard !engine.busy, engine.canAddPours(StoreManager.poursPerRefill) else { return }
+        guard engine.useExtraPoursAllowance() else { showExtraPoursRefill = true; return }
         if store.consumeExtraPours() {
             engine.addPours(StoreManager.poursPerRefill)
         } else {
+            engine.refillExtraPoursAllowance()
             adMessage = store.lastError ?? "Your refill could not be used. Please open Settings and retry."
         }
     }
@@ -246,6 +326,12 @@ struct GameView: View {
                 Text("\(engine.canvas.count)/\(engine.level.target.count) bands · \(engine.poursUsed) pours · Par \(engine.par)")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.7))
+                if engine.isChallenge {
+                    Text("♥ \(retention.challengeHearts) hearts · \(engine.poursUsed)/\(engine.pourLimit) pours")
+                        .font(.caption.bold())
+                        .foregroundColor(.red.opacity(0.9))
+                        .accessibilityIdentifier("challenge-hearts")
+                }
             }
             Spacer()
             Button {
@@ -266,6 +352,70 @@ struct GameView: View {
         .padding(.top, 8)
     }
 
+    // MARK: - Challenge fail sheet (MATCH 7)
+
+    /// "Challenge failed — out of pours." Retry is free — it costs no
+    /// extra heart beyond the one lost on the fail. With 0 hearts left,
+    /// Retry is replaced by the refill offer (ad +1, or wait for the
+    /// timer); the sheet stays up so the Retry button appears as soon as
+    /// a heart lands.
+    private var challengeFailSheet: some View {
+        NavigationStack {
+            ZStack {
+                Color(hex: 0x2B1B4D).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    Text("Challenge failed — out of pours.")
+                        .font(.title3.bold())
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                    Text("You lost 1 heart. \(retention.challengeHearts) \(retention.challengeHearts == 1 ? "heart" : "hearts") left.")
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.75))
+                        .multilineTextAlignment(.center)
+                    VStack(spacing: 12) {
+                        if retention.challengeHearts > 0 {
+                            Button("Retry") {
+                                winSettlement.challengeFailed = false
+                                engine.restart()
+                            }
+                            .buttonStyle(WinButtonStyle(primary: true))
+                            Text("Retry is free — no extra heart.")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.6))
+                        } else {
+                            Button("Watch Ad for +1 Heart") {
+                                AdsManager.shared.showRewarded { earned in
+                                    if earned {
+                                        _ = retention.grantChallengeHeart()
+                                    } else {
+                                        winSettlement.heartAdFailed = true
+                                    }
+                                }
+                            }
+                            .buttonStyle(WinButtonStyle(primary: true))
+                            if winSettlement.heartAdFailed {
+                                Text("No ad available — try again later.")
+                                    .font(.caption)
+                                    .foregroundColor(.orange)
+                            }
+                            Text("Next heart in \(retention.minutesUntilNextHeart ?? 30) min.")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.6))
+                        }
+                        Button("Leave") {
+                            winSettlement.challengeFailed = false
+                            returnToLevels()
+                        }
+                        .buttonStyle(WinButtonStyle())
+                    }
+                }
+                .padding(28)
+            }
+            .navigationTitle("Challenge Failed")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
     // MARK: - Win overlay
 
     private var winOverlay: some View {
@@ -284,11 +434,19 @@ struct GameView: View {
                 }
                 Text("Pours: \(engine.poursUsed) · Par: \(engine.par)")
                     .foregroundColor(.white.opacity(0.8))
-                if !winSettlement.text.isEmpty {
-                    Text(winSettlement.text)
-                        .font(.headline)
-                        .foregroundColor(Color(hex: 0xFFD60A))
-                        .accessibilityIdentifier("win-coins")
+                if !winSettlement.lines.isEmpty {
+                    VStack(spacing: 4) {
+                        Text(winSettlement.lines[0])
+                            .font(.headline)
+                            .foregroundColor(Color(hex: 0xFFD60A))
+                        ForEach(Array(winSettlement.lines.dropFirst().enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.subheadline)
+                                .foregroundColor(.white.opacity(0.85))
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .accessibilityIdentifier("win-coins")
                 }
                 VStack(spacing: 12) {
                     Button("Replay") { engine.restart() }
@@ -335,9 +493,11 @@ struct WinButtonStyle: ButtonStyle {
     }
 }
 
-/// Holds the win-settlement line ("+20 coins · 3-day streak") so the
-/// engine's onWin closure — which cannot mutate a struct view's @State —
-/// can still update the live win overlay.
+/// Holds the win-settlement lines (and the challenge-fail sheet state)
+/// so the engine's onWin/onChallengeFailed closures — which cannot mutate
+/// a struct view's @State — can still update the live overlays.
 final class WinSettlement: ObservableObject {
-    @Published var text = ""
+    @Published var lines: [String] = []
+    @Published var challengeFailed = false
+    @Published var heartAdFailed = false
 }

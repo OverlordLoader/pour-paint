@@ -95,7 +95,10 @@ def main():
         time.sleep(8)
         capture_settled(device_id, OUTPUT / "startup.png")
         proof["gameplay_screens"] = []
-        for level in [0, 49]:
+        # Package B: level 47 (index 46) is the 2-row tray proof — a
+        # verified 6-supply level from the deterministic generator, so
+        # the tray must render two rows of three.
+        for level in [0, 46, 49]:
             run("xcrun", "simctl", "terminate", device_id, bundle)
             launch = run("xcrun", "simctl", "launch", device_id, bundle,
                          "--smoke-level", str(level)).strip()
@@ -129,6 +132,10 @@ def main():
             ("shop", ["--smoke-shop"], "shop.png"),
             ("endless", ["--smoke-unlock-all", "--smoke-endless"], "endless.png"),
             ("endless-game", ["--smoke-unlock-all", "--smoke-endless-game"], "endless-game.png"),
+            # Package B: Artist Stats screen + the challenge HUD (level 15
+            # is a challenge level; hearts start full on a fresh sim).
+            ("stats", ["--smoke-stats"], "stats.png"),
+            ("challenge-15", ["--smoke-level", "14"], "challenge-15.png"),
         ]
         for name, args, filename in retention:
             run("xcrun", "simctl", "terminate", device_id, bundle)

@@ -9,6 +9,7 @@ enum Route: Hashable {
     case shop
     case endlessHub
     case endlessGame(Int)
+    case stats
 }
 
 struct ContentView: View {
@@ -48,6 +49,8 @@ struct ContentView: View {
             _path = State(initialValue: [.levels, .endlessHub])
         } else if args.contains("--smoke-endless-game") {
             _path = State(initialValue: [.levels, .endlessGame(1)])
+        } else if args.contains("--smoke-stats") {
+            _path = State(initialValue: [.stats])
         }
         #endif
     }
@@ -143,6 +146,16 @@ struct ContentView: View {
                             }
                             .accessibilityLabel("7-Day Rewards")
                             Button {
+                                SoundManager.shared.play(.click)
+                                Haptics.tap()
+                                path.append(.stats)
+                            } label: {
+                                Image(systemName: "chart.bar.fill")
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            .accessibilityLabel("Artist Stats")
+                            .accessibilityIdentifier("home-stats")
+                            Button {
                                 toggleSound()
                             } label: {
                                 Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
@@ -179,7 +192,7 @@ struct ContentView: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .levels:
-                    LevelSelectView()
+                    LevelSelectView(onPlayLevel: { i in path.append(.game(i)) })
                 case .game(let i):
                     GameView(levelIndex: i,
                              onNext: i + 1 < PaintLevelGenerator.totalLevels
@@ -203,6 +216,8 @@ struct ContentView: View {
                              onNext: { path = [.levels, .endlessGame(n + 1)] },
                              onLevels: { path = [.levels, .endlessHub] })
                         .id("endless-\(n)")
+                case .stats:
+                    StatsView()
                 }
             }
             .sheet(isPresented: $showHowTo) { howToSheet }

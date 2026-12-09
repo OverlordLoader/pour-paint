@@ -183,9 +183,11 @@ final class PaintScene: SKScene {
         guard let engine else { return }
         let topLimit = size.height - 58
         let n = engine.level.supplyColors.count
-        let rows = n <= 6 ? 1 : 2
+        let rows = n <= 5 ? 1 : 2
         let cols = (n + rows - 1) / rows
-        // Tray: one row to six supplies, two rows beyond (up to ten).
+        // Tray: one row to five supplies, two rows at six and beyond
+        // (six supplies = two rows of three, per the design review's
+        // advanced layout).
         let imageSize: CGFloat = rows == 1 ? 56 : 44
         let pillH: CGFloat = rows == 1 ? 14 : 12
         let nodeH = imageSize + pillH
@@ -244,7 +246,7 @@ final class PaintScene: SKScene {
         guard let engine else { return }
         let strip = SKNode()
         let n = engine.level.supplyColors.count
-        let rows = n <= 6 ? 1 : 2
+        let rows = n <= 5 ? 1 : 2
         let imageSize: CGFloat = rows == 1 ? 56 : 44
         let pillH: CGFloat = rows == 1 ? 14 : 12
         let trayH: CGFloat = rows == 1 ? imageSize + pillH : (imageSize + pillH) * 2 + 8

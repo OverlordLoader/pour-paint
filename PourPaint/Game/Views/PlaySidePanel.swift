@@ -31,6 +31,7 @@ struct PlaySidePanel: View {
                 questCard
                 nextCard
                 streakRow
+                artistRow
                 coinsRow
                 controlsRow
                 galleryRow
@@ -68,10 +69,22 @@ struct PlaySidePanel: View {
                 .foregroundColor(.white.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-            if !engine.hintText.isEmpty {
+            if let stuck = engine.stuckReason, !engine.isChallenge {
+                // MATCH 11 — stuck means "must undo", never "must pay".
+                // On challenge levels the fail state pre-empts this.
+                Text(stuck)
+                    .font(.caption.bold())
+                    .foregroundColor(.orange)
+            } else if !engine.hintText.isEmpty {
                 Text(engine.hintText)
                     .font(.caption)
                     .foregroundColor(Color(hex: 0xFFD60A))
+            } else if engine.isChallenge && !engine.canvas.isEmpty {
+                // +2 pours are disabled on challenge levels (MATCH 7):
+                // the canvas is the binding constraint.
+                Text("Challenge: the canvas is the limit — no extra pours.")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.75))
             } else if engine.outOfPours {
                 // Soft milestone, not a fail state: the standard pours are
                 // used up, but the level never blocks — keep pouring or
@@ -161,15 +174,44 @@ struct PlaySidePanel: View {
         .padding(.horizontal, 4)
     }
 
-    private var coinsRow: some View {
-        HStack(spacing: 8) {
-            CoinPill(coins: retention.coins)
-            Spacer()
-            Text("Hint \(CoinRules.hintCost) · +2 \(CoinRules.extraPoursCost)")
+    // MARK: - Artist level (MATCH 9)
+
+    /// One compact row: level + XP progress bar. No new section, no
+    /// extra height beyond this single row.
+    private var artistRow: some View {
+        HStack(spacing: 6) {
+            Text("Artist Lv \(retention.artistLevel)")
+                .font(.callout.bold())
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            ProgressView(
+                value: Double(CoinRules.xpIntoLevel(forXP: retention.artistXP)),
+                total: Double(100 * retention.artistLevel)
+            )
+            .tint(Color(hex: 0xFF5FD2))
+            .frame(height: 6)
+            Text("\(CoinRules.xpIntoLevel(forXP: retention.artistXP))/\(100 * retention.artistLevel) XP")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.6))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var coinsRow: some View {
+        HStack(spacing: 8) {
+            CoinPill(coins: retention.coins)
+            Spacer()
+            // MATCH 12 — remaining per-attempt allowances, one line.
+            Text(engine.isChallenge
+                 ? "Hint \(CoinRules.hintCost) (\(engine.hintsRemaining) left) · +2 off"
+                 : "Hint \(CoinRules.hintCost) (\(engine.hintsRemaining) left) · +2 \(CoinRules.extraPoursCost) (\(engine.extraPoursRemaining) left)")
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.6))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 4)
     }
@@ -262,9 +304,11 @@ struct PlaySidePanel: View {
     }
 
     /// Extra Pours: uses an owned refill (+2 pours), or offers a rewarded
-    /// ad / the store when empty. Never a dead button.
+    /// ad / the store when empty. Never a dead button. Disabled on
+    /// challenge levels (MATCH 7): the canvas is the binding constraint,
+    /// so +2 would do nothing.
     private var extraPoursPanelButton: some View {
-        let disabled = engine.busy || engine.won
+        let disabled = engine.busy || engine.won || engine.isChallenge
         return Button(action: onExtraPours) {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 4) {
@@ -308,6 +352,23 @@ struct GallerySheet: View {
         (0..<PaintLevelGenerator.totalLevels).filter { progress.stars(for: $0) > 0 }
     }
 
+    private func galleryCell(_ index: Int) -> some View {
+        let level = PaintLevelGenerator.generate(index: index)
+        return VStack(spacing: 4) {
+            MiniPaintTube(colors: level.target,
+                          style: retention.equippedTubeStyle,
+                          finish: retention.equippedFinish,
+                          tubeWidth: 44, bandHeight: 12)
+            Text("Level \(index + 1)")
+                .font(.caption2.bold())
+                .foregroundColor(.white)
+            StarRow(stars: progress.stars(for: index))
+        }
+        .padding(8)
+        .background(Color.white.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -327,22 +388,40 @@ struct GallerySheet: View {
                         }
                         .padding(24)
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 12) {
-                            ForEach(completed, id: \.self) { index in
-                                let level = PaintLevelGenerator.generate(index: index)
-                                VStack(spacing: 4) {
-                                    MiniPaintTube(colors: level.target,
-                                                  style: retention.equippedTubeStyle,
-                                                  finish: retention.equippedFinish,
-                                                  tubeWidth: 44, bandHeight: 12)
-                                    Text("Level \(index + 1)")
-                                        .font(.caption2.bold())
-                                        .foregroundColor(.white)
-                                    StarRow(stars: progress.stars(for: index))
+                        // MATCH 8 — paintings grouped under their Gallery
+                        // set headers ("Set 1 · Levels 1–10", ...), with a
+                        // completed checkmark when the set's Masterpiece
+                        // finale was won. Data display on the existing
+                        // sheet, not the Package D Gallery-as-place.
+                        VStack(alignment: .leading, spacing: 16) {
+                            ForEach(0..<5, id: \.self) { set in
+                                let setLevels = completed.filter { PaintLevelGenerator.gallerySet(for: $0) == set }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 6) {
+                                        Text("Set \(set + 1) · Levels \(set * 10 + 1)–\(set * 10 + 10)")
+                                            .font(.subheadline.bold())
+                                            .foregroundColor(.white)
+                                        if retention.isGallerySetComplete(set) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .foregroundColor(.green)
+                                        }
+                                        Spacer()
+                                        Text("\(setLevels.count)/10")
+                                            .font(.caption)
+                                            .foregroundColor(.white.opacity(0.6))
+                                    }
+                                    if setLevels.isEmpty {
+                                        Text("No paintings in this set yet.")
+                                            .font(.caption)
+                                            .foregroundColor(.white.opacity(0.6))
+                                    } else {
+                                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 12) {
+                                            ForEach(setLevels, id: \.self) { index in
+                                                galleryCell(index)
+                                            }
+                                        }
+                                    }
                                 }
-                                .padding(8)
-                                .background(Color.white.opacity(0.12))
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
                             }
                         }
                         .padding()
