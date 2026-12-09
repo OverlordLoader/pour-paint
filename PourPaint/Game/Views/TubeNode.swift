@@ -238,7 +238,7 @@ final class TubeNode: BoardTubeNode {
 
     func setSelected(_ selected: Bool) {
         removeAction(forKey: "lift")
-        let lift = SKAction.moveTo(y: home.y + (selected ? 16 : 0), duration: 0.18)
+        let lift = SKAction.moveTo(y: homePosition.y + (selected ? 16 : 0), duration: 0.18)
         lift.timingMode = .easeInEaseOut
         run(lift, withKey: "lift")
         glowNode.removeAction(forKey: "glowfade")
