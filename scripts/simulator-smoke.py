@@ -18,6 +18,26 @@ def run(*args):
     return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT)
 
 
+def capture(device_id, path):
+    """Screenshot, then rotate to the app's landscape orientation.
+
+    The simulator boots in portrait, and a landscape-only app renders
+    rotated 90 degrees CCW inside the portrait framebuffer — so a raw
+    simctl capture is a sideways 750x1334 file. Rotating the capture 90
+    degrees CCW (sips -r -90) yields the true 1334x750 landscape frame
+    the player sees holding the phone sideways. The pixels are the real
+    render; only the file orientation is corrected.
+    """
+    run("xcrun", "simctl", "io", device_id, "screenshot", str(path))
+    run("sips", "-r", "-90", str(path))
+    with path.open("rb") as file:
+        header = file.read(33)
+    width = int.from_bytes(header[16:20], "big")
+    height = int.from_bytes(header[20:24], "big")
+    if (width, height) != (1334, 750):
+        raise RuntimeError(f"Landscape screenshot {path} came out {width}x{height}")
+
+
 def main():
     OUTPUT.mkdir(exist_ok=True)
     proof = {"status": "started", "scope": "native compile, simulator screens and scene integration",
@@ -58,7 +78,7 @@ def main():
         run("xcrun", "simctl", "install", device_id, str(app))
         proof["launch"] = run("xcrun", "simctl", "launch", device_id, bundle).strip()
         time.sleep(8)
-        run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "startup.png"))
+        capture(device_id, OUTPUT / "startup.png")
         proof["gameplay_screens"] = []
         for level in [0, 49]:
             run("xcrun", "simctl", "terminate", device_id, bundle)
@@ -68,7 +88,7 @@ def main():
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError("Game exited before gameplay screenshot")
             filename = f"level-{level + 1}.png"
-            run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / filename))
+            capture(device_id, OUTPUT / filename)
             proof["gameplay_screens"].append({"level": level + 1, "launch": launch,
                                               "screenshot": filename, "process_alive": True})
         # Package A retention screens: daily, reward track, shop, endless.
@@ -92,10 +112,10 @@ def main():
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError(f"Game exited before {name} screenshot")
             shot = OUTPUT / filename
-            run("xcrun", "simctl", "io", device_id, "screenshot", str(shot))
+            capture(device_id, shot)
             if shot.stat().st_size < 100_000:
                 time.sleep(5)
-                run("xcrun", "simctl", "io", device_id, "screenshot", str(shot))
+                capture(device_id, shot)
             proof["retention_screens"].append({"screen": name, "launch": launch,
                                                "screenshot": filename, "process_alive": True})
         run("xcrun", "simctl", "terminate", device_id, bundle)
@@ -108,7 +128,7 @@ def main():
             time.sleep(1)
         result = json.loads(result_file.read_text())
         (OUTPUT / "scene-regression.json").write_text(json.dumps(result, indent=2))
-        run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / "win.png"))
+        capture(device_id, OUTPUT / "win.png")
         proof["scene_integration"] = result
         proof.update(status="scene_integration_passed", bundle_id=bundle, simulator=device["name"])
         subprocess.run(["python3", "scripts/prepare-ui-tests.py"], check=True)

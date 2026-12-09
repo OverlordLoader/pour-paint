@@ -22,7 +22,7 @@ struct DailyView: View {
                 // Landscape: painting + play on the left, week strip and
                 // rewards link on the right, instead of one tall column.
                 HStack(alignment: .top, spacing: 20) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 12) {
                         header
                         targetCard
                         playButton
@@ -76,7 +76,7 @@ struct DailyView: View {
     }
 
     private var targetCard: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             HStack {
                 Text("TODAY'S PAINTING")
                     .font(.caption.bold())
@@ -90,7 +90,10 @@ struct DailyView: View {
                 MiniPaintTube(colors: todaysLevel.target,
                               style: retention.equippedTubeStyle,
                               finish: retention.equippedFinish,
-                              tubeWidth: 64, bandHeight: 26, showNumbers: true)
+                              // Band 18pt: the 5-band tube + stats + coin
+                              // row + Play button must fit the 375pt height
+                              // at first paint (26pt pushed Play below it).
+                              tubeWidth: 64, bandHeight: 18, showNumbers: true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(todaysLevel.target.count) bands")
                         .font(.headline)
@@ -133,7 +136,7 @@ struct DailyView: View {
                     .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.6))
             }
         }
-        .padding(16)
+        .padding(12)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
@@ -190,7 +193,7 @@ struct DailyView: View {
             }
             .foregroundColor(Color(hex: 0x2B1B4D))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
+            .padding(.vertical, 12)
             .background(Color(hex: 0xFFD60A))
             .clipShape(RoundedRectangle(cornerRadius: 20))
         }

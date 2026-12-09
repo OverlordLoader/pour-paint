@@ -40,6 +40,10 @@ struct ShopView: View {
                         Text("Paint Finishes").tag(2)
                     }
                     .pickerStyle(.segmented)
+                    // Dark scheme: the default light-scheme segmented
+                    // control renders unselected labels near-black on the
+                    // dark background; dark keeps them light and readable.
+                    .colorScheme(.dark)
                     shopSection(title: sectionTitle, items: sectionItems)
                     Text("Everything here is bought with coins you earn by playing. No gems, no real money, no ads to unlock a style.")
                         .font(.caption)

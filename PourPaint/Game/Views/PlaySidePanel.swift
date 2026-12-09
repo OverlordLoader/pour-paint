@@ -20,15 +20,19 @@ struct PlaySidePanel: View {
     var onRestart: () -> Void
 
     var body: some View {
+        // The panel must fit the 375pt landscape height at first paint:
+        // the 2x2 control grid pushed the second row below the fold, so
+        // the controls are one row of four. ScrollView stays as a safety
+        // net for larger text sizes, not as the layout.
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 questCard
                 nextCard
                 streakRow
                 coinsRow
-                controlsGrid
+                controlsRow
             }
-            .padding(10)
+            .padding(8)
         }
         .frame(width: 188)
         .background(Color(hex: 0x241640))
@@ -53,9 +57,11 @@ struct PlaySidePanel: View {
                 total: Double(max(engine.level.target.count, 1))
             )
             .tint(Color(hex: 0xFFD60A))
-            Text("\(engine.canvas.count)/\(engine.level.target.count) bands · \(engine.poursLeft) pours left · Par \(engine.par)")
+            Text("\(engine.canvas.count)/\(engine.level.target.count) bands · \(engine.poursLeft) left · Par \(engine.par)")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             if !engine.hintText.isEmpty {
                 Text(engine.hintText)
                     .font(.caption)
@@ -75,7 +81,7 @@ struct PlaySidePanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(8)
         .background(Color.white.opacity(0.10))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
@@ -103,7 +109,7 @@ struct PlaySidePanel: View {
                 .foregroundColor(.white.opacity(0.75))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(8)
         .background(Color.white.opacity(0.10))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
@@ -129,12 +135,15 @@ struct PlaySidePanel: View {
             Image(systemName: "flame.fill")
                 .foregroundColor(.orange)
             Text("\(retention.dailyStreak)-day streak")
-                .font(.subheadline.bold())
+                .font(.callout.bold())
                 .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             Spacer()
             Text("best \(retention.dailyBestStreak)")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.6))
+                .lineLimit(1)
         }
         .padding(.horizontal, 4)
     }
@@ -146,25 +155,27 @@ struct PlaySidePanel: View {
             Text("Hint \(CoinRules.hintCost) · +2 \(CoinRules.extraPoursCost)")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.6))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .padding(.horizontal, 4)
     }
 
     // MARK: - Controls
 
-    private var controlsGrid: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                panelButton(icon: "arrow.uturn.backward", label: "Undo",
-                            disabled: !engine.canUndo, action: onUndo)
-                panelButton(icon: "lightbulb.fill", label: "Hint",
-                            disabled: engine.busy || engine.won, action: onHint)
-            }
-            HStack(spacing: 8) {
-                extraPoursPanelButton
-                panelButton(icon: "arrow.counterclockwise", label: "Restart",
-                            disabled: engine.busy || engine.won, action: onRestart)
-            }
+    /// One row of four: the 2x2 grid was 112pt tall and pushed the second
+    /// row below the 375pt fold. Labels stay (the costs are in the coins
+    /// row above), "+2" is the extra-pours refill with its owned-count
+    /// badge.
+    private var controlsRow: some View {
+        HStack(spacing: 6) {
+            panelButton(icon: "arrow.uturn.backward", label: "Undo",
+                        disabled: !engine.canUndo, action: onUndo)
+            panelButton(icon: "lightbulb.fill", label: "Hint",
+                        disabled: engine.busy || engine.won, action: onHint)
+            extraPoursPanelButton
+            panelButton(icon: "arrow.counterclockwise", label: "Restart",
+                        disabled: engine.busy || engine.won, action: onRestart)
         }
     }
 
@@ -173,7 +184,10 @@ struct PlaySidePanel: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon).font(.title3.bold())
-                Text(label).font(.caption.bold())
+                Text(label)
+                    .font(.caption.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .foregroundColor(.white)
             .frame(maxWidth: .infinity, minHeight: 52)
@@ -192,7 +206,10 @@ struct PlaySidePanel: View {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 4) {
                     Image(systemName: "drop.fill").font(.title3.bold())
-                    Text("+2 Pours").font(.caption.bold())
+                    Text("+2")
+                        .font(.caption.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity, minHeight: 52)

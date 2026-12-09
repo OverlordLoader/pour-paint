@@ -15,16 +15,16 @@ struct RewardTrackView: View {
         ZStack {
             RetentionBackground(background: retention.equippedBackground)
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: 12) {
                     header
                     // Landscape: days 1-4 left, days 5-7 + note right.
                     HStack(alignment: .top, spacing: 14) {
-                        VStack(spacing: 10) {
+                        VStack(spacing: 8) {
                             ForEach(1...4, id: \.self) { day in
                                 dayRow(day)
                             }
                         }
-                        VStack(spacing: 10) {
+                        VStack(spacing: 8) {
                             ForEach(5...7, id: \.self) { day in
                                 dayRow(day)
                             }
@@ -54,17 +54,24 @@ struct RewardTrackView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "gift.fill")
-                .font(.system(size: 40))
-                .foregroundColor(Color(hex: 0xFFD60A))
-            Text("Claim one gift a day.")
-                .font(.headline)
-                .foregroundColor(.white)
-            Text("Day 7 is a chest: 100 coins + a cosmetic. Miss a day and the track just waits — nothing is lost.")
+        // Compact: the tall icon + two-line subtitle pushed day 4 and the
+        // day-7 chest below the 375pt fold. All 7 days must read at first
+        // paint, so the header is one icon row + one short line.
+        VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                Image(systemName: "gift.fill")
+                    .font(.system(size: 28))
+                    .foregroundColor(Color(hex: 0xFFD60A))
+                Text("Claim one gift a day.")
+                    .font(.headline)
+                    .foregroundColor(.white)
+            }
+            Text("Day 7 is a chest: 100 coins + a cosmetic. Miss a day and nothing is lost.")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.75))
                 .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .padding(.top, 4)
     }
@@ -88,18 +95,18 @@ struct RewardTrackView: View {
                 ZStack {
                     Circle()
                         .fill(Color(hex: 0xFFD60A))
-                        .frame(width: 52, height: 52)
+                        .frame(width: 44, height: 44)
                     Image(systemName: "gift.fill")
-                        .font(.title2)
+                        .font(.title3)
                         .foregroundColor(Color(hex: 0x2B1B4D))
                 }
             } else {
                 // Coin disc, not "Day N" text: the old label duplicated the
                 // title beside it and the two ran together ("Day 3Day 3").
                 Text("C")
-                    .font(.system(size: 24, weight: .black))
+                    .font(.system(size: 20, weight: .black))
                     .foregroundColor(Color(hex: 0x2B1B4D))
-                    .frame(width: 52, height: 52)
+                    .frame(width: 44, height: 44)
                     .background(Color(hex: 0xFFD60A))
                     .clipShape(Circle())
             }
@@ -143,7 +150,8 @@ struct RewardTrackView: View {
                     .accessibilityIdentifier("reward-day-\(day)-locked")
             }
         }
-        .padding(12)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
         .background(day == 7
                     ? Color(hex: 0xFFD60A).opacity(0.16)
                     : Color.white.opacity(isCurrent ? 0.18 : 0.08))

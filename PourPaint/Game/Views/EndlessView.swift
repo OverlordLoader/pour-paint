@@ -63,12 +63,12 @@ struct EndlessView: View {
     private var header: some View {
         VStack(spacing: 6) {
             Image(systemName: "infinity")
-                .font(.system(size: 40))
+                .font(.system(size: 32))
                 .foregroundColor(Color(hex: 0xFFD60A))
             Text("The paintings never end.")
                 .font(.headline)
                 .foregroundColor(.white)
-            Text("Every endless level is generated fresh and certified solvable — same level for everyone who reaches that number.")
+            Text("Generated fresh and certified solvable — the same level for everyone at that number.")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.75))
                 .multilineTextAlignment(.center)
@@ -94,14 +94,14 @@ struct EndlessView: View {
                 .font(.title2)
                 .foregroundColor(color)
             Text(value)
-                .font(.largeTitle.bold())
+                .font(.title.bold())
                 .foregroundColor(.white)
             Text(label)
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.7))
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
+        .padding(.vertical, 10)
         .background(Color.white.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 18))
     }
@@ -115,7 +115,9 @@ struct EndlessView: View {
                 MiniPaintTube(colors: nextLevel.target,
                               style: retention.equippedTubeStyle,
                               finish: retention.equippedFinish,
-                              tubeWidth: 64, bandHeight: 26, showNumbers: true)
+                              // Band 20pt: the 6-band card + Play button
+                              // must fit the 375pt height at first paint.
+                              tubeWidth: 64, bandHeight: 20, showNumbers: true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(nextLevel.target.count) bands")
                         .font(.headline)
@@ -139,7 +141,7 @@ struct EndlessView: View {
                 Spacer()
             }
         }
-        .padding(16)
+        .padding(12)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
@@ -154,7 +156,7 @@ struct EndlessView: View {
             }
             .foregroundColor(Color(hex: 0x2B1B4D))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
+            .padding(.vertical, 12)
             .background(Color(hex: 0xFFD60A))
             .clipShape(RoundedRectangle(cornerRadius: 20))
         }
