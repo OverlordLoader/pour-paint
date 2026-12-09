@@ -163,8 +163,8 @@ func utcDate(_ string: String) -> Date {
                 .appendingPathComponent("retention-\(UUID().uuidString).json")
         }
 
-        // Catalog sizes: 10 tube styles, 7 backgrounds, 4 finishes.
-        precondition(Cosmetics.tubeStyles.count == 10)
+        // Catalog sizes: 9 tube styles (8+ required), 7 backgrounds, 4 finishes.
+        precondition(Cosmetics.tubeStyles.count == 9)
         precondition(Cosmetics.backgrounds.count == 7)
         precondition(Cosmetics.finishes.count == 4)
         precondition(Cosmetics.finishes.map(\.id) == ["finish-glossy", "finish-matte", "finish-glitter", "finish-neon"])
