@@ -22,6 +22,14 @@ struct ContentView: View {
     init() {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
+        // Hermetic UI tests: the smoke launches run first on the same
+        // simulator and persist state (UserDefaults + retention file) —
+        // --smoke-unlock-all left level 50 "won", so the endless-locked
+        // assertion failed. Reset first, before any smoke handling.
+        if args.contains("--ui-reset") {
+            ProgressStore.shared.resetAll()
+            RetentionStore.shared.resetAll()
+        }
         if args.contains("--smoke-unlock-all") {
             ProgressStore.shared.debugUnlockAll()
         }
@@ -72,7 +80,7 @@ struct ContentView: View {
                                     .foregroundColor(.white)
                                 Text(retention.isDailyDone()
                                      ? "Done today · \(retention.dailyStreak)-day streak"
-                                     : "\(DailyPuzzle.displayDate(for: Date())) · \(retention.dailyStreak)-day streak")
+                                     : "\(DailyPuzzle.shortDisplayDate(for: Date())) · \(retention.dailyStreak)-day streak")
                                     .font(.caption)
                                     .foregroundColor(.white.opacity(0.75))
                             }

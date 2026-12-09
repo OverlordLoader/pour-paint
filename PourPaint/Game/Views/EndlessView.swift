@@ -119,11 +119,16 @@ struct EndlessView: View {
                     Text("Par \(nextLevel.par) · \(nextLevel.pourLimit) pours")
                         .font(.subheadline)
                         .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.75))
-                    Label("+\(CoinRules.coinsForWin(stars: 3)) coins for a 3-star finish",
-                          systemImage: "dollarsign.circle.fill")
-                        .font(.caption.bold())
-                        .foregroundColor(Color(hex: 0x8A5A00))
                 }
+                Spacer()
+            }
+            // Full-width row: in the narrow column this wrapped mid-phrase
+            // ("+20 coins for a 3-" / "star finish").
+            HStack {
+                Label("+\(CoinRules.coinsForWin(stars: 3)) coins for a 3-star finish",
+                      systemImage: "dollarsign.circle.fill")
+                    .font(.caption.bold())
+                    .foregroundColor(Color(hex: 0x8A5A00))
                 Spacer()
             }
         }

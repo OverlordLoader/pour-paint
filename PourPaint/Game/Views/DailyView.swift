@@ -93,16 +93,21 @@ struct DailyView: View {
                     Text("Par \(todaysLevel.par) · \(todaysLevel.pourLimit) pours")
                         .font(.subheadline)
                         .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.75))
-                    if doneToday {
-                        Label("Completed — nice work!", systemImage: "checkmark.circle.fill")
-                            .font(.caption.bold())
-                            .foregroundColor(Color(hex: 0x0A7A3D))
-                    } else {
-                        Label("+\(CoinRules.coinsForWin(stars: 3) + CoinRules.dailyCompletionBonus) coins for a 3-star finish",
-                              systemImage: "dollarsign.circle.fill")
-                            .font(.caption.bold())
-                            .foregroundColor(Color(hex: 0x8A5A00))
-                    }
+                }
+                Spacer()
+            }
+            // Full-width row: in the narrow column this wrapped mid-phrase
+            // ("+40 coins for a 3-" / "star finish").
+            HStack {
+                if doneToday {
+                    Label("Completed — nice work!", systemImage: "checkmark.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundColor(Color(hex: 0x0A7A3D))
+                } else {
+                    Label("+\(CoinRules.coinsForWin(stars: 3) + CoinRules.dailyCompletionBonus) coins for a 3-star finish",
+                          systemImage: "dollarsign.circle.fill")
+                        .font(.caption.bold())
+                        .foregroundColor(Color(hex: 0x8A5A00))
                 }
                 Spacer()
             }

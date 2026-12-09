@@ -74,19 +74,24 @@ struct RewardTrackView: View {
         let claimed = day < retention.rewardTrackDay
             || (day == 7 && retention.rewardTrackDay == 1 && claimedToday)
         return HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(day == 7 ? Color(hex: 0xFFD60A) : Color.white.opacity(0.16))
-                    .frame(width: 52, height: 52)
-                if day == 7 {
+            if day == 7 {
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: 0xFFD60A))
+                        .frame(width: 52, height: 52)
                     Image(systemName: "gift.fill")
                         .font(.title2)
                         .foregroundColor(Color(hex: 0x2B1B4D))
-                } else {
-                    Text("Day \(day)")
-                        .font(.caption.bold())
-                        .foregroundColor(.white)
                 }
+            } else {
+                // Coin disc, not "Day N" text: the old label duplicated the
+                // title beside it and the two ran together ("Day 3Day 3").
+                Text("C")
+                    .font(.system(size: 24, weight: .black))
+                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .frame(width: 52, height: 52)
+                    .background(Color(hex: 0xFFD60A))
+                    .clipShape(Circle())
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(day == 7 ? "Day 7 Chest" : "Day \(day)")
@@ -118,13 +123,13 @@ struct RewardTrackView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .accessibilityIdentifier("reward-claim-day-\(day)")
             } else {
-                Text("Day \(day)")
-                    .font(.caption.bold())
-                    .foregroundColor(.white.opacity(0.5))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                // Locked future day: a lock, not a third "Day N" label.
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 15))
+                    .foregroundColor(.white.opacity(0.45))
+                    .padding(10)
                     .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(Circle())
                     .accessibilityIdentifier("reward-day-\(day)-locked")
             }
         }

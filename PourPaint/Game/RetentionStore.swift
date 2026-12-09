@@ -278,6 +278,15 @@ final class RetentionStore: ObservableObject {
 
     // MARK: - Persistence
 
+    /// Wipe all retention state back to a fresh install (coins, streaks,
+    /// reward track, shop ownership/equipment, endless records, XP).
+    /// Used by the `--ui-reset` launch argument so UI tests start hermetic
+    /// instead of inheriting whatever the smoke launches persisted.
+    func resetAll() {
+        state = RetentionState()
+        save()
+    }
+
     private func save() {
         let directory = fileURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

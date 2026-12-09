@@ -4,7 +4,7 @@ final class GameplayUITests: XCTestCase {
     @MainActor
     func testPlayerJourney() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-regression"]
+        app.launchArguments = ["--ui-regression", "--ui-reset"]
         app.launch()
         func openFirstLevel() {
             XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
@@ -76,7 +76,7 @@ final class GameplayUITests: XCTestCase {
     @MainActor
     func testRetentionScreens() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-regression"]
+        app.launchArguments = ["--ui-regression", "--ui-reset"]
         app.launch()
         func screenshot(_ name: String) {
             let attachment = XCTAttachment(screenshot: app.screenshot())

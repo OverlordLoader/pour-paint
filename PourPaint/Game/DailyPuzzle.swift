@@ -54,4 +54,14 @@ enum DailyPuzzle {
         formatter.dateFormat = "EEEE, MMM d"
         return formatter.string(from: date)
     }
+
+    /// "Dec 8" — short form for tight labels like the home daily card,
+    /// where the long form truncated ("Wednesday, Dec 9 · 0-day…").
+    static func shortDisplayDate(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = utcTimeZone
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: date)
+    }
 }

@@ -236,7 +236,7 @@ func utcDate(_ string: String) -> Date {
 
         // MATCH 2 — 7-day reward track. Days 1-6 pay 10/15/20/25/30/40;
         // day 7 is a chest: 100 coins + the first unowned cosmetic
-        // (tube-test, the first unowned in catalog order); then day 1 again.
+        // (tube-vintage, the first unowned in catalog order); then day 1 again.
         let storeC = RetentionStore(fileURL: retentionURL())
         var claim = storeC.claimRewardTrack(date: utcDate("2026-12-01"))
         precondition(!claim.alreadyClaimed && claim.coinsEarned == 10 && storeC.rewardTrackDay == 2)
@@ -249,9 +249,9 @@ func utcDate(_ string: String) -> Date {
         precondition(storeC.claimRewardTrack(date: utcDate("2026-12-06")).coinsEarned == 40)
         precondition(storeC.coins == 140 && storeC.rewardTrackDay == 7)
         claim = storeC.claimRewardTrack(date: utcDate("2026-12-07"))
-        precondition(!claim.alreadyClaimed && claim.coinsEarned == 100 && claim.cosmeticGranted?.id == "tube-test")
+        precondition(!claim.alreadyClaimed && claim.coinsEarned == 100 && claim.cosmeticGranted?.id == "tube-vintage")
         precondition(storeC.coins == 240 && storeC.rewardTrackDay == 1)
-        precondition(storeC.isOwned(Cosmetics.cosmetic(id: "tube-test")!))
+        precondition(storeC.isOwned(Cosmetics.cosmetic(id: "tube-vintage")!))
         precondition(storeC.claimRewardTrack(date: utcDate("2026-12-08")).coinsEarned == 10)
         precondition(storeC.rewardTrackDay == 2)
 

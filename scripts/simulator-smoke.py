@@ -83,10 +83,19 @@ def main():
         for name, args, filename in retention:
             run("xcrun", "simctl", "terminate", device_id, bundle)
             launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
-            time.sleep(5)
+            # Cold start on the loaded Intel runner can exceed 5s (the
+            # startup shot waits 8s for the same reason); three retention
+            # shots came back as a near-uniform dark frame (~28 KB) because
+            # the app was still launching. Wait 8s, and retake once if the
+            # frame still looks blank (rendered shots are 250+ KB).
+            time.sleep(8)
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError(f"Game exited before {name} screenshot")
-            run("xcrun", "simctl", "io", device_id, "screenshot", str(OUTPUT / filename))
+            shot = OUTPUT / filename
+            run("xcrun", "simctl", "io", device_id, "screenshot", str(shot))
+            if shot.stat().st_size < 100_000:
+                time.sleep(5)
+                run("xcrun", "simctl", "io", device_id, "screenshot", str(shot))
             proof["retention_screens"].append({"screen": name, "launch": launch,
                                                "screenshot": filename, "process_alive": True})
         run("xcrun", "simctl", "terminate", device_id, bundle)
