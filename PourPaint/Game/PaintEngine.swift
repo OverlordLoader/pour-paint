@@ -63,7 +63,7 @@ final class PaintEngine: ObservableObject {
         }
     }
 
-    init(levelIndex: Int, defaults: UserDefaults = .standard, progress: ProgressStore = .shared) {
+    convenience init(levelIndex: Int, defaults: UserDefaults = .standard, progress: ProgressStore = .shared) {
         self.init(mode: .ladder(index: levelIndex), defaults: defaults, progress: progress)
     }
 
