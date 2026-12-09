@@ -326,12 +326,9 @@ struct GameView: View {
                 Text("\(engine.canvas.count)/\(engine.level.target.count) bands · \(engine.poursUsed) pours · Par \(engine.par)")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.7))
-                if engine.isChallenge {
-                    Text("♥ \(retention.challengeHearts) hearts · \(engine.poursUsed)/\(engine.pourLimit) pours")
-                        .font(.caption.bold())
-                        .foregroundColor(.red.opacity(0.9))
-                        .accessibilityIdentifier("challenge-hearts")
-                }
+                // Hearts + hard-limit pours live in the side panel's
+                // quest card on challenge levels: this HUD line sat on
+                // top of the scene's "YOUR CANVAS" label.
             }
             Spacer()
             Button {

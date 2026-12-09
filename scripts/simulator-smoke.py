@@ -38,19 +38,21 @@ def capture(device_id, path):
         raise RuntimeError(f"Landscape screenshot {path} came out {width}x{height}")
 
 
-def capture_settled(device_id, path, wait=5):
-    """Capture, and retake once if the frame still looks blank.
+def capture_settled(device_id, path, wait=5, attempts=2):
+    """Capture, and retake while the frame still looks blank.
 
     A cold launch on the loaded Intel runner can exceed the wait before
     the app's first frame: the shot comes back as a near-uniform dark
-    frame (~20 KB) instead of a render (250+ KB). The retention loop
-    already retakes those; the startup/level/pour shots get the same
-    treatment so a slow launch never leaves a blank proof shot.
+    frame (~20 KB) instead of a render (250+ KB). Retake until the file
+    is over 100 KB, up to ``attempts`` tries with ``wait`` seconds
+    between attempts. The default is one retake (startup/pour shots);
+    the gameplay-level loop passes 3 after a blank level-50 shot.
     """
-    capture(device_id, path)
-    if path.stat().st_size < 100_000:
-        time.sleep(wait)
+    for attempt in range(attempts):
         capture(device_id, path)
+        if path.stat().st_size >= 100_000 or attempt == attempts - 1:
+            return
+        time.sleep(wait)
 
 
 def main():
@@ -106,7 +108,10 @@ def main():
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError("Game exited before gameplay screenshot")
             filename = f"level-{level + 1}.png"
-            capture_settled(device_id, OUTPUT / filename)
+            # Level 50 came back as a blank dark frame once (19,890
+            # bytes): the capture fired before the first frame. Retry
+            # until non-blank, up to 3 attempts.
+            capture_settled(device_id, OUTPUT / filename, attempts=3)
             proof["gameplay_screens"].append({"level": level + 1, "launch": launch,
                                               "screenshot": filename, "process_alive": True})
         # Design-review gate: the mid-pour shot. Level 50 auto-pours its

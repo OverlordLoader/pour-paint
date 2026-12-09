@@ -1,3 +1,25 @@
+## 2026-12-09 — Package B layout fix (four defects from the coordinator's pixel review of CI run 48306135575)
+
+- **Side panel overflow (regression):** the new Artist row added ~30pt, pushing
+  Gallery to a sliver and Blobbi below the fold on fresh levels. The Artist
+  row is removed from the side panel entirely — Artist level stays on the
+  Stats screen and in the win-overlay lines (`settleWin`). No Package B
+  system changed.
+- **Coins row truncated:** reverted to the Package A wording
+  ("Hint 15 · +2 20"). Allowances now ride as small circular badges on the
+  buttons instead: Hint shows hintsRemaining (hidden at 0, button stays
+  tappable for the refill offer); +2 shows the owned-refill count, or the
+  per-attempt allowance when none is owned.
+- **Challenge hearts overlapped "YOUR CANVAS":** the hearts line is removed
+  from the GameView HUD (back to title + bands/pours/par). Hearts + the
+  hard-limit pours now show in the quest card's status line on challenge
+  levels ("♥♥♥ 3 hearts · 0/6 pours (hard limit)"), replacing the idle tip
+  / challenge tip line — no new line, no added height.
+  `testPackageBScreens` now asserts the hearts at the quest-card location.
+- **Blank level-50 capture:** the gameplay-level captures (`[0, 46, 49]`)
+  now retry until the file is >100KB, up to 3 attempts with a 5s wait
+  (same pattern as `capture_settled`, extended to the loop).
+
 ## 2026-12-09 — Retention layer, Package B (MATCH 7–12)
 
 - **Level kinds (MATCH 7–8):** challenge levels 15, 30, 45 (every 15);
@@ -26,8 +48,10 @@
   50·L·(L−1) (L2=100, L3=300, L4=600, L5=1000); 100·L XP per level.
   Every level-up pays 20 + 10·newLevel coins once; every 5th level also
   grants the first unowned cosmetic (or +50 coins when the collection
-  is complete). The side panel gains one compact Artist row (level + XP
-  bar); the stats screen shows the full breakdown.
+  is complete). The side panel briefly gained one compact Artist row
+  (level + XP bar) — removed in the Dec 9 layout fix below, it pushed
+  Gallery/Blobbi below the fold; the stats screen shows the full
+  breakdown.
 - **Win streak + stats screen (MATCH 10):** streak = consecutive wins
   since the last challenge loss (normal levels cannot be lost, so only
   a challenge loss breaks it); best pours per ladder level tracked.
@@ -45,8 +69,10 @@
   in memory, reset on restart. Using a hint/+2 consumes 1 allowance in
   addition to the existing payment (coins or ad); at 0 the button offers
   a rewarded-video refill (+1, free, optional) — Undo/Restart are always
-  free. The coins row shows the remaining allowances
-  ("Hint 15 (2 left) · +2 20 (1 left)").
+  free. The remaining allowances were first shown in the coins row
+  ("Hint 15 (2 left) · +2 20 (1 left)") — reverted in the Dec 9 layout
+  fix above, it truncated; allowances now ride as badges on the Hint
+  and +2 buttons.
 - **Layout:** the supply tray now goes to two rows at 6+ supplies (was
   7+), so 6 supplies sit in two rows of three per the design review's
   advanced layout. Level 47 (6 supplies) is the screenshot proof.

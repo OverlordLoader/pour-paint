@@ -31,7 +31,6 @@ struct PlaySidePanel: View {
                 questCard
                 nextCard
                 streakRow
-                artistRow
                 coinsRow
                 controlsRow
                 galleryRow
@@ -79,12 +78,19 @@ struct PlaySidePanel: View {
                 Text(engine.hintText)
                     .font(.caption)
                     .foregroundColor(Color(hex: 0xFFD60A))
-            } else if engine.isChallenge && !engine.canvas.isEmpty {
-                // +2 pours are disabled on challenge levels (MATCH 7):
-                // the canvas is the binding constraint.
-                Text("Challenge: the canvas is the limit — no extra pours.")
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.75))
+            } else if engine.isChallenge {
+                // Challenge levels: hearts + hard-limit pours live here,
+                // in the quest card's status line — the GameView HUD
+                // hearts line overlapped the scene's "YOUR CANVAS"
+                // label, so it was removed. This replaces the idle tip
+                // on fresh challenge levels and the challenge tip
+                // mid-play; no new line, no added height.
+                Text(challengeHeartsLine)
+                    .font(.caption.bold())
+                    .foregroundColor(.red.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .accessibilityIdentifier("challenge-hearts")
             } else if engine.outOfPours {
                 // Soft milestone, not a fail state: the standard pours are
                 // used up, but the level never blocks — keep pouring or
@@ -118,6 +124,15 @@ struct PlaySidePanel: View {
         case .daily: return "QUEST — DAILY PAINTING"
         case .endless(let number): return "QUEST — ENDLESS #\(number)"
         }
+    }
+
+    /// Challenge status line: one heart glyph per heart held, then the
+    /// count and the hard-limit pours. At 3 hearts this reads
+    /// "♥♥♥ 3 hearts · 0/6 pours (hard limit)".
+    private var challengeHeartsLine: String {
+        let glyphs = String(repeating: "♥", count: max(retention.challengeHearts, 0))
+        let prefix = glyphs.isEmpty ? "" : glyphs + " "
+        return "\(prefix)\(retention.challengeHearts) hearts · \(engine.poursUsed)/\(engine.pourLimit) pours (hard limit)"
     }
 
     // MARK: - Next unlock
@@ -174,44 +189,18 @@ struct PlaySidePanel: View {
         .padding(.horizontal, 4)
     }
 
-    // MARK: - Artist level (MATCH 9)
-
-    /// One compact row: level + XP progress bar. No new section, no
-    /// extra height beyond this single row.
-    private var artistRow: some View {
-        HStack(spacing: 6) {
-            Text("Artist Lv \(retention.artistLevel)")
-                .font(.callout.bold())
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-            ProgressView(
-                value: Double(CoinRules.xpIntoLevel(forXP: retention.artistXP)),
-                total: Double(100 * retention.artistLevel)
-            )
-            .tint(Color(hex: 0xFF5FD2))
-            .frame(height: 6)
-            Text("\(CoinRules.xpIntoLevel(forXP: retention.artistXP))/\(100 * retention.artistLevel) XP")
-                .font(.caption)
-                .foregroundColor(.white.opacity(0.6))
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-        .padding(.horizontal, 4)
-    }
-
     private var coinsRow: some View {
         HStack(spacing: 8) {
             CoinPill(coins: retention.coins)
             Spacer()
-            // MATCH 12 — remaining per-attempt allowances, one line.
-            Text(engine.isChallenge
-                 ? "Hint \(CoinRules.hintCost) (\(engine.hintsRemaining) left) · +2 off"
-                 : "Hint \(CoinRules.hintCost) (\(engine.hintsRemaining) left) · +2 \(CoinRules.extraPoursCost) (\(engine.extraPoursRemaining) left)")
+            // Package A wording, proven to fit the 188pt panel. The
+            // per-attempt allowances live as badges on the Hint and +2
+            // buttons below, not in this line.
+            Text("Hint \(CoinRules.hintCost) · +2 \(CoinRules.extraPoursCost)")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.6))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.85)
         }
         .padding(.horizontal, 4)
     }
@@ -270,14 +259,17 @@ struct PlaySidePanel: View {
 
     /// One row of four: the 2x2 grid was 112pt tall and pushed the second
     /// row below the 375pt fold. Labels stay (the costs are in the coins
-    /// row above), "+2" is the extra-pours refill with its owned-count
-    /// badge.
+    /// row above). Allowances ride as small badges on the buttons: Hint
+    /// shows hintsRemaining, +2 shows the owned-refill count, or the
+    /// allowance when no refill is owned.
     private var controlsRow: some View {
         HStack(spacing: 6) {
             panelButton(icon: "arrow.uturn.backward", label: "Undo",
                         disabled: !engine.canUndo, action: onUndo)
             panelButton(icon: "lightbulb.fill", label: "Hint",
-                        disabled: engine.busy || engine.won, action: onHint)
+                        disabled: engine.busy || engine.won,
+                        badge: engine.hintsRemaining > 0 ? engine.hintsRemaining : nil,
+                        action: onHint)
             extraPoursPanelButton
             panelButton(icon: "arrow.counterclockwise", label: "Restart",
                         disabled: engine.busy || engine.won, action: onRestart)
@@ -285,35 +277,13 @@ struct PlaySidePanel: View {
     }
 
     private func panelButton(icon: String, label: String, disabled: Bool,
+                             badge: Int? = nil,
                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.title3.bold())
-                Text(label)
-                    .font(.caption.bold())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Color.white.opacity(disabled ? 0.06 : 0.16))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .opacity(disabled ? 0.45 : 1)
-        }
-        .disabled(disabled)
-    }
-
-    /// Extra Pours: uses an owned refill (+2 pours), or offers a rewarded
-    /// ad / the store when empty. Never a dead button. Disabled on
-    /// challenge levels (MATCH 7): the canvas is the binding constraint,
-    /// so +2 would do nothing.
-    private var extraPoursPanelButton: some View {
-        let disabled = engine.busy || engine.won || engine.isChallenge
-        return Button(action: onExtraPours) {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 4) {
-                    Image(systemName: "drop.fill").font(.title3.bold())
-                    Text("+2")
+                    Image(systemName: icon).font(.title3.bold())
+                    Text(label)
                         .font(.caption.bold())
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
@@ -323,8 +293,8 @@ struct PlaySidePanel: View {
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .opacity(disabled ? 0.45 : 1)
-                if store.extraPoursCount > 0 {
-                    Text("\(store.extraPoursCount)")
+                if let badge, badge > 0 {
+                    Text("\(badge)")
                         .font(.caption2.bold())
                         .foregroundColor(Color(hex: 0x2B1B4D))
                         .padding(5)
@@ -335,6 +305,21 @@ struct PlaySidePanel: View {
             }
         }
         .disabled(disabled)
+    }
+
+    /// Extra Pours: uses an owned refill (+2 pours), or offers a rewarded
+    /// ad / the store when empty. Never a dead button. Disabled on
+    /// challenge levels (MATCH 7): the canvas is the binding constraint,
+    /// so +2 would do nothing. Badge: owned-refill count when > 0,
+    /// otherwise the per-attempt allowance when > 0.
+    private var extraPoursPanelButton: some View {
+        let disabled = engine.busy || engine.won || engine.isChallenge
+        let badge = store.extraPoursCount > 0
+            ? store.extraPoursCount
+            : (engine.extraPoursRemaining > 0 ? engine.extraPoursRemaining : nil)
+        return panelButton(icon: "drop.fill", label: "+2",
+                           disabled: disabled, badge: badge,
+                           action: onExtraPours)
     }
 }
 

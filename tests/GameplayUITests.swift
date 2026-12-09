@@ -71,10 +71,10 @@ final class GameplayUITests: XCTestCase {
     }
 
     /// Package B screens: challenge/Masterpiece badges on the level grid,
-    /// the challenge HUD with hearts on level 15, and the Artist Stats
-    /// screen. Level 30's dual badges are covered by the same label rule
-    /// (asserted in the engine tests); the grid check here proves the
-    /// badges render on real cells.
+    /// the challenge hearts in the side panel's quest card on level 15,
+    /// and the Artist Stats screen. Level 30's dual badges are covered
+    /// by the same label rule (asserted in the engine tests); the grid
+    /// check here proves the badges render on real cells.
     @MainActor
     func testPackageBScreens() throws {
         let app = XCUIApplication()
@@ -95,7 +95,7 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(level10.label.contains("Masterpiece"), "Level 10 cell must say Masterpiece, got: \(level10.label)")
         level15.tap()
         XCTAssertTrue(app.staticTexts["challenge-hearts"].waitForExistence(timeout: 10),
-                      "Challenge HUD must show hearts on level 15")
+                      "Challenge quest card must show hearts on level 15")
         screenshot("package-b-challenge")
         app.buttons["Back to levels"].tap()
         XCTAssertTrue(app.buttons["level-15"].waitForExistence(timeout: 10))
