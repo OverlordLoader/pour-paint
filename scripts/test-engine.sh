@@ -16,7 +16,8 @@ echo "PASS: target and rack fingerprints match across independent processes"
 # `.recordWin(` may be called only from PaintEngine.swift — no coin spend,
 # chest, reward-track claim, shop action, daily completion, or endless win
 # may grant stars. The definition in ProgressStore.swift has no leading dot.
-if grep -rn "\.recordWin(" PourPaint --include='*.swift' | grep -v "PaintEngine.swift"; then
+# Comment lines are skipped so doc mentions of the call cannot trip this.
+if grep -rn "\.recordWin(" PourPaint --include='*.swift' | grep -v "PaintEngine.swift" | grep -v ":[0-9]*: *//"; then
   echo "FAIL: stars granted outside PaintEngine"
   exit 1
 fi

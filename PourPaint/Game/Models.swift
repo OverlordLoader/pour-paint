@@ -23,7 +23,7 @@ enum GameMode: Equatable {
 // completion, or endless win may grant stars. Enforced by:
 //  - PaintEngine: daily/endless wins skip recordWin entirely.
 //  - tests/EngineRegression.swift: retention flows never change totalStars.
-//  - scripts/test-engine.sh: grep check that `.recordWin(` is called only
+//  - scripts/test-engine.sh: grep check that recordWin is called only
 //    from PaintEngine.swift.
 // Stars gate the meta (Gallery rooms, Package D). Coins are the spendable
 // currency; gems do not exist in this game.
