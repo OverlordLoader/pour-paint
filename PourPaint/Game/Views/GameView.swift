@@ -33,191 +33,205 @@ struct GameView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color(hex: 0x17102E).ignoresSafeArea()
-                if let scene {
-                    // Keep the renderer alive; pause scene actions explicitly.
-                    // A view created during navigation can initially observe an
-                    // inactive phase and otherwise never draw its first frame.
-                    SpriteView(scene: scene)
-                        .accessibilityRepresentation {
-                            VStack {
-                                Text("Target, bottom to top: \(bandNames(engine.level.target))")
-                                Text("Your canvas, bottom to top: \(bandNames(engine.canvas))")
-                                ForEach(engine.level.supplyColors.indices, id: \.self) { i in
-                                    Button("Pour \(Palette.color(id: engine.level.supplyColors[i]).name), color \(engine.level.supplyColors[i] + 1)") {
-                                        engine.tapSupply(i)
+    // Landscape: play field on the left, side panel on the right.
+    // The scene sizes itself to the play area, not the whole screen.
+    HStack(spacing: 0) {
+            GeometryReader { playGeo in
+                ZStack {
+                    Color(hex: 0x17102E).ignoresSafeArea()
+                    if let scene {
+                        // Keep the renderer alive; pause scene actions explicitly.
+                        // A view created during navigation can initially observe an
+                        // inactive phase and otherwise never draw its first frame.
+                        SpriteView(scene: scene)
+                            .accessibilityRepresentation {
+                                VStack {
+                                    Text("Target, bottom to top: \(bandNames(engine.level.target))")
+                                    Text("Your canvas, bottom to top: \(bandNames(engine.canvas))")
+                                    ForEach(engine.level.supplyColors.indices, id: \.self) { i in
+                                        Button("Pour \(Palette.color(id: engine.level.supplyColors[i]).name), color \(engine.level.supplyColors[i] + 1)") {
+                                            engine.tapSupply(i)
+                                        }
+                                        .disabled(engine.busy || engine.won)
                                     }
-                                    .disabled(engine.busy || engine.won)
                                 }
                             }
+                            .accessibilityHidden(engine.showWinOverlay)
+                    }
+                    VStack(spacing: 0) {
+                        hud
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityHidden(engine.showWinOverlay)
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("--ui-regression") {
+                        Text("Game test state").font(.system(size: 1)).opacity(0.1)
+                            .accessibilityIdentifier("game-probe")
+                            .accessibilityValue(scene?.uiProbe ?? "{}")
+                            .allowsHitTesting(false)
+                    }
+                    #endif
+                }
+                .onAppear {
+                    SoundManager.shared.enabled = ProgressStore.shared.soundEnabled
+                    // Settle the win through the retention layer. Ladder stars
+                    // are already recorded by the engine; coins/XP and the
+                    // daily/endless records live here, once per win. The text
+                    // goes through WinSettlement (a class) because the closure
+                    // cannot mutate the view's @State from a struct capture.
+                    engine.onWin = { [weak winSettlement, mode] stars in
+                        guard let winSettlement else { return }
+                        switch mode {
+                        case .ladder:
+                            let coins = RetentionStore.shared.recordLadderWin(stars: stars)
+                            winSettlement.text = "+\(coins) coins"
+                        case .daily(let date):
+                            let outcome = RetentionStore.shared.recordDailyWin(date: date, stars: stars)
+                            if outcome.alreadyDone {
+                                winSettlement.text = "Already claimed today"
+                            } else if outcome.milestoneBonus > 0 {
+                                winSettlement.text = "+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak! (+\(outcome.milestoneBonus) milestone)"
+                            } else {
+                                winSettlement.text = "+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak"
+                            }
+                        case .endless(let number):
+                            let coins = RetentionStore.shared.recordEndlessWin(number: number, stars: stars)
+                            winSettlement.text = "+\(coins) coins · streak \(RetentionStore.shared.endlessCurrentStreak)"
                         }
-                        .accessibilityHidden(engine.showWinOverlay)
-                }
-                VStack(spacing: 0) {
-                    hud
-                    Spacer(minLength: 0)
-                    if !engine.hintText.isEmpty {
-                        Text(engine.hintText).font(.caption).foregroundColor(.white)
-                            .padding(6).background(.black.opacity(0.7))
-                    } else if (engine.outOfPours || engine.canvas.count == canvasCapacity) && !engine.won {
-                        Text("Canvas full — Undo to correct a band, or Restart.")
-                            .font(.caption).foregroundColor(.white).padding(6)
                     }
-                    bottomBar
-                }
-                .accessibilityHidden(engine.showWinOverlay)
-                if engine.showWinOverlay {
-                    winOverlay
-                }
-                #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--ui-regression") {
-                    Text("Game test state").font(.system(size: 1)).opacity(0.1)
-                        .accessibilityIdentifier("game-probe")
-                        .accessibilityValue(scene?.uiProbe ?? "{}")
-                        .allowsHitTesting(false)
-                }
-                #endif
-            }
-            .onAppear {
-                SoundManager.shared.enabled = ProgressStore.shared.soundEnabled
-                // Settle the win through the retention layer. Ladder stars
-                // are already recorded by the engine; coins/XP and the
-                // daily/endless records live here, once per win. The text
-                // goes through WinSettlement (a class) because the closure
-                // cannot mutate the view's @State from a struct capture.
-                engine.onWin = { [weak winSettlement, mode] stars in
-                    guard let winSettlement else { return }
-                    switch mode {
-                    case .ladder:
-                        let coins = RetentionStore.shared.recordLadderWin(stars: stars)
-                        winSettlement.text = "+\(coins) coins"
-                    case .daily(let date):
-                        let outcome = RetentionStore.shared.recordDailyWin(date: date, stars: stars)
-                        if outcome.alreadyDone {
-                            winSettlement.text = "Already claimed today"
-                        } else if outcome.milestoneBonus > 0 {
-                            winSettlement.text = "+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak! (+\(outcome.milestoneBonus) milestone)"
-                        } else {
-                            winSettlement.text = "+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak"
-                        }
-                    case .endless(let number):
-                        let coins = RetentionStore.shared.recordEndlessWin(number: number, stars: stars)
-                        winSettlement.text = "+\(coins) coins · streak \(RetentionStore.shared.endlessCurrentStreak)"
+                    if scene == nil {
+                        let s = PaintScene(size: playGeo.size, engine: engine)
+                        s.scaleMode = .resizeFill
+                        s.reduceMotion = reduceMotion
+                        engine.onEvent = { [weak s] event in s?.handle(event) }
+                        scene = s
                     }
-                }
-                if scene == nil {
-                    let s = PaintScene(size: geo.size, engine: engine)
-                    s.scaleMode = .resizeFill
-                    s.reduceMotion = reduceMotion
-                    engine.onEvent = { [weak s] event in s?.handle(event) }
-                    scene = s
-                }
-                if engine.outOfPours { showOutOfPours = true }
-            }
-            .onDisappear {
-                // Leaving an endless run unfinished breaks the endless streak.
-                if case .endless = mode, !engine.won {
-                    RetentionStore.shared.noteEndlessAbandoned()
+                    if engine.outOfPours { showOutOfPours = true }
                 }
             }
-            .onChange(of: showSettings) { _, _ in syncScenePause() }
-            .onChange(of: ads.presentingAd) { _, _ in syncScenePause() }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-                scene?.isPaused = true
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                syncScenePause()
-            }
-            .onChange(of: reduceMotion) { _, value in scene?.reduceMotion = value }
-            .onChange(of: engine.won) { _, won in
-                if won {
-                    AdsManager.shared.recordLevelCompleted()
-                } else {
-                    winSettlement.text = ""
-                }
-            }
-            .onChange(of: engine.outOfPours) { _, out in
-                if out { showOutOfPours = true }
-            }
-            .sheet(isPresented: $showSettings) { SettingsView() }
-            .alert("Paint help", isPresented: Binding(get: { adMessage != nil }, set: { if !$0 { adMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(adMessage ?? "") }
-            .alert("Out of Pours", isPresented: $showOutOfPours) {
-                Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
-                    AdsManager.shared.showRewarded { earned in
-                        if earned { engine.addPours(2) }
-                        else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
-                    }
-                }
-                Button("+2 Pours — 20 coins (\(retention.coins))") {
-                    if retention.spendCoins(CoinRules.extraPoursCost) {
-                        engine.addPours(2)
-                    } else {
-                        adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
-                    }
-                }
-                if store.extraPoursCount > 0 {
-                    Button("Use Extra Pours (\(store.extraPoursCount))") {
+            PlaySidePanel(
+                engine: engine,
+                onUndo: { SoundManager.shared.play(.click); Haptics.tap(); engine.undo() },
+                onHint: { SoundManager.shared.play(.click); Haptics.tap(); showHintOffer = true },
+                onExtraPours: {
+                    SoundManager.shared.play(.click)
+                    Haptics.tap()
+                    if store.extraPoursCount > 0 {
                         useOwnedRefill()
-                    }
-                } else {
-                    Button("Get More") { showSettings = true }
-                }
-                Button("Restart Level") { engine.restart() }
-                Button("Undo Last Pour") { engine.undo() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(store.removeAds
-                     ? "Get +2 pours without an ad, or Undo or Restart for free. Extra pours do not remove incorrect paint."
-                     : "Watch a short ad for +2 pours, use a refill, or Undo or Restart for free. Extra pours do not remove incorrect paint.")
-            }
-            .alert("Reveal Next Band?", isPresented: $showHintOffer) {
-                Button(store.removeAds ? "Reveal Hint" : "Watch Ad") {
-                    AdsManager.shared.showRewarded { _ in
-                        // Graceful offline: the hint still reveals if no ad
-                        // was available, and it always counts against stars.
-                        _ = engine.revealHint()
-                    }
-                }
-                Button("Hint — 15 coins (\(retention.coins))") {
-                    if retention.spendCoins(CoinRules.hintCost) {
-                        _ = engine.revealHint()
                     } else {
-                        adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
+                        showExtraPoursOffer = true
                     }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(store.removeAds
-                     ? "Reveal the next band or which band to undo. Using a hint caps this level at 1 star."
-                     : "Watch a short ad to reveal the next band or which band to undo, or spend 15 earned coins. Using a hint caps this level at 1 star.")
-            }
-            .alert("No Extra Pours", isPresented: $showExtraPoursOffer) {
-                Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
-                    AdsManager.shared.showRewarded { earned in
-                        if earned { engine.addPours(2) }
-                        else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
-                    }
-                }
-                Button("+2 Pours — 20 coins (\(retention.coins))") {
-                    if retention.spendCoins(CoinRules.extraPoursCost) {
-                        engine.addPours(2)
-                    } else {
-                        adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
-                    }
-                }
-                Button("Get More") { showSettings = true }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(store.removeAds
-                     ? "Get +2 pours without an ad, or spend 20 earned coins. Using extra pours caps this level at 1 star."
-                     : "Watch a short ad for +2 free pours, spend 20 earned coins, or grab a 10-pack in Settings. Using extra pours caps this level at 1 star.")
+                },
+                onRestart: { SoundManager.shared.play(.click); Haptics.tap(); engine.restart() }
+            )
+            .accessibilityHidden(engine.showWinOverlay)
+        }
+        .overlay {
+            if engine.showWinOverlay {
+                winOverlay
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .onDisappear {
+            // Leaving an endless run unfinished breaks the endless streak.
+            if case .endless = mode, !engine.won {
+                RetentionStore.shared.noteEndlessAbandoned()
+            }
+        }
+        .onChange(of: showSettings) { _, _ in syncScenePause() }
+        .onChange(of: ads.presentingAd) { _, _ in syncScenePause() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            scene?.isPaused = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            syncScenePause()
+        }
+        .onChange(of: reduceMotion) { _, value in scene?.reduceMotion = value }
+        .onChange(of: engine.won) { _, won in
+            if won {
+                AdsManager.shared.recordLevelCompleted()
+            } else {
+                winSettlement.text = ""
+            }
+        }
+        .onChange(of: engine.outOfPours) { _, out in
+            if out { showOutOfPours = true }
+        }
+        .sheet(isPresented: $showSettings) { SettingsView() }
+        .alert("Paint help", isPresented: Binding(get: { adMessage != nil }, set: { if !$0 { adMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(adMessage ?? "") }
+        .alert("Out of Pours", isPresented: $showOutOfPours) {
+            Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
+                AdsManager.shared.showRewarded { earned in
+                    if earned { engine.addPours(2) }
+                    else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
+                }
+            }
+            Button("+2 Pours — 20 coins (\(retention.coins))") {
+                if retention.spendCoins(CoinRules.extraPoursCost) {
+                    engine.addPours(2)
+                } else {
+                    adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
+                }
+            }
+            if store.extraPoursCount > 0 {
+                Button("Use Extra Pours (\(store.extraPoursCount))") {
+                    useOwnedRefill()
+                }
+            } else {
+                Button("Get More") { showSettings = true }
+            }
+            Button("Restart Level") { engine.restart() }
+            Button("Undo Last Pour") { engine.undo() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(store.removeAds
+                 ? "Get +2 pours without an ad, or Undo or Restart for free. Extra pours do not remove incorrect paint."
+                 : "Watch a short ad for +2 pours, use a refill, or Undo or Restart for free. Extra pours do not remove incorrect paint.")
+        }
+        .alert("Reveal Next Band?", isPresented: $showHintOffer) {
+            Button(store.removeAds ? "Reveal Hint" : "Watch Ad") {
+                AdsManager.shared.showRewarded { _ in
+                    // Graceful offline: the hint still reveals if no ad
+                    // was available, and it always counts against stars.
+                    _ = engine.revealHint()
+                }
+            }
+            Button("Hint — 15 coins (\(retention.coins))") {
+                if retention.spendCoins(CoinRules.hintCost) {
+                    _ = engine.revealHint()
+                } else {
+                    adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(store.removeAds
+                 ? "Reveal the next band or which band to undo. Using a hint caps this level at 1 star."
+                 : "Watch a short ad to reveal the next band or which band to undo, or spend 15 earned coins. Using a hint caps this level at 1 star.")
+        }
+        .alert("No Extra Pours", isPresented: $showExtraPoursOffer) {
+            Button(store.removeAds ? "Get +2 Pours" : "Watch Ad (+2 Pours)") {
+                AdsManager.shared.showRewarded { earned in
+                    if earned { engine.addPours(2) }
+                    else { adMessage = "No reward was earned. You can always Undo or Restart for free." }
+                }
+            }
+            Button("+2 Pours — 20 coins (\(retention.coins))") {
+                if retention.spendCoins(CoinRules.extraPoursCost) {
+                    engine.addPours(2)
+                } else {
+                    adMessage = "Not enough coins — you have \(retention.coins). Win levels to earn more."
+                }
+            }
+            Button("Get More") { showSettings = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(store.removeAds
+                 ? "Get +2 pours without an ad, or spend 20 earned coins. Using extra pours caps this level at 1 star."
+                 : "Watch a short ad for +2 free pours, spend 20 earned coins, or grab a 10-pack in Settings. Using extra pours caps this level at 1 star.")
+        }
+    .toolbar(.hidden, for: .navigationBar)
     }
 
     private func bandNames(_ colors: [Int]) -> String {
@@ -268,7 +282,6 @@ struct GameView: View {
                     .foregroundColor(.white.opacity(0.7))
             }
             Spacer()
-            CoinPill(coins: retention.coins)
             Button {
                 SoundManager.shared.play(.click)
                 Haptics.tap()
@@ -285,75 +298,6 @@ struct GameView: View {
         }
         .padding(.horizontal)
         .padding(.top, 8)
-    }
-
-    // MARK: - Bottom controls
-
-    private var bottomBar: some View {
-        HStack(spacing: 8) {
-            controlButton(icon: "arrow.uturn.backward", label: "Undo",
-                          disabled: !engine.canUndo) { engine.undo() }
-            controlButton(icon: "lightbulb.fill", label: "Hint",
-                          disabled: engine.busy || engine.won) { showHintOffer = true }
-            extraPoursButton
-            controlButton(icon: "arrow.counterclockwise", label: "Restart",
-                          disabled: engine.busy || engine.won) { engine.restart() }
-        }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 12)
-    }
-
-    /// Extra Pours booster: uses an owned refill (+2 pours), or offers a
-    /// rewarded ad / the store when empty. Never a dead button.
-    private var extraPoursButton: some View {
-        let disabled = engine.busy || engine.won
-        return Button {
-            SoundManager.shared.play(.click)
-            Haptics.tap()
-            if store.extraPoursCount > 0 {
-                useOwnedRefill()
-            } else {
-                showExtraPoursOffer = true
-            }
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 4) {
-                    Image(systemName: "drop.fill").font(.title2.bold())
-                    Text("+2 Pours").font(.caption.bold())
-                }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 64)
-                .background(Color.white.opacity(disabled ? 0.06 : 0.16))
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                .opacity(disabled ? 0.45 : 1)
-                if store.extraPoursCount > 0 {
-                    Text("\(store.extraPoursCount)")
-                        .font(.caption2.bold())
-                        .foregroundColor(Color(hex: 0x2B1B4D))
-                        .padding(6)
-                        .background(Color(hex: 0xFFD60A))
-                        .clipShape(Circle())
-                        .offset(x: 8, y: -8)
-                }
-            }
-        }
-        .disabled(disabled)
-    }
-
-    private func controlButton(icon: String, label: String, disabled: Bool,
-                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.title2.bold())
-                Text(label).font(.caption.bold())
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background(Color.white.opacity(disabled ? 0.06 : 0.16))
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .opacity(disabled ? 0.45 : 1)
-        }
-        .disabled(disabled)
     }
 
     // MARK: - Win overlay
