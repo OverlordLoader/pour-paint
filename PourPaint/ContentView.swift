@@ -58,116 +58,123 @@ struct ContentView: View {
                 LinearGradient(colors: [Color(hex: 0x2B1B4D), Color(hex: 0x17102E)],
                                startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
-                VStack(spacing: 24) {
-                    Spacer()
-                    TitleArtView()
-                    Text("Pour Paint")
-                        .font(.system(size: 56, weight: .black, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("Study the target. Pour the masterpiece.")
-                        .foregroundColor(.white.opacity(0.75))
-                    Button {
-                        SoundManager.shared.play(.click)
-                        Haptics.tap()
-                        path.append(.daily)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "flame.fill")
-                                .foregroundColor(.orange)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Daily Painting")
-                                    .font(.headline)
-                                    .foregroundColor(.white)
-                                Text(retention.isDailyDone()
-                                     ? "Done today · \(retention.dailyStreak)-day streak"
-                                     : "\(DailyPuzzle.shortDisplayDate(for: Date())) · \(retention.dailyStreak)-day streak")
-                                    .font(.caption)
-                                    .foregroundColor(.white.opacity(0.75))
+                // Landscape: title + Play on the left, daily card +
+                // shortcuts on the right, instead of one tall column.
+                HStack(spacing: 28) {
+                    VStack(spacing: 18) {
+                        Spacer()
+                        TitleArtView()
+                        Text("Pour Paint")
+                            .font(.system(size: 56, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("Study the target. Pour the masterpiece.")
+                            .foregroundColor(.white.opacity(0.75))
+                        Button {
+                            SoundManager.shared.play(.click)
+                            Haptics.tap()
+                            path.append(.levels)
+                        } label: {
+                            Text("Play")
+                                .font(.title2.bold())
+                                .foregroundColor(Color(hex: 0x2B1B4D))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 16)
+                                .background(Color(hex: 0xFFD60A))
+                                .clipShape(RoundedRectangle(cornerRadius: 20))
+                        }
+                        Spacer()
+                    }
+                    .frame(maxWidth: 300)
+                    VStack(spacing: 16) {
+                        Spacer()
+                        Button {
+                            SoundManager.shared.play(.click)
+                            Haptics.tap()
+                            path.append(.daily)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "flame.fill")
+                                    .foregroundColor(.orange)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Daily Painting")
+                                        .font(.headline)
+                                        .foregroundColor(.white)
+                                    Text(retention.isDailyDone()
+                                         ? "Done today · \(retention.dailyStreak)-day streak"
+                                         : "\(DailyPuzzle.shortDisplayDate(for: Date())) · \(retention.dailyStreak)-day streak")
+                                        .font(.caption)
+                                        .foregroundColor(.white.opacity(0.75))
+                                }
+                                Spacer()
+                                if retention.isDailyDone() {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundColor(.green)
+                                } else {
+                                    Image(systemName: "chevron.right")
+                                        .foregroundColor(.white.opacity(0.6))
+                                }
                             }
-                            Spacer()
-                            if retention.isDailyDone() {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(.green)
-                            } else {
-                                Image(systemName: "chevron.right")
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .background(Color.white.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                        }
+                        .accessibilityIdentifier("home-daily")
+                        HStack(spacing: 28) {
+                            Button("How to play") {
+                                SoundManager.shared.play(.click)
+                                showHowTo = true
+                            }
+                            .foregroundColor(.white.opacity(0.85))
+                            Button {
+                                SoundManager.shared.play(.click)
+                                Haptics.tap()
+                                path.append(.shop)
+                            } label: {
+                                Image(systemName: "bag.fill")
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            .accessibilityLabel("Paint Shop")
+                            Button {
+                                SoundManager.shared.play(.click)
+                                Haptics.tap()
+                                path.append(.rewards)
+                            } label: {
+                                Image(systemName: "gift.fill")
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            .accessibilityLabel("7-Day Rewards")
+                            Button {
+                                toggleSound()
+                            } label: {
+                                Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            .accessibilityLabel(soundOn ? "Mute sound" : "Enable sound")
+                            Button {
+                                SoundManager.shared.play(.click)
+                                Haptics.tap()
+                                showSettings = true
+                            } label: {
+                                Image(systemName: "gearshape.fill")
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            .accessibilityLabel("Settings")
+                        }
+                        HStack(spacing: 12) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "star.fill")
+                                    .foregroundColor(.yellow)
+                                    .font(.caption)
+                                Text("\(progress.totalStars) stars collected")
+                                    .font(.caption)
                                     .foregroundColor(.white.opacity(0.6))
                             }
+                            CoinPill(coins: retention.coins)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(Color.white.opacity(0.14))
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                        Spacer()
                     }
-                    .padding(.horizontal, 40)
-                    .accessibilityIdentifier("home-daily")
-                    Spacer()
-                    Button {
-                        SoundManager.shared.play(.click)
-                        Haptics.tap()
-                        path.append(.levels)
-                    } label: {
-                        Text("Play")
-                            .font(.title2.bold())
-                            .foregroundColor(Color(hex: 0x2B1B4D))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                            .background(Color(hex: 0xFFD60A))
-                            .clipShape(RoundedRectangle(cornerRadius: 20))
-                    }
-                    .padding(.horizontal, 40)
-                    HStack(spacing: 28) {
-                        Button("How to play") {
-                            SoundManager.shared.play(.click)
-                            showHowTo = true
-                        }
-                        .foregroundColor(.white.opacity(0.85))
-                        Button {
-                            SoundManager.shared.play(.click)
-                            Haptics.tap()
-                            path.append(.shop)
-                        } label: {
-                            Image(systemName: "bag.fill")
-                                .foregroundColor(.white.opacity(0.85))
-                        }
-                        .accessibilityLabel("Paint Shop")
-                        Button {
-                            SoundManager.shared.play(.click)
-                            Haptics.tap()
-                            path.append(.rewards)
-                        } label: {
-                            Image(systemName: "gift.fill")
-                                .foregroundColor(.white.opacity(0.85))
-                        }
-                        .accessibilityLabel("7-Day Rewards")
-                        Button {
-                            toggleSound()
-                        } label: {
-                            Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                                .foregroundColor(.white.opacity(0.85))
-                        }
-                        .accessibilityLabel(soundOn ? "Mute sound" : "Enable sound")
-                        Button {
-                            SoundManager.shared.play(.click)
-                            Haptics.tap()
-                            showSettings = true
-                        } label: {
-                            Image(systemName: "gearshape.fill")
-                                .foregroundColor(.white.opacity(0.85))
-                        }
-                        .accessibilityLabel("Settings")
-                    }
-                    HStack(spacing: 12) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "star.fill")
-                                .foregroundColor(.yellow)
-                                .font(.caption)
-                            Text("\(progress.totalStars) stars collected")
-                                .font(.caption)
-                                .foregroundColor(.white.opacity(0.6))
-                        }
-                        CoinPill(coins: retention.coins)
-                    }
-                    Spacer()
+                    .frame(maxWidth: 300)
                 }
                 .padding()
             }
