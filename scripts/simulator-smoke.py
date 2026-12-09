@@ -38,6 +38,21 @@ def capture(device_id, path):
         raise RuntimeError(f"Landscape screenshot {path} came out {width}x{height}")
 
 
+def capture_settled(device_id, path, wait=5):
+    """Capture, and retake once if the frame still looks blank.
+
+    A cold launch on the loaded Intel runner can exceed the wait before
+    the app's first frame: the shot comes back as a near-uniform dark
+    frame (~20 KB) instead of a render (250+ KB). The retention loop
+    already retakes those; the startup/level/pour shots get the same
+    treatment so a slow launch never leaves a blank proof shot.
+    """
+    capture(device_id, path)
+    if path.stat().st_size < 100_000:
+        time.sleep(wait)
+        capture(device_id, path)
+
+
 def main():
     OUTPUT.mkdir(exist_ok=True)
     proof = {"status": "started", "scope": "native compile, simulator screens and scene integration",
@@ -78,7 +93,7 @@ def main():
         run("xcrun", "simctl", "install", device_id, str(app))
         proof["launch"] = run("xcrun", "simctl", "launch", device_id, bundle).strip()
         time.sleep(8)
-        capture(device_id, OUTPUT / "startup.png")
+        capture_settled(device_id, OUTPUT / "startup.png")
         proof["gameplay_screens"] = []
         for level in [0, 49]:
             run("xcrun", "simctl", "terminate", device_id, bundle)
@@ -88,7 +103,7 @@ def main():
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError("Game exited before gameplay screenshot")
             filename = f"level-{level + 1}.png"
-            capture(device_id, OUTPUT / filename)
+            capture_settled(device_id, OUTPUT / filename)
             proof["gameplay_screens"].append({"level": level + 1, "launch": launch,
                                               "screenshot": filename, "process_alive": True})
         # Design-review gate: the mid-pour shot. Level 50 auto-pours its
@@ -103,7 +118,7 @@ def main():
         time.sleep(8)
         if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
             raise RuntimeError("Game exited before pour screenshot")
-        capture(device_id, OUTPUT / "pour.png")
+        capture_settled(device_id, OUTPUT / "pour.png")
         proof["gameplay_screens"].append({"level": 50, "launch": launch,
                                           "screenshot": "pour.png", "process_alive": True})
         # Package A retention screens: daily, reward track, shop, endless.
