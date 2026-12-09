@@ -120,8 +120,7 @@ enum PaintLevelGenerator {
         var canvas: [Int] = []
         var poursUsed = 0
         for color in solution {
-            guard legalCanvasPour(canvas: canvas, poursUsed: poursUsed,
-                                  pourLimit: pourLimit) else { return nil }
+            guard legalCanvasPour(canvas: canvas) else { return nil }
             applyCanvasPour(canvas: &canvas, color: color)
             poursUsed += 1
         }

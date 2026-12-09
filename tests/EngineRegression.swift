@@ -105,6 +105,36 @@ func utcDate(_ string: String) -> Date {
         for _ in 0..<canvasCapacity { recovered.undo() }
         solve(recovered)
         precondition(recovered.lastStars == 1)
+        // No hard failure (design review, Dec 9): par is the mastery line,
+        // not a fail state. The pour limit is a soft standard-moves budget,
+        // not a cap — a pour is legal whenever the canvas has room, even
+        // far past the budget. (The old hard cap was dead code: poursUsed
+        // == canvas.count always, and the canvas capacity never exceeds
+        // the budget, so the cap could never bind.)
+        precondition(legalCanvasPour(canvas: [0, 1]))
+        precondition(!legalCanvasPour(canvas: [0, 0, 0, 0, 0, 0]))
+        // Extra moves past par (via free undo/redo) never block a 3-star
+        // win, and +2 pours no longer caps stars by itself.
+        let over = engine(0)
+        let overWrong = over.level.supplyColors.first { $0 != over.level.target[0] }!
+        for _ in 0..<3 { over.tapSupply(over.level.supplyColors.firstIndex(of: overWrong)!) }
+        for _ in 0..<3 { over.undo() }
+        for _ in 0..<3 { over.tapSupply(over.level.supplyColors.firstIndex(of: overWrong)!) }
+        for _ in 0..<3 { over.undo() }
+        precondition(over.addPours(2) && over.pourLimit == over.level.pourLimit + 2)
+        solve(over)
+        precondition(over.won && over.lastStars == 3)
+        // A full wrong canvas is recoverable by free undo — never a loss.
+        // Level 0's budget is 6, so a full canvas is also out of standard
+        // moves; undoing and solving still earns 3 stars.
+        let stuck = engine(0)
+        let stuckWrong = stuck.level.supplyColors.first { $0 != stuck.level.target[0] }!
+        for _ in 0..<canvasCapacity { stuck.tapSupply(stuck.level.supplyColors.firstIndex(of: stuckWrong)!) }
+        precondition(!stuck.won && stuck.canvas.count == canvasCapacity && stuck.outOfPours)
+        for _ in 0..<canvasCapacity { stuck.undo() }
+        precondition(stuck.canvas.isEmpty && stuck.poursUsed == 0)
+        solve(stuck)
+        precondition(stuck.won && stuck.lastStars == 3)
         let locked = engine(0)
         locked.setBusy(true)
         locked.tapSupply(0)

@@ -37,20 +37,33 @@ struct PaintPour: Equatable {
 }
 
 /// A generated level: replicate `target` (color ids, bottom -> top) in the
-/// player's canvas tube, within `pourLimit` pours.
+/// player's canvas tube. `par` is the mastery line (3 stars within par);
+/// `pourLimit` is the standard-moves budget (par + slack) — the 2-star
+/// line, not a hard cap. Pouring past it never blocks completion.
 struct PaintLevel {
     let index: Int             // 0-based
     let target: [Int]          // color ids, bottom -> top
     let supplyColors: [Int]    // unique color ids, one supply tube each
     let par: Int               // pours for 3 stars (== target.count)
-    let pourLimit: Int         // hard cap; grows by +2 per reward/booster
+    let pourLimit: Int         // standard-moves budget (par + slack); soft
 }
 
 // MARK: - Rules (single source of truth)
 
-/// A pour is legal while the canvas has room and pours remain.
-func legalCanvasPour(canvas: [Int], poursUsed: Int, pourLimit: Int) -> Bool {
-    canvas.count < canvasCapacity && poursUsed < pourLimit
+/// Par is the mastery line, not a fail state (design review, Dec 9):
+/// 3 stars for finishing within par, 2 within the standard-moves budget
+/// (`pourLimit` = par + slack), 1 beyond it or after a hint. Running out
+/// of standard moves NEVER blocks completion or requires payment — the
+/// player can always keep pouring (the canvas is the only real limit),
+/// and free Undo is always available. The old hard cap
+/// (`poursUsed < pourLimit`) was dead code: `poursUsed == canvas.count`
+/// always, and the canvas capacity (6) never exceeds the budget
+/// (par + slack >= 6), so the cap could never bind — the canvas filled
+/// first, and the +2 offer that followed it changed nothing. Removing it
+/// cannot break the certified-solvable guarantee; it only makes the rule
+/// honest. Levels stay deterministically solvable by construction.
+func legalCanvasPour(canvas: [Int]) -> Bool {
+    canvas.count < canvasCapacity
 }
 
 func applyCanvasPour(canvas: inout [Int], color: Int) {
@@ -123,7 +136,7 @@ struct PaintRun: Codable {
         target == level.target && canvas.count <= canvasCapacity &&
         canvas.allSatisfy { level.supplyColors.contains($0) } &&
         poursUsed == canvas.count && pourLimit >= level.pourLimit &&
-        poursUsed <= pourLimit && hintsUsed >= 0 &&
+        hintsUsed >= 0 &&
         (pourLimit == level.pourLimit || usedExtraHelp) &&
         history.count == canvas.count && history.enumerated().allSatisfy { i, turn in
             turn.canvas == Array(canvas.prefix(i)) && turn.poursUsed == i

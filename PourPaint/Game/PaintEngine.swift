@@ -38,8 +38,13 @@ final class PaintEngine: ObservableObject {
     var levelIndex: Int { level.index }
     var levelNumber: Int { level.index + 1 }
     var par: Int { level.par }
+    /// Remaining standard moves (the 2-star budget). Reaching zero is a
+    /// soft milestone, never a block: pouring stays legal and free Undo
+    /// is always available. See legalCanvasPour.
     var poursLeft: Int { max(0, pourLimit - poursUsed) }
     var canUndo: Bool { !history.isEmpty && !busy && !won }
+    /// All standard moves used. Soft only — the player can keep pouring
+    /// (for 1 star) or take +2 pours to restore the 2-star window.
     var outOfPours: Bool { !won && poursUsed >= pourLimit && !busy }
 
     /// HUD title for the run. Daily/endless runs show their own name, not
@@ -108,8 +113,7 @@ final class PaintEngine: ObservableObject {
     func tapSupply(_ i: Int) {
         guard !busy, !won, level.supplyColors.indices.contains(i) else { return }
         let color = level.supplyColors[i]
-        guard legalCanvasPour(canvas: canvas, poursUsed: poursUsed,
-                              pourLimit: pourLimit) else {
+        guard legalCanvasPour(canvas: canvas) else {
             onEvent?(.illegal)
             return
         }
@@ -187,7 +191,9 @@ final class PaintEngine: ObservableObject {
     }
 
     /// +2 pours, granted by a rewarded ad or an Extra Pours booster.
-    /// Marks the run as helped, which caps the rating at 1 star.
+    /// Extends the standard-moves budget (the 2-star window). It never
+    /// gates completion — pouring past the budget is always free — and it
+    /// never caps stars by itself; only a hint does that.
     @discardableResult
     func addPours(_ n: Int) -> Bool {
         guard canAddPours(n) else { return false }
@@ -214,9 +220,16 @@ final class PaintEngine: ObservableObject {
 
     // MARK: - Scoring
 
+    /// Par is the mastery line: 3 stars within par, 2 within the
+    /// standard-moves budget, 1 beyond it — or 1 after any hint. Extra
+    /// pours (+2) extend the budget and never cap stars by themselves.
+    /// Note: poursUsed == canvas.count always (free undo restores both),
+    /// so at a win poursUsed == par and a clean win is 3 stars; the
+    /// 2-star line is the budget's safety net.
     private func earnedStars() -> Int {
-        if poursUsed <= par && hintsUsed == 0 && !usedExtraHelp { return 3 }
-        if hintsUsed == 0 && !usedExtraHelp { return 2 }
+        if hintsUsed > 0 { return 1 }
+        if poursUsed <= par { return 3 }
+        if poursUsed <= pourLimit { return 2 }
         return 1
     }
 }
