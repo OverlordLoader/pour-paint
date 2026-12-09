@@ -339,14 +339,17 @@ struct BlendLabView: View {
                 }
             }
             // V3 §2 — the active lesson replaces the status message
-            // (one lesson at a time, max two lines, with Skip); the
-            // message itself wraps instead of truncating.
+            // (one lesson at a time, with Skip); the message itself wraps
+            // instead of truncating. The Mix Lab column is only 150pt
+            // wide, so a 66-character lesson needs three lines here —
+            // the Skip button sits on its own row so the text gets the
+            // full column width instead of truncating mid-sentence.
             if let lesson = session.activeLessonText {
-                HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(lesson)
                         .font(.caption)
                         .foregroundColor(Color(hex: 0xFFD60A))
-                        .lineLimit(2)
+                        .lineLimit(3)
                         .minimumScaleFactor(0.85)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Skip") { session.skipLesson() }
@@ -635,6 +638,8 @@ struct LabButtonStyle: ButtonStyle {
     var primary: Bool = false
     var selected: Bool = false
 
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.bold())
@@ -646,6 +651,8 @@ struct LabButtonStyle: ButtonStyle {
                         : Color.white.opacity(0.16))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
+            // Disabled amounts/destinations (V3 §3) must LOOK disabled,
+            // not just ignore taps.
+            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
     }
 }

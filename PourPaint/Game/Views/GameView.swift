@@ -442,14 +442,14 @@ struct GameView: View {
     private var winOverlay: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
-            VStack(spacing: 16) {
+            VStack(spacing: 8) {
                 Text("Masterpiece!")
-                    .font(.largeTitle.bold())
+                    .font(.title.bold())
                     .foregroundColor(.white)
                 HStack(spacing: 8) {
                     ForEach(0..<3, id: \.self) { i in
                         Image(systemName: i < engine.lastStars ? "star.fill" : "star")
-                            .font(.system(size: 40))
+                            .font(.system(size: 28))
                             .foregroundColor(.yellow)
                     }
                 }
@@ -484,41 +484,53 @@ struct GameView: View {
                     }
                     .accessibilityIdentifier("win-coins")
                 }
-                VStack(spacing: 12) {
-                    if onNext != nil {
-                        Button("Next artwork") {
+                // Four actions in a 2×2 grid: a single column of four
+                // buttons plus the new Gallery line pushed the overlay
+                // past the 375pt landscape height (title clipped at top,
+                // Levels below the fold). Two rows fit with room to spare.
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        if onNext != nil {
+                            Button("Next artwork") {
+                                guard !transitioning else { return }
+                                transitioning = true
+                                SoundManager.shared.play(.click)
+                                engine.completeActiveLesson()
+                                AdsManager.shared.showInterstitialIfDue { onNext?() }
+                            }
+                            .buttonStyle(WinButtonStyle(primary: true))
+                            // The UI test taps "Next": keep the identifier.
+                            .accessibilityIdentifier("Next")
+                            .frame(maxWidth: .infinity)
+                        }
+                        Button("Replay") {
+                            engine.completeActiveLesson()
+                            engine.restart()
+                        }
+                        .buttonStyle(WinButtonStyle())
+                        .frame(maxWidth: .infinity)
+                    }
+                    HStack(spacing: 8) {
+                        Button("Gallery") {
+                            engine.completeActiveLesson()
+                            showGallery = true
+                        }
+                        .buttonStyle(WinButtonStyle())
+                        .frame(maxWidth: .infinity)
+                        Button("Levels") {
                             guard !transitioning else { return }
                             transitioning = true
                             SoundManager.shared.play(.click)
                             engine.completeActiveLesson()
-                            AdsManager.shared.showInterstitialIfDue { onNext?() }
+                            AdsManager.shared.showInterstitialIfDue { returnToLevels() }
                         }
-                        .buttonStyle(WinButtonStyle(primary: true))
-                        // The UI test taps "Next": keep the identifier.
-                        .accessibilityIdentifier("Next")
-                    }
-                    Button("Replay") {
-                        engine.completeActiveLesson()
-                        engine.restart()
-                    }
                         .buttonStyle(WinButtonStyle())
-                    Button("Gallery") {
-                        engine.completeActiveLesson()
-                        showGallery = true
+                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(WinButtonStyle())
-                    Button("Levels") {
-                        guard !transitioning else { return }
-                        transitioning = true
-                        SoundManager.shared.play(.click)
-                        engine.completeActiveLesson()
-                        AdsManager.shared.showInterstitialIfDue { returnToLevels() }
-                    }
-                    .buttonStyle(WinButtonStyle())
                 }
                 .disabled(transitioning)
             }
-            .padding(28)
+            .padding(20)
             .background(RoundedRectangle(cornerRadius: 24).fill(Color(hex: 0x2B1B4D)))
             .padding(.horizontal, 40)
         }

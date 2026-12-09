@@ -199,7 +199,14 @@ final class PaintEngine: ObservableObject {
         }
         // V3 §2 — the first layering lesson, on a fresh Level 1 only
         // (ladder index 0, empty canvas, never won). Restored runs and
-        // later levels never re-teach it.
+        // later levels never re-teach it. Shared with restart(): a
+        // restart returns to the fresh state, so the lesson re-fires
+        // unless it was already completed (or skipped).
+        activateFreshLevelLesson()
+    }
+
+    /// The fresh-Level-1 lesson trigger (init + restart).
+    private func activateFreshLevelLesson() {
         if case .ladder(let index) = mode, index == 0, canvas.isEmpty, !won {
             activateLesson("layer-first")
         }
@@ -305,7 +312,8 @@ final class PaintEngine: ObservableObject {
         guard !busy || challengeFailed else { return }
         // V3 §2 — restart abandons the attempt, so the active lesson is
         // cleared WITHOUT completing: a fresh Level 1 re-teaches
-        // layer-first, and the next wrong pour re-teaches order-undo.
+        // layer-first (via activateFreshLevelLesson below), and the next
+        // wrong pour re-teaches order-undo.
         activeLessonID = nil
         canvas = []
         poursUsed = 0
@@ -321,6 +329,7 @@ final class PaintEngine: ObservableObject {
         lastStars = 0
         hintText = ""
         pourInFlight = false
+        activateFreshLevelLesson()
         defaults.removeObject(forKey: saveKey)
         SoundManager.shared.play(.click)
         Haptics.tap()

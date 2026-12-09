@@ -207,13 +207,13 @@ struct PlaySidePanel: View {
             Image(systemName: "flame.fill")
                 .foregroundColor(.orange)
             Text("\(retention.dailyStreak)-day streak")
-                .font(.caption.bold())
+                .font(.caption2.bold())
                 .foregroundColor(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .minimumScaleFactor(0.8)
             Spacer()
             Text("best \(retention.dailyBestStreak)")
-                .font(.caption)
+                .font(.caption2)
                 .foregroundColor(.white.opacity(0.6))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -282,7 +282,7 @@ struct PlaySidePanel: View {
                     .minimumScaleFactor(0.85)
                 Spacer()
                 Text(engine.won ? "Cheering!" : (engine.poursLeft <= 1 ? "Nervous…" : "Cheering!"))
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundColor(.white.opacity(0.6))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -303,7 +303,7 @@ struct PlaySidePanel: View {
     /// shows hintsRemaining, +2 shows the owned-refill count, or the
     /// allowance when no refill is owned.
     private var controlsRow: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             panelButton(icon: "arrow.uturn.backward", label: "Undo",
                         disabled: !engine.canUndo, action: onUndo)
             panelButton(icon: "lightbulb.fill", label: "Hint",
@@ -326,7 +326,7 @@ struct PlaySidePanel: View {
                     Text(label)
                         .font(.caption2.bold())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.65)
+                        .minimumScaleFactor(0.6)
                 }
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity, minHeight: 44)
