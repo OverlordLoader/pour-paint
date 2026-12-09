@@ -255,6 +255,22 @@ final class BlendPuzzleSession: ObservableObject {
         activateLesson("blend-swirl")
     }
 
+    /// DEBUG smoke only: pour Sky ×1 + Lemon ×1, then run the REAL
+    /// swirl — the timer resolves ~0.5s later to two settled Lime
+    /// (green, id 3) bands + history "Swirled → Lime ×2 in the beaker"
+    /// + supplies "Empty". The capture waits 8s, so the settled state
+    /// is what the screenshot shows. (The game calls the color Lime;
+    /// the spec's "green" is the same id 3.)
+    func smokeSetupSettledBlend() {
+        guard fixture.id == BlendFixtures.blendTutorial.id else { return }
+        _ = puzzle.pourSupply(0, dose: 1, toCup: false)
+        _ = puzzle.pourSupply(1, dose: 1, toCup: false)
+        historyText = ["Poured Sky ×1 → beaker", "Poured Lemon ×1 → beaker"]
+        completeActiveLesson()
+        activateLesson("blend-swirl")
+        swirl()
+    }
+
     func undo() {
         guard !swirling else { return }
         if puzzle.undo() {
@@ -308,6 +324,8 @@ struct BlendLabView: View {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("--smoke-blend") {
                 session.smokeSetupMidSwirl()
+            } else if args.contains("--smoke-blend-settled") {
+                session.smokeSetupSettledBlend()
             }
             #endif
         }
@@ -464,18 +482,15 @@ struct BlendLabView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 // Unswirled mixture sits ON TOP of the settled bands:
-                // lobes that rotate and diffuse while swirling.
+                // rounded lobes on a circular path (V2 §6.2) — two
+                // colored clipped lobes moving along circular paths
+                // with increasing diffusion, then interpolating to the
+                // authored blend color over the final 0.2s. At 50% the
+                // lobes are visibly distinct, rounded, and mid-rotation
+                // — never flat stacked rectangles.
                 if !mixture.isEmpty {
-                    HStack(alignment: .bottom, spacing: 0) {
-                        ForEach(Array(mixture.enumerated()), id: \.offset) { _, ingredient in
-                            Rectangle()
-                                .fill(Palette.color(id: ingredient.colorID).swiftUIColor)
-                                .frame(height: unitH * CGFloat(ingredient.units))
-                        }
-                    }
-                    .frame(height: unitH * CGFloat(mixture.reduce(0) { $0 + $1.units }))
-                    .rotationEffect(.degrees(session.swirling ? session.swirlProgress * 180 : 0))
-                    .opacity(session.swirling ? 1 - session.swirlProgress * 0.5 : 1)
+                    mixtureLobes(mixture: mixture, unitH: unitH, width: width)
+                        .frame(height: unitH * CGFloat(mixture.reduce(0) { $0 + $1.units }))
                 }
                 // Blended cup result: uniform fill.
                 if let blended {
@@ -507,6 +522,79 @@ struct BlendLabView: View {
             }
         }
         .frame(width: width, height: height)
+    }
+
+    /// V2 §6.2 — the unswirled mixture as rounded lobes on a circular
+    /// path. Each ingredient is one lobe; its angle advances a full turn
+    /// as swirlProgress goes 0→1, so at 0.5 the lobes are opposite each
+    /// other mid-rotation, and each lobe tumbles as it orbits. Lobes
+    /// diffuse (grow + fade) as progress → 1 and interpolate toward the
+    /// authored recipe output over the final 0.2s (green for the
+    /// tutorial). At rest (progress 0) the lobes sit side by side, still
+    /// rounded. Lobes are tall ellipses, not circles, so the mixture
+    /// reads as filling the vessel instead of floating in it. The parent
+    /// VStack clips to the beaker's rounded rect, so lobes never escape
+    /// the glass.
+    private func mixtureLobes(mixture: [Ingredient], unitH: CGFloat, width: CGFloat) -> some View {
+        let totalUnits = mixture.reduce(0) { $0 + $1.units }
+        let height = unitH * CGFloat(max(totalUnits, 1))
+        let innerW = width - 16
+        let lobeW = min(innerW * 0.46, unitH * 0.9)
+        let lobeH = min(height * 0.68, unitH * 1.5)
+        let radius = min((innerW - lobeW) / 2, (height - lobeH) / 2) * 0.55
+        let progress = session.swirlProgress
+        let outputHex = BlendRecipes.match(for: mixture).map { Palette.color(id: $0.outputColorID).hex }
+            ?? meanHex(of: mixture)
+        return ZStack {
+            ForEach(Array(mixture.enumerated()), id: \.offset) { i, ingredient in
+                let angle = 2 * Double.pi * (progress + Double(i) / Double(max(mixture.count, 1)))
+                let color: Color = {
+                    guard progress >= 0.8, let outputHex else {
+                        return Palette.color(id: ingredient.colorID).swiftUIColor
+                    }
+                    let t = (progress - 0.8) / 0.2
+                    return lerpedColor(fromHex: Palette.color(id: ingredient.colorID).hex,
+                                       toHex: outputHex, t: t)
+                }()
+                Ellipse()
+                    .fill(color)
+                    .frame(width: lobeW, height: lobeH)
+                    .rotationEffect(.degrees(angle * 180 / Double.pi))
+                    .scaleEffect(1 + 0.25 * progress)
+                    .opacity(1 - 0.3 * progress)
+                    .offset(x: radius * CGFloat(cos(angle)), y: radius * CGFloat(sin(angle)))
+            }
+        }
+        .frame(width: innerW, height: height)
+    }
+
+    /// Mean hex of a bag of ingredients (unit-weighted), for the
+    /// no-recipe fallback: the lobes blend toward the average of what
+    /// went in, never toward an invented color ID.
+    private func meanHex(of ingredients: [Ingredient]) -> UInt32? {
+        guard !ingredients.isEmpty else { return nil }
+        var r = 0.0, g = 0.0, b = 0.0, total = 0.0
+        for ingredient in ingredients {
+            let hex = Palette.color(id: ingredient.colorID).hex
+            let units = Double(ingredient.units)
+            r += Double((hex >> 16) & 0xFF) * units
+            g += Double((hex >> 8) & 0xFF) * units
+            b += Double(hex & 0xFF) * units
+            total += units
+        }
+        guard total > 0 else { return nil }
+        return (UInt32(r / total) << 16) | (UInt32(g / total) << 8) | UInt32(b / total)
+    }
+
+    /// Linear interpolation between two hex colors (display only — it
+    /// never becomes a color ID).
+    private func lerpedColor(fromHex: UInt32, toHex: UInt32, t: Double) -> Color {
+        let clamped = min(max(t, 0), 1)
+        func channel(_ hex: UInt32, _ shift: UInt32) -> Double { Double((hex >> shift) & 0xFF) }
+        let r = channel(fromHex, 16) + (channel(toHex, 16) - channel(fromHex, 16)) * clamped
+        let g = channel(fromHex, 8) + (channel(toHex, 8) - channel(fromHex, 8)) * clamped
+        let b = channel(fromHex, 0) + (channel(toHex, 0) - channel(fromHex, 0)) * clamped
+        return Color(red: r / 255, green: g / 255, blue: b / 255)
     }
 
     /// Display color of a Custom blend: the mean of its ingredient

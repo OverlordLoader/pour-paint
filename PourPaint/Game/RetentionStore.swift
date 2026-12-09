@@ -55,6 +55,43 @@ struct RetentionState: Codable {
     // Artist level-up rewards paid (MATCH 9): level-ups paid through.
     // Level 1 is the starting level, so this starts at 1 (no reward).
     var artistLevelRewardsPaidThrough: Int = 1
+
+    // Starter grant (Package C, MATCH 12 pricing): free Hint / +2
+    // uses remaining, on-device until used up. Old saves decode without
+    // these keys and get the full grant (defaults apply for missing
+    // keys) — every player starts with the grant.
+    var freeHintsRemaining: Int = CoinRules.freeHintGrant
+    var freeExtraPoursRemaining: Int = CoinRules.freeExtraPoursGrant
+
+    // Daily pours (Package C, MATCH 17): pours used on the day's Daily
+    // Painting win, for the shareable result card. date -> pours.
+    var dailyPoursEarned: [String: Int] = [:]
+
+    // Weekly race (Package C, MATCH 13): stars won in the current
+    // Monday-start week (local time), which milestone chests were
+    // claimed this week, and past weeks' stars for the standings view.
+    // weeklyCountedStars tracks, per win key, how many stars were
+    // already counted this week — a replay only adds the improvement
+    // over its best counted result, so farming the same stars pays
+    // nothing. No fake players, no prizes for rank.
+    var weeklyRaceWeekKey: String? = nil
+    var weeklyRaceStars: Int = 0
+    var weeklyRaceChestsClaimed: Set<Int> = []
+    var weeklyRaceHistory: [String: Int] = [:]
+    var weeklyCountedStars: [String: Int] = [:]
+
+    // Pigment Codex (Package C, MATCH 14): pigment id -> first artwork
+    // where it was found ("Level 12", "Daily Painting · Dec 9, 2026",
+    // "Endless #3"). Absent = silhouette (not found yet). Nothing for
+    // sale; found only by playing.
+    var codexFirstFound: [Int: String] = [:]
+
+    // Themed-set rewards (Package C, MATCH 15): set index 0-2 claimed.
+    var themedSetRewardsClaimed: Set<Int> = []
+
+    // Achievements (Package C, MATCH 16): ids claimed (25 coins each,
+    // once). Earned-ness is derived from live progress, not stored.
+    var achievementsClaimed: Set<String> = []
 }
 
 struct DailyWinOutcome {
@@ -137,6 +174,32 @@ final class RetentionStore: ObservableObject {
 
     func bestPours(for level: Int) -> Int? { state.bestPours[level] }
     func isGallerySetComplete(_ set: Int) -> Bool { state.completedGallerySets.contains(set) }
+
+    // MARK: - Package C read accessors (MATCH 13-16 + starter grant)
+
+    /// Remaining free starter-grant uses (Package C pricing). The grant
+    /// gates price only; the per-attempt allowances live on the engine.
+    var freeHintsRemaining: Int { state.freeHintsRemaining }
+    var freeExtraPoursRemaining: Int { state.freeExtraPoursRemaining }
+
+    /// Stars won in the current week, with the week rolled over first.
+    var weeklyStars: Int { rolloverWeeklyRace(); return state.weeklyRaceStars }
+    var weeklyChestsClaimed: Set<Int> { rolloverWeeklyRace(); return state.weeklyRaceChestsClaimed }
+    var weeklyHistory: [String: Int] { rolloverWeeklyRace(); return state.weeklyRaceHistory }
+    var weeklyWeekKey: String? { rolloverWeeklyRace(); return state.weeklyRaceWeekKey }
+
+    /// Pigments found, and the first artwork where a pigment was found.
+    var codexFoundCount: Int { state.codexFirstFound.count }
+    func codexFirstFound(for pigmentID: Int) -> String? { state.codexFirstFound[pigmentID] }
+
+    func isThemedSetRewardClaimed(_ set: Int) -> Bool { state.themedSetRewardsClaimed.contains(set) }
+    func isAchievementClaimed(_ id: String) -> Bool { state.achievementsClaimed.contains(id) }
+
+    /// Pours used on the day's Daily Painting win (MATCH 17 share card).
+    func dailyPours(for date: Date) -> Int? { state.dailyPoursEarned[DailyPuzzle.dateString(for: date)] }
+
+    /// Daily Paintings completed in total (MATCH 16).
+    var dailyCompletedCount: Int { state.dailyCompletedDates.count }
 
     /// Artist level from lifetime XP (MATCH 9).
     var artistLevel: Int { CoinRules.artistLevel(forXP: state.artistXP) }
@@ -370,6 +433,7 @@ final class RetentionStore: ObservableObject {
     /// +50 coins + Vintage Glass", "Artist Level 3! +50 coins").
     /// A second daily completion pays 0 and says so.
     func settleWin(mode: GameMode, stars: Int, poursUsed: Int) -> (coins: Int, lines: [String]) {
+        rolloverWeeklyRace()
         var coins = 0
         var lines: [String] = []
         switch mode {
@@ -415,11 +479,20 @@ final class RetentionStore: ObservableObject {
                     lines.append("Gallery Set \(set + 1) complete!")
                 }
             }
+            // Package C — silent recording (no lines, no coins): weekly
+            // stars (new/improved only) and Codex discoveries.
+            addWeeklyStars(key: "ladder-\(index)", stars: stars)
+            noteCodexDiscovery(colors: PaintLevelGenerator.generate(index: index).target,
+                               artworkLabel: "Level \(index + 1)")
         case .daily(let date):
             let outcome = recordDailyWin(date: date, stars: stars)
             if outcome.alreadyDone {
                 return (0, ["Already claimed today — no coins this time."])
             }
+            state.dailyPoursEarned[DailyPuzzle.dateString(for: date)] = poursUsed
+            addWeeklyStars(key: "daily-\(DailyPuzzle.dateString(for: date))", stars: stars)
+            noteCodexDiscovery(colors: PaintLevelGenerator.generateDaily(date: date).target,
+                               artworkLabel: "Daily Painting · \(DailyPuzzle.displayDate(for: date))")
             coins += outcome.coinsEarned
             lines.append("+\(outcome.coinsEarned) coins · \(outcome.streak)-day streak")
             if outcome.milestoneBonus > 0 {
@@ -429,6 +502,9 @@ final class RetentionStore: ObservableObject {
             if state.winStreak >= 2 { lines.append("🏆 \(state.winStreak)-win streak") }
         case .endless(let number):
             let winCoins = recordEndlessWin(number: number, stars: stars)
+            addWeeklyStars(key: "endless-\(number)", stars: stars)
+            noteCodexDiscovery(colors: PaintLevelGenerator.generateEndless(number: number).target,
+                               artworkLabel: "Endless #\(number)")
             coins += winCoins
             lines.append("+\(winCoins) coins · endless streak \(state.endlessCurrentStreak)")
             noteWinStreak()
@@ -527,6 +603,172 @@ final class RetentionStore: ObservableObject {
         save()
         return true
     }
+
+    // MARK: - Package C: starter grant, weekly race, Codex, themed
+    // sets, achievements (MATCH 13-16)
+
+    /// Spend one free starter-grant Hint. False when the grant is used
+    /// up — the caller then falls back to the ad-or-coins path.
+    @discardableResult
+    func useFreeHint() -> Bool {
+        guard state.freeHintsRemaining > 0 else { return false }
+        state.freeHintsRemaining -= 1
+        save()
+        return true
+    }
+
+    /// Spend one free starter-grant +2. False when the grant is used up.
+    @discardableResult
+    func useFreeExtraPours() -> Bool {
+        guard state.freeExtraPoursRemaining > 0 else { return false }
+        state.freeExtraPoursRemaining -= 1
+        save()
+        return true
+    }
+
+    /// Refund a consumed free use when the reveal/grant itself failed,
+    /// so a failed tap never eats the grant. Capped at the full grant.
+    func refundFreeHint() {
+        state.freeHintsRemaining = min(state.freeHintsRemaining + 1, CoinRules.freeHintGrant)
+        save()
+    }
+
+    func refundFreeExtraPours() {
+        state.freeExtraPoursRemaining = min(state.freeExtraPoursRemaining + 1, CoinRules.freeExtraPoursGrant)
+        save()
+    }
+
+    /// Roll the weekly race to `date`'s Monday-start week (local time).
+    /// The finished week archives into the standings history (only when
+    /// it earned stars); the new week starts at 0 with fresh chests.
+    /// Called by settleWin and by the weekly accessors, so the rollover
+    /// happens on the next win or the next time the race screen reads.
+    func rolloverWeeklyRace(asOf date: Date = Date()) {
+        let key = WeeklyRace.weekKey(for: date)
+        guard state.weeklyRaceWeekKey != key else { return }
+        if let old = state.weeklyRaceWeekKey, state.weeklyRaceStars > 0 {
+            state.weeklyRaceHistory[old] = state.weeklyRaceStars
+        }
+        state.weeklyRaceWeekKey = key
+        state.weeklyRaceStars = 0
+        state.weeklyRaceChestsClaimed = []
+        state.weeklyCountedStars = [:]
+        save()
+    }
+
+    /// Count stars toward the current week: only the improvement over
+    /// what this win key already counted. Replaying a level for the same
+    /// stars adds nothing; improving 1 star to 3 adds 2.
+    private func addWeeklyStars(key: String, stars: Int) {
+        let counted = state.weeklyCountedStars[key] ?? 0
+        let delta = max(0, stars - counted)
+        guard delta > 0 else { return }
+        state.weeklyCountedStars[key] = stars
+        state.weeklyRaceStars += delta
+    }
+
+    /// Claim one weekly-race milestone chest (MATCH 13). Returns the
+    /// coins paid, or nil when the milestone is unreached or claimed.
+    @discardableResult
+    func claimWeeklyChest(milestone index: Int) -> Int? {
+        rolloverWeeklyRace()
+        guard CoinRules.weeklyRaceMilestones.indices.contains(index),
+              !state.weeklyRaceChestsClaimed.contains(index),
+              state.weeklyRaceStars >= CoinRules.weeklyRaceMilestones[index].stars else { return nil }
+        state.weeklyRaceChestsClaimed.insert(index)
+        let coins = CoinRules.weeklyRaceMilestones[index].coins
+        earnCoins(coins)
+        save()
+        return coins
+    }
+
+    /// Record Codex discoveries for an artwork's colors (MATCH 14):
+    /// first artwork only — a pigment already found keeps its original
+    /// first artwork. Silent: no coins, no lines.
+    private func noteCodexDiscovery(colors: [Int], artworkLabel: String) {
+        var changed = false
+        for color in colors where state.codexFirstFound[color] == nil {
+            state.codexFirstFound[color] = artworkLabel
+            changed = true
+        }
+        if changed { save() }
+    }
+
+    /// Claim a themed-set reward (MATCH 15): 75 coins + the first
+    /// unowned cosmetic, or +25 bonus coins when the collection is
+    /// complete. Returns nil when the set is incomplete or claimed.
+    func claimThemedSetReward(set: Int, completedLevels: Set<Int>) -> (coins: Int, cosmetic: Cosmetic?)? {
+        guard ThemedSet.all.indices.contains(set),
+              !state.themedSetRewardsClaimed.contains(set),
+              ThemedSet.isComplete(set: set, completedLevels: completedLevels) else { return nil }
+        state.themedSetRewardsClaimed.insert(set)
+        let (coins, granted) = openChest(
+            coins: CoinRules.themedSetChestCoins,
+            bonusCoins: CoinRules.themedSetChestBonusCoinsWhenCollectionComplete)
+        save()
+        return (coins, granted)
+    }
+
+    /// Claim an achievement reward (MATCH 16): 25 coins, once each.
+    /// `earned` comes from the view's live evaluation; the store only
+    /// enforces once-per-id and that the id exists.
+    @discardableResult
+    func claimAchievement(id: String, earned: Bool) -> Int? {
+        guard earned, Achievements.catalog.contains(where: { $0.id == id }),
+              !state.achievementsClaimed.contains(id) else { return nil }
+        state.achievementsClaimed.insert(id)
+        earnCoins(CoinRules.achievementRewardCoins)
+        save()
+        return CoinRules.achievementRewardCoins
+    }
+
+#if DEBUG
+    /// Test-only seeding: exhaust the starter grant (paid-state capture).
+    func debugExhaustFreeGrants() {
+        state.freeHintsRemaining = 0
+        state.freeExtraPoursRemaining = 0
+        save()
+    }
+
+    /// Test-only seeding for the Package C captures: a mid-week race
+    /// (23 stars, first milestone reached), two past weeks, five Codex
+    /// discoveries, and enough wins / streak / dailies to earn a few
+    /// achievements. Never in production.
+    func debugSeedPackageC() {
+        rolloverWeeklyRace()
+        state.weeklyRaceStars = 23
+        state.weeklyCountedStars = [
+            "ladder-0": 3, "ladder-1": 3, "ladder-2": 3, "ladder-3": 3,
+            "ladder-4": 3, "ladder-5": 3, "ladder-6": 3,
+            "daily-\(DailyPuzzle.dateString(for: Date()))": 2,
+        ]
+        let calendar = Calendar.current
+        if let lastWeek = calendar.date(byAdding: .day, value: -7, to: Date()) {
+            state.weeklyRaceHistory[WeeklyRace.weekKey(for: lastWeek)] = 41
+        }
+        if let twoWeeksAgo = calendar.date(byAdding: .day, value: -14, to: Date()) {
+            state.weeklyRaceHistory[WeeklyRace.weekKey(for: twoWeeksAgo)] = 18
+        }
+        for i in 0..<5 {
+            let level = PaintLevelGenerator.generate(index: i)
+            if let first = level.target.first {
+                state.codexFirstFound[first] = "Level \(i + 1)"
+            }
+        }
+        state.totalWins = 12
+        state.winStreak = 3
+        state.bestWinStreak = 3
+        state.dailyStreak = 7
+        state.dailyBestStreak = 7
+        var dates = Set<String>()
+        for back in 1...7 {
+            dates.insert(DailyPuzzle.dateString(for: DailyPuzzle.date(daysAgo: back, from: Date())))
+        }
+        state.dailyCompletedDates = dates
+        state.dailyLastCompletedDate = DailyPuzzle.dateString(for: DailyPuzzle.date(daysAgo: 1, from: Date()))
+        save()
+    }
+#endif
 
     // MARK: - Persistence
 

@@ -167,6 +167,12 @@ struct GameView: View {
                     // refill instead of the payment sheet.
                     if engine.hintsRemaining == 0 {
                         showHintRefill = true
+                    } else if retention.freeHintsRemaining > 0 {
+                        // Package C starter grant: the first 3 hints are
+                        // free — reveal immediately, no coin button, no
+                        // ad gate for the reveal itself. The 1-star cap
+                        // still applies (shown in the hint region).
+                        useFreeHint()
                     } else {
                         showHintOffer = true
                     }
@@ -178,6 +184,11 @@ struct GameView: View {
                     // refill instead of the payment sheet.
                     if engine.extraPoursRemaining == 0 {
                         showExtraPoursRefill = true
+                    } else if retention.freeExtraPoursRemaining > 0 {
+                        // Package C starter grant: the first 2 +2 uses
+                        // are free — grant immediately, no coin button,
+                        // no ad gate. Owned refills stay untouched.
+                        useFreeExtraPours()
                     } else if store.extraPoursCount > 0 {
                         useOwnedRefill()
                     } else {
@@ -223,6 +234,10 @@ struct GameView: View {
         .alert("Paint help", isPresented: Binding(get: { adMessage != nil }, set: { if !$0 { adMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(adMessage ?? "") }
+        // Package C — the paid Hint/+2 alerts below only appear once the
+        // starter grant is used up (freeHintsRemaining /
+        // freeExtraPoursRemaining == 0). While the grant lasts, the tap
+        // reveals/grants immediately with no alert at all.
         .alert("Reveal Next Band?", isPresented: $showHintOffer) {
             Button(store.removeAds ? "Reveal Hint" : "Watch Ad") {
                 // MATCH 12 — a hint costs 1 allowance in addition to the
@@ -300,6 +315,39 @@ struct GameView: View {
         } else {
             engine.refillExtraPoursAllowance()
             adMessage = store.lastError ?? "Your refill could not be used. Please open Settings and retry."
+        }
+    }
+
+    /// Package C starter grant — free Hint: consume one per-attempt
+    /// allowance AND one free grant use, then reveal immediately. A
+    /// failed reveal refunds both, so a failed tap never eats the grant.
+    private func useFreeHint() {
+        guard engine.useHintAllowance() else { showHintRefill = true; return }
+        guard retention.useFreeHint() else {
+            engine.refillHintAllowance()
+            showHintOffer = true
+            return
+        }
+        if engine.revealHint() == nil {
+            engine.refillHintAllowance()
+            retention.refundFreeHint()
+        }
+    }
+
+    /// Package C starter grant — free +2: consume one per-attempt
+    /// allowance AND one free grant use, then grant +2 pours
+    /// immediately. A failed grant refunds both.
+    private func useFreeExtraPours() {
+        guard engine.useExtraPoursAllowance() else { showExtraPoursRefill = true; return }
+        guard retention.useFreeExtraPours() else {
+            engine.refillExtraPoursAllowance()
+            showExtraPoursOffer = true
+            return
+        }
+        if !engine.addPours(2) {
+            engine.refillExtraPoursAllowance()
+            retention.refundFreeExtraPours()
+            adMessage = "Couldn't add pours right now — Undo or Restart for free."
         }
     }
 

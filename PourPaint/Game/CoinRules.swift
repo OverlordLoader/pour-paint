@@ -23,10 +23,20 @@ enum CoinRules {
     /// 3-day = 25, 7-day = 60, 14-day = 120, 30-day = 250.
     static let streakMilestones: [Int: Int] = [3: 25, 7: 60, 14: 120, 30: 250]
 
-    /// Coin cost of a hint (reveal next band) bought with coins.
+    /// Package C — starter grant (Henry decision Dec 9, corrected
+    /// minutes after the free-pricing call): the first 3 hints and the
+    /// first 2 +2 uses are FREE, on-device, until used up. The grant
+    /// gates PRICE only — the per-attempt allowances (MATCH 12: 2 hints /
+    /// 1 +2 per attempt, refillable via rewarded video) still gate
+    /// frequency. Once the grant is exhausted, the paid prices below
+    /// apply (ad or coins, as before).
+    static let freeHintGrant = 3
+    static let freeExtraPoursGrant = 2
+
+    /// Coin cost of a hint once the starter grant is used up.
     static let hintCost = 15
 
-    /// Coin cost of +2 pours bought with coins.
+    /// Coin cost of +2 pours once the starter grant is used up.
     static let extraPoursCost = 20
 
     /// Reward-track coins for days 1-6, in order.
@@ -88,4 +98,26 @@ enum CoinRules {
     /// Every 5th Artist level ALSO grants the first unowned cosmetic —
     /// or this many bonus coins when the collection is complete.
     static let artistLevelMilestoneBonusCoins = 50
+
+    // MARK: - Package C (MATCH 13-16)
+
+    /// Weekly-race milestone chests (MATCH 13): stars in the week ->
+    /// coins, paid once per week each. Thresholds 15 / 35 / 60: a daily
+    /// win pays 3 stars, so dailies alone are 21/week; 15 is a few days
+    /// of play, 35 is dailies all week plus ~5 ladder wins, 60 is
+    /// dailies all week plus ~13 ladder wins (~2/day) — reachable in a
+    /// week of real play, not trivial. Only new/improved stars count
+    /// (replay farming the same stars adds nothing — see RetentionStore).
+    static let weeklyRaceMilestones: [(stars: Int, coins: Int)] = [
+        (15, 25), (35, 50), (60, 100),
+    ]
+
+    /// Themed-set completion reward (MATCH 15): coins, plus the first
+    /// unowned cosmetic — or the bonus below when the collection is
+    /// complete. Same pattern as the Masterpiece chest (75).
+    static let themedSetChestCoins = 75
+    static let themedSetChestBonusCoinsWhenCollectionComplete = 25
+
+    /// Coin reward per achievement (MATCH 16), paid once each.
+    static let achievementRewardCoins = 25
 }

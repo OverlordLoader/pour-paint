@@ -87,9 +87,17 @@ struct PlaySidePanel: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.9)
             } else if !engine.hintText.isEmpty {
-                Text(engine.hintText)
-                    .font(.caption)
-                    .foregroundColor(Color(hex: 0xFFD60A))
+                // The hint clue, plus the 1-star cap it carries (Package
+                // C: the cap still applies on free-grant hints, where no
+                // alert shows it — so the hint region says it).
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(engine.hintText)
+                        .font(.caption)
+                        .foregroundColor(Color(hex: 0xFFD60A))
+                    Text("Hint used — this level caps at 1 star.")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.6))
+                }
             } else if engine.isChallenge {
                 // Challenge levels: hearts + hard-limit pours live here,
                 // in the quest card's status line — the GameView HUD
@@ -225,16 +233,33 @@ struct PlaySidePanel: View {
         HStack(spacing: 6) {
             CoinPill(coins: retention.coins)
             Spacer()
-            // Package A wording, proven to fit the 188pt panel. The
-            // per-attempt allowances live as badges on the Hint and +2
-            // buttons below, not in this line.
-            Text("Hint \(CoinRules.hintCost) · +2 \(CoinRules.extraPoursCost)")
+            // Package C starter grant: while free uses remain, the row
+            // shows the remaining free uses — never a coin price on a
+            // side that still has free uses. Once a grant is exhausted,
+            // that side reverts to its coin price, and no "FREE" may
+            // appear on it. Per-attempt allowances still ride as badges
+            // on the Hint and +2 buttons below, not in this line.
+            Text(priceLine)
                 .font(.caption2)
                 .foregroundColor(.white.opacity(0.6))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
         }
         .padding(.horizontal, 4)
+    }
+
+    /// "Hint FREE ×3 · +2 FREE ×2" while the grant lasts;
+    /// "Hint 15 · +2 FREE ×1" mixed; "Hint 15 · +2 20" once both
+    /// grants are exhausted. The compact form (no "left") is what fits
+    /// the 160pt panel at one line — the counts are the point.
+    private var priceLine: String {
+        let hint = retention.freeHintsRemaining > 0
+            ? "Hint FREE ×\(retention.freeHintsRemaining)"
+            : "Hint \(CoinRules.hintCost)"
+        let extra = retention.freeExtraPoursRemaining > 0
+            ? "+2 FREE ×\(retention.freeExtraPoursRemaining)"
+            : "+2 \(CoinRules.extraPoursCost)"
+        return "\(hint) · \(extra)"
     }
 
     // MARK: - Gallery + Blobbi
