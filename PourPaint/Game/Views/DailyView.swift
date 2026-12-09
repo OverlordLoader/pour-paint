@@ -1,4 +1,19 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// A rendered result-card image that ShareLink can transfer: UIImage
+/// itself is not Transferable, so the PNG data is the representation.
+/// (The Package C share card failed to compile until this wrapper was
+/// added — the engine step failed first, so the build never ran.)
+private struct ShareableResultImage: Transferable {
+    let image: UIImage
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { item in
+            item.image.pngData()
+        }
+    }
+}
 
 /// MATCH 1 — Daily Painting screen.
 ///
@@ -211,7 +226,7 @@ struct DailyView: View {
             DailyResultCardView(date: today, stars: starsToday, pours: poursToday,
                                 streak: retention.dailyStreak)
             if let image = shareImage {
-                ShareLink(item: image,
+                ShareLink(item: ShareableResultImage(image: image),
                           preview: SharePreview("Daily Painting — \(DailyPuzzle.displayDate(for: today))",
                                                 image: Image(uiImage: image))) {
                     Label("Share Result", systemImage: "square.and.arrow.up")
