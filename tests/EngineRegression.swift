@@ -81,6 +81,12 @@ func utcDate(_ string: String) -> Date {
             precondition(resumed.canvas == e.canvas && resumed.poursUsed == 1 && resumed.canUndo)
             resumed.undo()
             precondition(resumed.canvas.isEmpty && resumed.poursUsed == 0)
+            // D5(ii) — the tap-then-undo above already spent 1 total
+            // tap, so solving from here would grade 2 stars, not 3.
+            // Restart for a genuinely fresh attempt: the 3-star check
+            // below is about a clean solve, not about the restore path
+            // (which the three preconditions above already proved).
+            resumed.restart()
             solve(resumed)
             precondition(resumed.won && resumed.showWinOverlay && resumed.lastStars == 3)
             precondition(progress.stars(for: index) == 3)
