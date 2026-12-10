@@ -291,13 +291,18 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["game-probe"].waitForExistence(timeout: 10))
         app.buttons["Restart"].tap()
         waitFor("Fresh canvas") { state()["canvas"] as? [Int] == [] }
+        // The simctl recorder on the loaded CI runner samples sparsely
+        // (first attempt: zero frames across the whole Level 1 section),
+        // so each beat holds long enough to be caught: empty beaker
+        // first, then each settled band with its match on the strip.
+        hold(2.0)
         let target = try XCTUnwrap(state()["target"] as? [Int])
         // Normal pour + match 1: the bottom target band lands.
         try pour(target[0])
-        hold(1.5)
+        hold(3.0)
         // Normal pour + match 2: the next target band lands.
         try pour(target[1])
-        hold(1.0)
+        hold(3.0)
         app.buttons["Back to levels"].tap()
         XCTAssertTrue(app.buttons["level-1"].waitForExistence(timeout: 10))
         let mixLab = app.buttons["mixlab-entry"]

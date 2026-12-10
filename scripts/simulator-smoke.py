@@ -158,6 +158,7 @@ def record_gameplay_clip(device_id):
                 "CODE_SIGNING_ALLOWED=NO",
             ], stdout=log, stderr=subprocess.STDOUT)
         recorder = None
+        recorder_stopped = False
         try:
             deadline = time.monotonic() + 90
             while time.monotonic() < deadline:
@@ -175,6 +176,13 @@ def record_gameplay_clip(device_id):
                     if test_proc.poll() is not None:
                         break
                     time.sleep(0.5)
+                # Stop the recorder NOW, while the settled screen is
+                # still up: waiting for the test process to exit first
+                # lets xcodebuild terminate the app on camera, so the
+                # clip ends on the SpringBoard (first attempt's ending).
+                if recorder is not None:
+                    result["recorded"] = stop_recording(recorder, raw)
+                    recorder_stopped = True
             try:
                 test_proc.wait(timeout=180)
             except subprocess.TimeoutExpired:
@@ -185,11 +193,13 @@ def record_gameplay_clip(device_id):
                     pass
             result["test_exit"] = test_proc.returncode
         finally:
-            if recorder is not None:
+            if recorder is not None and not recorder_stopped:
                 result["recorded"] = stop_recording(recorder, raw)
         if result.get("recorded") and raw.exists():
             if rotate_to_landscape(raw, final):
-                raw.unlink(missing_ok=True)
+                # Keep the raw portrait recording alongside the rotated
+                # clip: it is the diagnostic for frame-count / timing
+                # questions (the first attempt's raw was deleted).
                 result["status"] = "recorded"
                 result["rotation"] = "transpose-2 (90 deg CCW, as screenshots)"
             else:
