@@ -58,16 +58,18 @@ enum LiquidNode {
         }
         // One shared gloss stripe over the whole column (upper-left
         // light): the gloss lives on the column, not per band, so the
-        // stack reads as one glossy volume.
+        // stack reads as one glossy volume. Alpha 0.22 with a vertical
+        // falloff (bright at the top, fading down) instead of a hard
+        // 0.07 rectangle.
         if !bands.isEmpty {
             let fillH = CGFloat(bands.count) * unitH
-            let stripe = SKShapeNode(rect: CGRect(x: frame.minX + frame.width * 0.16,
-                                                  y: frame.minY,
-                                                  width: frame.width * 0.10,
-                                                  height: fillH),
-                                     cornerRadius: frame.width * 0.05)
-            stripe.fillColor = UIColor(white: 1, alpha: 0.07)
-            stripe.strokeColor = .clear
+            let stripe = SKSpriteNode(
+                texture: NodeTextures.verticalGradient(
+                    top: UIColor(white: 1, alpha: 0.22),
+                    bottom: UIColor(white: 1, alpha: 0.0), height: 64),
+                size: CGSize(width: frame.width * 0.10, height: fillH))
+            stripe.position = CGPoint(x: frame.minX + frame.width * 0.21,
+                                      y: frame.minY + fillH / 2)
             stripe.zPosition = 2
             node.addChild(stripe)
         }
@@ -117,9 +119,16 @@ enum LiquidNode {
             glow.zPosition = 0
             node.addChild(glow)
         }
-        let band = SKShapeNode(rect: CGRect(x: 0, y: 0, width: w, height: h))
-        band.fillColor = color.skColor
-        band.strokeColor = .clear
+        // Wet-paint material (V2 spec §4.2): the run is one sprite with
+        // the cached 3-stop ramp + cylinder shading, not a flat fill.
+        // The sprite is centered in the run rect so the landing
+        // animation's yScale grows it from the floor, and the meniscus
+        // rides with it as a child.
+        let band = SKSpriteNode(texture: NodeTextures.liquidFill(highlight: color.highlightSK,
+                                                                 body: color.skColor,
+                                                                 shadow: color.shadowSK),
+                                size: CGSize(width: w, height: h))
+        band.position = CGPoint(x: w / 2, y: h / 2)
         band.zPosition = 1
         if finishID == "finish-matte" { band.alpha = 0.92 }
         node.addChild(band)
@@ -147,26 +156,21 @@ enum LiquidNode {
             meniscus.zPosition = 2
             node.addChild(meniscus)
         }
-        // Color marks (A2.4): numerals only in color-ID accessibility
-        // mode; otherwise the color's symbol at low contrast on the
-        // band's right edge, so Mint/Sky/Blueberry — three hue-rotated
-        // blues with no mark — stay distinguishable in default mode.
-        let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        // Color marks: numerals ONLY in color-ID accessibility mode.
+        // In default mode the paint is clean — no symbol pasted on the
+        // liquid (the mock has none). The accessibility mode stays fully
+        // intact.
         if ProgressStore.shared.colorIDsEnabled {
+            let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
             mark.text = String(colorID + 1)
             mark.fontSize = min(14 * scale, h * 0.6)
             mark.fontColor = BatchOneNodes.luminanceTextColor(for: color)
             mark.position = CGPoint(x: w / 2, y: h / 2)
-        } else {
-            mark.text = Palette.color(id: colorID).symbol
-            mark.fontSize = min(12 * scale, h * 0.6)
-            mark.fontColor = BatchOneNodes.luminanceTextColor(for: color).withAlphaComponent(0.35)
-            mark.position = CGPoint(x: w - 10 * scale, y: h / 2)
+            mark.verticalAlignmentMode = .center
+            mark.horizontalAlignmentMode = .center
+            mark.zPosition = 3
+            node.addChild(mark)
         }
-        mark.verticalAlignmentMode = .center
-        mark.horizontalAlignmentMode = .center
-        mark.zPosition = 3
-        node.addChild(mark)
         return node
     }
 }

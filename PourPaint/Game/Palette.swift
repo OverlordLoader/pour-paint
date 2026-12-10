@@ -40,11 +40,23 @@ extension Color {
 
 // MARK: - Game palette
 
-/// One liquid color. Candy-bright so every pour reads instantly.
+/// One liquid color. Three-tone wet pigment (V2 spec §2.4): a
+/// highlight, a mid body and a deep shadow per color, so settled paint
+/// renders as lit material instead of a flat fill. `hex` is the body —
+/// the identity every recipe, target and blend output references, so
+/// changing a body's hex never changes puzzle data. Triples marked
+/// "(spec)" are the V2 §2.4 authored values; the rest are derived from
+/// the body with the same lightened (+0.38) / darkened (−0.30) steps
+/// the old `lightSK` / `darkSK` used.
 struct GameColor: Identifiable, Equatable, Hashable {
     let id: Int
     let name: String
+    /// Body — the color's identity hex.
     let hex: UInt32
+    /// Highlight — the top of the wet-paint ramp.
+    let highlightHex: UInt32
+    /// Deep shadow — the bottom of the ramp / the darkened right rim.
+    let shadowHex: UInt32
     /// Distinct shape per color (v2 spec §4.2): color-independent
     /// identification without numerals. Default mode shows the symbol on
     /// supply pills; numerals appear only in color-ID accessibility mode.
@@ -52,22 +64,34 @@ struct GameColor: Identifiable, Equatable, Hashable {
 
     var swiftUIColor: Color { Color(hex: hex) }
     var skColor: SKColor { SKColor(hex: hex) }
+    var highlightSK: SKColor { SKColor(hex: highlightHex) }
+    var shadowSK: SKColor { SKColor(hex: shadowHex) }
     var darkSK: SKColor { SKColor(hex: hex).darkened(0.30) }
     var lightSK: SKColor { SKColor(hex: hex).lightened(0.38) }
 }
 
 enum Palette {
     static let all: [GameColor] = [
-        GameColor(id: 0, name: "Cherry", hex: 0xFF3B5C, symbol: "●"),
-        GameColor(id: 1, name: "Tangerine", hex: 0xFF8A00, symbol: "▲"),
-        GameColor(id: 2, name: "Lemon", hex: 0xFFD60A, symbol: "■"),
-        GameColor(id: 3, name: "Lime", hex: 0x7ED957, symbol: "◆"),
-        GameColor(id: 4, name: "Mint", hex: 0x00C2A8, symbol: "★"),
-        GameColor(id: 5, name: "Sky", hex: 0x3AB6FF, symbol: "♥"),
-        GameColor(id: 6, name: "Blueberry", hex: 0x5B5FE9, symbol: "♦"),
-        GameColor(id: 7, name: "Grape", hex: 0xA259FF, symbol: "♣"),
-        GameColor(id: 8, name: "Bubblegum", hex: 0xFF5FD2, symbol: "♠"),
-        GameColor(id: 9, name: "Lagoon", hex: 0x00B4D8, symbol: "✚"),
+        // Cherry — spec red triple.
+        GameColor(id: 0, name: "Cherry", hex: 0xEC3657, highlightHex: 0xFF99A8, shadowHex: 0x8E163C, symbol: "●"),
+        GameColor(id: 1, name: "Tangerine", hex: 0xFF8A00, highlightHex: 0xFFEB61, shadowHex: 0xB23D00, symbol: "▲"),
+        // Lemon — spec yellow triple.
+        GameColor(id: 2, name: "Lemon", hex: 0xF8C83D, highlightHex: 0xFFF5A2, shadowHex: 0xAA7018, symbol: "■"),
+        // Lime — spec green triple: the calmer approved green, not the
+        // old candy lime (0x7ED957). Green is never the dominant screen
+        // color; the hero is teal.
+        GameColor(id: 3, name: "Lime", hex: 0x35BC48, highlightHex: 0x9FF081, shadowHex: 0x116A35, symbol: "◆"),
+        // Mint — the hero teal (V2 palette #3ED6D2).
+        GameColor(id: 4, name: "Mint", hex: 0x3ED6D2, highlightHex: 0x9FFFFF, shadowHex: 0x008A85, symbol: "★"),
+        GameColor(id: 5, name: "Sky", hex: 0x3AB6FF, highlightHex: 0x9BFFFF, shadowHex: 0x006AB2, symbol: "♥"),
+        GameColor(id: 6, name: "Blueberry", hex: 0x5B5FE9, highlightHex: 0xBCC0FF, shadowHex: 0x0F139C, symbol: "♦"),
+        // Grape — the secondary purple (V2 palette #7B4DFF) with the
+        // spec violet highlight / shadow.
+        GameColor(id: 7, name: "Grape", hex: 0x7B4DFF, highlightHex: 0xD5B2FF, shadowHex: 0x49248F, symbol: "♣"),
+        // Bubblegum — the accent pink (V2 palette #FF6B9D).
+        GameColor(id: 8, name: "Bubblegum", hex: 0xFF6B9D, highlightHex: 0xFFCCFE, shadowHex: 0xB21F51, symbol: "♠"),
+        // Lagoon — spec cyan triple.
+        GameColor(id: 9, name: "Lagoon", hex: 0x13B8D9, highlightHex: 0x9AF5FF, shadowHex: 0x086CAA, symbol: "✚"),
     ]
 
     static func color(id: Int) -> GameColor {
@@ -87,8 +111,12 @@ enum Palette {
 // functional gold 0xFFD60A (stars, lessons, progress) stays where it
 // is: it is the legible call-to-action gold, while the token gold
 // 0xF0D384 is the softer decorative accent. Pigments keep their V2
-// hexes (e.g. Lime highlight 0x9FF081 / body 0x35BC48 / shadow
-// 0x116A35); no extra neon is introduced.
+// ramp hexes (see GameColor); no extra neon is introduced.
+//
+// ONE PURPLE: the old inline 0x2B1B4D (34 uses) is gone — every
+// play-screen fill routes through Studio.panel (0x2B1E43, the spec
+// token; the parent's #2D1B4E dark violet is the same color within
+// 2 LSB). Do not reintroduce inline purples.
 enum Studio {
     /// Deep indigo — the app's darkest background.
     static let deepIndigo: UInt32 = 0x100D2A
@@ -106,4 +134,22 @@ enum Studio {
     /// LabButtonStyle; now named so Mix Lab and the main stage share
     /// the same button color).
     static let plum: UInt32 = 0x9865C2
+    /// Panel edge — 1 DU strokes on panels and cards (V2 spec §2.4).
+    static let panelEdge: UInt32 = 0x76598E
+    /// Button normal — the quieter button purple (V2 spec §2.4).
+    static let button: UInt32 = 0x73518C
+    /// Pill gradient — the glossy pill chrome's top (raised) and
+    /// bottom (panel) stops.
+    static let pillTop: UInt32 = 0x35244F
+    static let pillBottom: UInt32 = 0x2B1E43
+    /// Stage glow — the broad violet light pool behind the paint
+    /// (V2 spec §2.4, 7–13% for a full-screen glow; the local pool
+    /// behind the beaker runs stronger).
+    static let stageGlow: UInt32 = 0x8152AD
+    /// Warm amber accent — the studio's warm light (floor reflection,
+    /// warm pool). Accent only, never a pigment body or a background.
+    static let warmAccent: UInt32 = 0xFFB347
+    /// Text — primary / secondary on purple (V2 spec §2.4).
+    static let textPrimary: UInt32 = 0xF5ECFF
+    static let textSecondary: UInt32 = 0xD9C8EF
 }

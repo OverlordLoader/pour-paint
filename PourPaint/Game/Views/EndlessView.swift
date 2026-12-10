@@ -110,7 +110,7 @@ struct EndlessView: View {
         VStack(spacing: 10) {
             Text("NEXT UP — ENDLESS #\(nextNumber)")
                 .font(.caption.bold())
-                .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.7))
+                .foregroundColor(Color(hex: Studio.panel).opacity(0.7))
             HStack(alignment: .bottom, spacing: 20) {
                 MiniPaintTube(colors: nextLevel.target,
                               style: retention.equippedTubeStyle,
@@ -121,13 +121,13 @@ struct EndlessView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(nextLevel.target.count) bands")
                         .font(.headline)
-                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .foregroundColor(Color(hex: Studio.panel))
                     Text("\(nextLevel.supplyColors.count) paint colors")
                         .font(.subheadline)
-                        .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.75))
+                        .foregroundColor(Color(hex: Studio.panel).opacity(0.75))
                     Text("Par \(nextLevel.par) · \(nextLevel.pourLimit) pours")
                         .font(.subheadline)
-                        .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.75))
+                        .foregroundColor(Color(hex: Studio.panel).opacity(0.75))
                 }
                 Spacer()
             }
@@ -154,7 +154,7 @@ struct EndlessView: View {
                 Text("Play Endless #\(nextNumber)")
                     .font(.title3.bold())
             }
-            .foregroundColor(Color(hex: 0x2B1B4D))
+            .foregroundColor(Color(hex: Studio.panel))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
             .background(Color(hex: 0xFFD60A))
@@ -189,7 +189,7 @@ struct EndlessView: View {
                 NavigationLink(value: Route.game(PaintLevelGenerator.totalLevels - 1)) {
                     Text("Play Level 50")
                         .font(.headline)
-                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .foregroundColor(Color(hex: Studio.panel))
                         .padding(.horizontal, 24)
                         .padding(.vertical, 14)
                         .background(Color(hex: 0xFFD60A))
@@ -201,7 +201,7 @@ struct EndlessView: View {
                 // there instead of deep-linking past the ladder gate.
                 Button("See Levels") { dismiss() }
                     .font(.headline)
-                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .foregroundColor(Color(hex: Studio.panel))
                     .padding(.horizontal, 24)
                     .padding(.vertical, 14)
                     .background(Color(hex: 0xFFD60A))

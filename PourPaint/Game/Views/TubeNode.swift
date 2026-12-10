@@ -42,6 +42,71 @@ enum NodeTextures {
         }
         return SKTexture(image: img)
     }
+
+    /// Wet-paint material (V2 spec §4.2): a cached 3-stop vertical ramp
+    /// (highlight top → body → shadow bottom) with horizontal cylinder
+    /// shading (edges darker, right rim darkest) and a soft inner-left
+    /// specular. Stretched to the run's rect, so the ramp spans the
+    /// whole contiguous volume instead of one flat fill per band.
+    /// Cached per triple — never re-rendered per frame.
+    private static var liquidFillCache: [String: SKTexture] = [:]
+
+    static func liquidFill(highlight: UIColor, body: UIColor, shadow: UIColor) -> SKTexture {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        highlight.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let hKey = "\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
+        body.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let bKey = "\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
+        shadow.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let sKey = "\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
+        let key = "\(hKey)|\(bKey)|\(sKey)"
+        if let cached = liquidFillCache[key] { return cached }
+        let s: CGFloat = 64
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: s, height: s))
+        let img = renderer.image { ctx in
+            let c = ctx.cgContext
+            // Vertical 3-stop ramp: highlight → body → shadow.
+            let vColors = [highlight.cgColor, body.cgColor, shadow.cgColor]
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                     colors: vColors as CFArray,
+                                     locations: [0, 0.45, 1]) {
+                c.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0),
+                                     end: CGPoint(x: 0, y: s), options: [])
+            }
+            // Horizontal cylinder shading: left edge slightly dark,
+            // bright center, right rim darkest.
+            let hColors = [UIColor(white: 0, alpha: 0.16).cgColor,
+                           UIColor(white: 0, alpha: 0).cgColor,
+                           UIColor(white: 0, alpha: 0).cgColor,
+                           UIColor(white: 0, alpha: 0.30).cgColor]
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                     colors: hColors as CFArray,
+                                     locations: [0, 0.25, 0.65, 1]) {
+                c.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0),
+                                     end: CGPoint(x: s, y: 0), options: [])
+            }
+            // Soft inner-left specular: a vertical white streak with
+            // a falloff top and bottom, not a hard rectangle.
+            let specRect = CGRect(x: s * 0.14, y: s * 0.12, width: s * 0.09, height: s * 0.76)
+            c.saveGState()
+            c.addPath(CGPath(roundedRect: specRect, cornerWidth: specRect.width / 2,
+                             cornerHeight: specRect.width / 2, transform: nil))
+            c.clip()
+            let specColors = [UIColor(white: 1, alpha: 0.05).cgColor,
+                              UIColor(white: 1, alpha: 0.28).cgColor,
+                              UIColor(white: 1, alpha: 0.05).cgColor]
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                     colors: specColors as CFArray,
+                                     locations: [0, 0.5, 1]) {
+                c.drawLinearGradient(grad, start: CGPoint(x: 0, y: specRect.minY),
+                                     end: CGPoint(x: 0, y: specRect.maxY), options: [])
+            }
+            c.restoreGState()
+        }
+        let texture = SKTexture(image: img)
+        liquidFillCache[key] = texture
+        return texture
+    }
 }
 
 // MARK: - Board tube base
@@ -194,13 +259,22 @@ final class TubeNode: BoardTubeNode {
         for (i, colorId) in bands.enumerated() {
             let color = palette[colorId % palette.count]
             let y = 13 + CGFloat(i) * segH
-            let seg = SKShapeNode(rect: CGRect(x: -w / 2 + 13, y: y, width: w - 26, height: segH))
-            seg.fillColor = color.skColor
+            // Wet-paint material (same texture as the landscape liquid):
+            // a 3-stop ramp + cylinder shading, not a flat fill.
+            let seg = SKSpriteNode(texture: NodeTextures.liquidFill(highlight: color.highlightSK,
+                                                                     body: color.skColor,
+                                                                     shadow: color.shadowSK),
+                                   size: CGSize(width: w - 26, height: segH))
+            seg.position = CGPoint(x: 0, y: y + segH / 2)
+            if finish.id == "finish-matte" { seg.alpha = 0.92 }
             if finish.id == "finish-neon" {
-                seg.strokeColor = color.lightSK
-                seg.lineWidth = 2
-            } else {
-                seg.strokeColor = .clear
+                let glow = SKSpriteNode(texture: NodeTextures.softCircle, color: color.skColor,
+                                        size: CGSize(width: (w - 26) * 1.15, height: segH * 2.2))
+                glow.colorBlendFactor = 1
+                glow.alpha = 0.45
+                glow.position = CGPoint(x: 0, y: y + segH / 2)
+                glow.zPosition = -1
+                liquidLayer.addChild(glow)
             }
             liquidLayer.addChild(seg)
             if finish.id == "finish-glitter" {

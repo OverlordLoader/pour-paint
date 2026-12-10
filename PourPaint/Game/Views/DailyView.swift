@@ -108,7 +108,7 @@ struct DailyView: View {
             HStack {
                 Text("TODAY'S PAINTING")
                     .font(.caption.bold())
-                    .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.7))
+                    .foregroundColor(Color(hex: Studio.panel).opacity(0.7))
                 Spacer()
                 if doneToday {
                     StarRow(stars: starsToday)
@@ -125,12 +125,12 @@ struct DailyView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(todaysLevel.target.count) bands · \(todaysLevel.supplyColors.count) paint colors")
                         .font(.headline)
-                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .foregroundColor(Color(hex: Studio.panel))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                     Text("Par \(todaysLevel.par) · \(todaysLevel.pourLimit) pours")
                         .font(.subheadline)
-                        .foregroundColor(Color(hex: 0x2B1B4D).opacity(0.75))
+                        .foregroundColor(Color(hex: Studio.panel).opacity(0.75))
                 }
                 Spacer()
             }
@@ -208,7 +208,7 @@ struct DailyView: View {
                 Text(doneToday ? "Play Again (no extra coins)" : "Play Today's Painting")
                     .font(.title3.bold())
             }
-            .foregroundColor(Color(hex: 0x2B1B4D))
+            .foregroundColor(Color(hex: Studio.panel))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
             .background(Color(hex: 0xFFD60A))
@@ -231,7 +231,7 @@ struct DailyView: View {
                                                 image: Image(uiImage: image))) {
                     Label("Share Result", systemImage: "square.and.arrow.up")
                         .font(.headline)
-                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .foregroundColor(Color(hex: Studio.panel))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(Color.white)
@@ -243,7 +243,7 @@ struct DailyView: View {
                                                     pours: poursToday, streak: retention.dailyStreak)) {
                     Label("Share Result", systemImage: "square.and.arrow.up")
                         .font(.headline)
-                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .foregroundColor(Color(hex: Studio.panel))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(Color.white)

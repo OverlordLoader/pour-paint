@@ -29,7 +29,30 @@ struct PlaySidePanel: View {
             .padding(4)
         }
         .frame(width: 110)
-        .background(Color(hex: Studio.panel))
+        // Glossy pill chrome (V2 §2.1): the panel floats — inset from
+        // the screen edges — with a two-violet gradient, a top glare, a
+        // panel-edge stroke and a drop shadow, instead of a flat docked
+        // rectangle.
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(LinearGradient(
+                    colors: [Color(hex: Studio.pillTop), Color(hex: Studio.pillBottom)],
+                    startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.35), radius: 8, x: 0, y: 4)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(LinearGradient(
+                    stops: [.init(color: .white.opacity(0.12), location: 0),
+                            .init(color: .white.opacity(0), location: 0.45)],
+                    startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(Color(hex: Studio.panelEdge).opacity(0.6), lineWidth: 1)
+        )
+        .padding(.vertical, 8)
+        .padding(.trailing, 6)
         .sheet(isPresented: $showBlobbi) { BlobbiSheet(engine: engine) }
     }
 
@@ -186,23 +209,23 @@ struct PlaySidePanel: View {
 
     private var blobbiRow: some View {
         let mood = blobbiMood(for: engine)
+        // Blobbi at ~one-fifth of the 375pt screen height (72pt): the
+        // full sprite with arms visible. Stacked (sprite over status
+        // text): a 72pt sprite beside the text in the 110pt panel would
+        // truncate "Cheering!" to "Che...".
         return Button { showBlobbi = true } label: {
-            HStack(spacing: 6) {
-                BlobbiFace(mood: mood, size: 28, anticipating: engine.busy,
+            VStack(spacing: 2) {
+                BlobbiFace(mood: mood, size: 72, anticipating: engine.busy,
                            matchedBands: correctPrefixLength(canvas: engine.canvas,
                                                            target: engine.level.target))
-                // No "Blobbi" word label: face + mood is the row, and the
-                // 110pt panel truncated "Cheering!" to "Che...". The
-                // sheet is titled Blobbi.
-                Spacer()
                 Text(mood.statusText)
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.6))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 4)
-            .frame(height: 32)
+            .padding(6)
+            .frame(maxWidth: .infinity)
             .background(Color(hex: Studio.raised).opacity(0.65))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
@@ -280,12 +303,32 @@ struct PlayBottomStrip: View {
             }
             .accessibilityIdentifier("side-gallery")
         }
-        .padding(.horizontal, 10)
+        // Glossy pill chrome, floating rather than docked: inset from
+        // the sides and the bottom edge, two-violet gradient, top glare,
+        // panel-edge stroke and shadow — the same treatment as the side
+        // panel. The old flat docked bar + top hairline are gone.
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
         .frame(height: 30)
         .frame(maxWidth: .infinity)
-        .background(Color(hex: Studio.panel).opacity(0.92))
-        .overlay(Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1),
-                 alignment: .top)
+        .background(
+            RoundedRectangle(cornerRadius: 15)
+                .fill(LinearGradient(
+                    colors: [Color(hex: Studio.pillTop), Color(hex: Studio.pillBottom)],
+                    startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.35), radius: 6, x: 0, y: 3)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 15)
+                .fill(LinearGradient(
+                    stops: [.init(color: .white.opacity(0.12), location: 0),
+                            .init(color: .white.opacity(0), location: 0.5)],
+                    startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 15)
+                .stroke(Color(hex: Studio.panelEdge).opacity(0.6), lineWidth: 1)
+        )
         .sheet(isPresented: $showGallery) { GallerySheet() }
     }
 
@@ -328,7 +371,7 @@ struct PlayBottomStrip: View {
                 if let badge, badge > 0 {
                     Text("\(badge)")
                         .font(.caption2.bold())
-                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .foregroundColor(Color(hex: Studio.panel))
                         .padding(4)
                         .background(Color(hex: 0xFFD60A))
                         .clipShape(Circle())
@@ -479,6 +522,20 @@ enum BlobbiMood {
         case .confused: return "Confused"
         }
     }
+
+    /// Delivered sprite-sheet pose for the mood (09-blobbi-sprite-sheet,
+    /// sliced to blobbi-<pose>.png): happy is the resting cheer,
+    /// cheering (arms up, baked sparkles) is the win, thinking covers
+    /// both confused and nervous (worried brows, hand on chin).
+    var spriteName: String {
+        switch self {
+        case .cheering: return "blobbi-happy"
+        case .celebrating: return "blobbi-cheering"
+        case .curious: return "blobbi-curious"
+        case .confused: return "blobbi-thinking"
+        case .nervous: return "blobbi-thinking"
+        }
+    }
 }
 
 /// The mood for an engine state, shared by the panel row and the
@@ -508,13 +565,14 @@ final class BlinkController: ObservableObject {
     deinit { timer?.invalidate() }
 }
 
-/// Blobbi, full-body: a blue→turquoise blob with small arms, two
-/// expressive eyes and blush. The identity never changes with mood —
-/// mood lives in the eyes and mouth. Gentle idle (blink 120ms),
-/// anticipation before a pour (1.04× over 180ms while the engine is
-/// busy), a 280ms success pulse to 1.04× when a matched band lands,
-/// and reactions after a mismatch (confused) and Undo (the canvas
-/// shrinks back to a matching prefix, so the mood recovers).
+/// Blobbi, from the delivered sprite sheet: one glossy rendered pose
+/// per mood (see BlobbiMood.spriteName), not the old procedural
+/// ellipses — the arms were drawn behind the body and fully occluded
+/// at 28pt. Gentle idle (a 120ms vertical squash-blink), anticipation
+/// before a pour (1.04× over 180ms while the engine is busy), a 280ms
+/// success pulse to 1.04× with a laughing pose when a matched band
+/// lands, and reactions after a mismatch (thinking) and Undo (the
+/// canvas shrinks back to a matching prefix, so the mood recovers).
 struct BlobbiFace: View {
     var mood: BlobbiMood
     var size: CGFloat = 28
@@ -525,80 +583,27 @@ struct BlobbiFace: View {
 
     @StateObject private var blink = BlinkController()
     @State private var pulsing = false
+    @State private var laughing = false
 
     var body: some View {
-        ZStack {
-            // Small arms, behind the body.
-            HStack(spacing: size * 0.62) {
-                Circle().fill(Color(hex: 0x3AB6FF)).frame(width: size * 0.16, height: size * 0.16)
-                Circle().fill(Color(hex: 0x3AB6FF)).frame(width: size * 0.16, height: size * 0.16)
-            }
-            .offset(y: size * 0.28)
-            // Full-body blob silhouette.
-            Ellipse()
-                .fill(LinearGradient(colors: [Color(hex: 0x3AB6FF), Color(hex: 0x00C2A8)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: size, height: size * 0.92)
-            // Blush.
-            HStack(spacing: size * 0.34) {
-                Ellipse().fill(Color(hex: 0xFF9FB2).opacity(0.75))
-                    .frame(width: size * 0.16, height: size * 0.10)
-                Ellipse().fill(Color(hex: 0xFF9FB2).opacity(0.75))
-                    .frame(width: size * 0.16, height: size * 0.10)
-            }
-            .offset(y: size * 0.10)
-            // Eyes: curious eyes look up, confused eyes sit asymmetric.
-            HStack(spacing: size * 0.22) {
-                Circle().fill(Color(hex: 0x2B1B4D)).frame(width: size * 0.14, height: size * 0.14)
-                Circle().fill(Color(hex: 0x2B1B4D)).frame(width: size * 0.14, height: size * 0.14)
-                    .offset(y: mood == .confused ? -size * 0.05 : 0)
-            }
-            .offset(y: mood == .curious ? -size * 0.12 : -size * 0.08)
-            .scaleEffect(y: blink.blinking ? 0.1 : 1.0, anchor: .center)
+        Image(laughing ? "blobbi-laughing" : mood.spriteName)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            // Idle blink: a quick vertical squash of the whole sprite.
+            .scaleEffect(x: 1.0, y: blink.blinking ? 0.94 : 1.0, anchor: .center)
             .animation(.easeInOut(duration: 0.06), value: blink.blinking)
-            // Mouth per mood.
-            Group {
-                switch mood {
-                case .cheering:
-                    Circle().fill(Color(hex: 0x2B1B4D))
-                        .frame(width: size * 0.28, height: size * 0.28)
-                        .offset(y: size * 0.18)
-                case .nervous:
-                    Capsule().fill(Color(hex: 0x2B1B4D))
-                        .frame(width: size * 0.2, height: size * 0.05)
-                        .offset(y: size * 0.2)
-                case .celebrating:
-                    Circle().fill(Color(hex: 0x2B1B4D))
-                        .frame(width: size * 0.34, height: size * 0.34)
-                        .offset(y: size * 0.16)
-                case .curious:
-                    Circle().fill(Color(hex: 0x2B1B4D))
-                        .frame(width: size * 0.14, height: size * 0.14)
-                        .offset(y: size * 0.2)
-                case .confused:
-                    Capsule().fill(Color(hex: 0x2B1B4D))
-                        .frame(width: size * 0.2, height: size * 0.05)
-                        .rotationEffect(.degrees(15))
-                        .offset(y: size * 0.2)
+            .scaleEffect(anticipating || pulsing ? 1.04 : 1.0)
+            .animation(.easeOut(duration: 0.18), value: anticipating || pulsing)
+            .onChange(of: matchedBands) { oldValue, newValue in
+                guard newValue > oldValue, newValue > 0 else { return }
+                pulsing = true
+                laughing = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                    pulsing = false
+                    laughing = false
                 }
             }
-            // Celebrating sparkles above the head.
-            if mood == .celebrating {
-                HStack(spacing: size * 0.5) {
-                    Circle().fill(Color(hex: 0xFFD60A)).frame(width: size * 0.12, height: size * 0.12)
-                    Circle().fill(Color(hex: 0xFFD60A)).frame(width: size * 0.12, height: size * 0.12)
-                }
-                .offset(y: -size * 0.52)
-            }
-        }
-        .frame(width: size, height: size)
-        .scaleEffect(anticipating || pulsing ? 1.04 : 1.0)
-        .animation(.easeOut(duration: 0.18), value: anticipating || pulsing)
-        .onChange(of: matchedBands) { oldValue, newValue in
-            guard newValue > oldValue, newValue > 0 else { return }
-            pulsing = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { pulsing = false }
-        }
     }
 }
 

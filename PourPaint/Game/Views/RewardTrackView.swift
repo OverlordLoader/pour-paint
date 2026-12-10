@@ -100,14 +100,14 @@ struct RewardTrackView: View {
                         .frame(width: 40, height: 40)
                     Image(systemName: "gift.fill")
                         .font(.title3)
-                        .foregroundColor(Color(hex: 0x2B1B4D))
+                        .foregroundColor(Color(hex: Studio.panel))
                 }
             } else {
                 // Coin disc, not "Day N" text: the old label duplicated the
                 // title beside it and the two ran together ("Day 3Day 3").
                 Text("C")
                     .font(.system(size: 18, weight: .black))
-                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .foregroundColor(Color(hex: Studio.panel))
                     .frame(width: 40, height: 40)
                     .background(Color(hex: 0xFFD60A))
                     .clipShape(Circle())
@@ -137,7 +137,7 @@ struct RewardTrackView: View {
                     Haptics.complete()
                 }
                 .font(.headline)
-                .foregroundColor(Color(hex: 0x2B1B4D))
+                .foregroundColor(Color(hex: Studio.panel))
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
                 .background(Color(hex: 0xFFD60A))

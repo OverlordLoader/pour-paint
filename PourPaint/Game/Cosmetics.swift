@@ -65,7 +65,7 @@ enum Cosmetics {
     static let backgrounds: [Cosmetic] = [
         Cosmetic(id: "bg-starlit", kind: .background, name: "Starlit Purple", price: 0,
                  blurb: "The classic deep-purple starry night.",
-                 primaryHex: 0x2B1B4D, secondaryHex: 0x17102E, accentHex: 0xA259FF),
+                 primaryHex: Studio.panel, secondaryHex: 0x17102E, accentHex: 0xA259FF),
         Cosmetic(id: "bg-sunset", kind: .background, name: "Sunset Dusk", price: 80,
                  blurb: "Burnt orange melting into plum.",
                  primaryHex: 0xFF6B35, secondaryHex: 0x4A1942, accentHex: 0xFFD60A),

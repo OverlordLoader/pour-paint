@@ -346,7 +346,7 @@ struct DailyResultCardView: View {
         }
         .frame(width: 300)
         .padding(20)
-        .background(Color(hex: 0x2B1B4D))
+        .background(Color(hex: Studio.panel))
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .accessibilityIdentifier("daily-share-card")
     }

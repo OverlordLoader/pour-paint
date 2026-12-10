@@ -59,14 +59,14 @@ struct LevelSelectView: View {
                             }
                             .accessibilityIdentifier("rewards-entry")
                             NavigationLink(value: Route.shop) {
-                                entryRow(icon: "bag.fill", color: Color(hex: 0xFF5FD2),
+                                entryRow(icon: "bag.fill", color: Palette.color(id: 8).swiftUIColor,
                                          title: "Paint Shop",
                                          subtitle: "\(retention.coins) coins")
                             }
                             .accessibilityIdentifier("shop-entry")
                             NavigationLink(value: Route.endlessHub) {
                                 entryRow(icon: progress.hasCompletedLevel50 ? "infinity" : "lock.fill",
-                                         color: Color(hex: 0x3AB6FF),
+                                         color: Palette.color(id: 5).swiftUIColor,
                                          title: "Endless",
                                          subtitle: progress.hasCompletedLevel50
                                             ? "Best streak \(retention.endlessBestStreak)"
@@ -74,13 +74,13 @@ struct LevelSelectView: View {
                             }
                             .accessibilityIdentifier("endless-entry")
                             NavigationLink(value: Route.stats) {
-                                entryRow(icon: "chart.bar.fill", color: Color(hex: 0xFF8A00),
+                                entryRow(icon: "chart.bar.fill", color: Palette.color(id: 1).swiftUIColor,
                                          title: "Artist Stats",
                                          subtitle: "Lv \(retention.artistLevel) · \(retention.winStreak)-win streak")
                             }
                             .accessibilityIdentifier("stats-entry")
                             NavigationLink(value: Route.blendLab(BlendFixtures.blendTutorial.id)) {
-                                entryRow(icon: "flask.fill", color: Color(hex: 0x7ED957),
+                                entryRow(icon: "flask.fill", color: Palette.color(id: 3).swiftUIColor,
                                          title: "Mix Lab",
                                          subtitle: "Blend, mix & layer — 3 puzzles")
                             }
@@ -92,13 +92,13 @@ struct LevelSelectView: View {
                             }
                             .accessibilityIdentifier("weekly-race-entry")
                             NavigationLink(value: Route.codex) {
-                                entryRow(icon: "book.fill", color: Color(hex: 0x3AB6FF),
+                                entryRow(icon: "book.fill", color: Palette.color(id: 5).swiftUIColor,
                                          title: "Pigment Codex",
                                          subtitle: "\(retention.codexFoundCount)/\(Palette.all.count) pigments found")
                             }
                             .accessibilityIdentifier("codex-entry")
                             NavigationLink(value: Route.achievements) {
-                                entryRow(icon: "rosette", color: Color(hex: 0xFF5FD2),
+                                entryRow(icon: "rosette", color: Palette.color(id: 8).swiftUIColor,
                                          title: "Achievements",
                                          subtitle: "\(earnedAchievements)/\(Achievements.catalog.count) earned")
                             }
@@ -195,7 +195,7 @@ struct LevelSelectView: View {
                         }
                     }
                     .font(.caption.bold())
-                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .foregroundColor(Color(hex: Studio.panel))
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(Color(hex: 0xFFD60A))
                     .clipShape(Capsule())

@@ -227,7 +227,6 @@ final class PaintScene: SKScene {
             visualCanvas = engine.canvasColors
             renderAll()
         }
-        if !reduceMotion { startAmbientBubbles() }
         engine?.setBusy(false)
         engine?.setPourInFlight(false)
         if engine?.won == true { engine?.celebrationFinished() }
@@ -236,34 +235,39 @@ final class PaintScene: SKScene {
     // MARK: - Background
 
     private func buildBackground() {
-        // Batch 1 starfield as the base (aspect-fill, no distortion),
-        // with the equipped background's gradient over it at half
-        // strength — the review's "lower its contrast" — so the bright
-        // nebula stays visible but never fights the paint. The field
-        // itself is dimmed to 0.55: its large baked-in stars are too
-        // loud at full strength next to the paint.
-        if let tex = BatchOne.starfieldTexture() {
+        // The delivered studio backdrop (violet wall + light pool +
+        // wooden floor + warm reflections) is the base now — aspect-fill,
+        // no distortion. Its 1672×941 is ≈16:9, the landscape scene's
+        // own aspect, so the fit is nearly exact. The starfield is gone
+        // from the play scene: this is a paint studio, not outer space.
+        // The backdrop already carries the light pool, the floor line
+        // and the warm floor reflections, so the code versions of those
+        // are removed (they would double the art); the contact shadow
+        // and the beaker's own floor reflection stay, grounding the
+        // glass on the art's floor.
+        if let tex = BatchOne.backdropTexture() {
             let imageAspect = tex.size().width / max(tex.size().height, 1)
             let sceneAspect = size.width / max(size.height, 1)
             let scale = sceneAspect > imageAspect
                 ? size.width / tex.size().width
                 : size.height / tex.size().height
-            let field = SKSpriteNode(texture: tex,
-                                     size: CGSize(width: tex.size().width * scale,
-                                                  height: tex.size().height * scale))
-            field.position = CGPoint(x: size.width / 2, y: size.height / 2)
-            field.alpha = 0.55
-            field.zPosition = -11
-            addChild(field)
+            let backdrop = SKSpriteNode(texture: tex,
+                                        size: CGSize(width: tex.size().width * scale,
+                                                     height: tex.size().height * scale))
+            backdrop.position = CGPoint(x: size.width / 2, y: size.height / 2)
+            backdrop.zPosition = -11
+            addChild(backdrop)
         }
         // Equipped background (Package A, MATCH 5) drives the gradient.
+        // At 0.25 over the art: the cosmetic still tints the scene
+        // without washing out the delivered backdrop.
         let bg = RetentionStore.shared.equippedBackground
         let tex = NodeTextures.verticalGradient(top: UIColor(hex: bg.primaryHex),
                                                 bottom: UIColor(hex: bg.secondaryHex))
         let bgNode = SKSpriteNode(texture: tex, size: CGSize(width: size.width, height: size.height + 2))
         bgNode.position = CGPoint(x: size.width / 2, y: size.height / 2)
         bgNode.zPosition = -10
-        bgNode.alpha = 0.5
+        bgNode.alpha = 0.25
         addChild(bgNode)
 
         let glows: [(CGFloat, CGFloat, CGFloat, UInt32)] = [
@@ -279,33 +283,6 @@ final class PaintScene: SKScene {
             g.position = CGPoint(x: size.width * fx, y: size.height * fy)
             g.zPosition = -9
             addChild(g)
-        }
-    }
-
-    /// Eight small ambient bubbles (10–25% opacity, 18pt): the old ten
-    /// 26pt bubbles at 0.10 read as extra stars and cluttered the
-    /// backdrop. They drift slowly and recycle.
-    private func startAmbientBubbles() {
-        for _ in 0..<8 {
-            let b = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
-                                 size: CGSize(width: 18, height: 18))
-            b.colorBlendFactor = 1
-            b.alpha = 0.07
-            b.position = CGPoint(x: CGFloat.random(in: 0...size.width),
-                                 y: CGFloat.random(in: 0...size.height))
-            b.zPosition = -8
-            addChild(b)
-            let drift = SKAction.sequence([
-                .moveBy(x: CGFloat.random(in: -40...40),
-                        y: CGFloat.random(in: 60...140),
-                        duration: Double.random(in: 6...10)),
-                .fadeAlpha(to: 0, duration: 1.0),
-                .run { [weak b, weak self] in
-                    b?.position = CGPoint(x: CGFloat.random(in: 0...(self?.size.width ?? 300)), y: -30)
-                    b?.alpha = 0.07
-                },
-            ])
-            b.run(.repeatForever(drift))
         }
     }
 
@@ -354,19 +331,38 @@ final class PaintScene: SKScene {
         // is right-anchored (186 DU wide, ending 4 DU from the stage's
         // right edge), so it clears the enlarged beaker whatever the
         // stage width is.
-        let rackPanel = SKShapeNode(rect: layout.rect(x: layout.stageWidth - 190, 156, 186, 180), cornerRadius: 14)
-        rackPanel.fillColor = UIColor(hex: Studio.panel).withAlphaComponent(0.85)
-        rackPanel.strokeColor = UIColor(white: 1, alpha: 0.06)
-        rackPanel.lineWidth = 1
-        rackPanel.zPosition = 28
-        addChild(rackPanel)
+        // The rack is glass shelves on the studio wall now, not a flat
+        // panel: one delivered glass-shelf plank per row, its top edge
+        // at the row's bottom so the bottles stand on it. No backing
+        // panel — the backdrop wall shows through between the shelves.
+        // (Rack rows: originY 175, pitchY 78, tileH 73 — see
+        // PourLayout.rackGrid; row r's bottom is 175 + r*78 + 73.)
         let grid = layout.rackGrid(count: n)
+        if let shelfTex = BatchOne.shelfTexture() {
+            for row in 0..<grid.rows {
+                let rowBottom = 175 + CGFloat(row) * 78 + 73
+                let shelfRect = layout.rect(x: layout.stageWidth - 190, rowBottom, 186, 26)
+                let shelf = SKSpriteNode(texture: shelfTex, size: shelfRect.size)
+                shelf.position = CGPoint(x: shelfRect.midX, y: shelfRect.midY)
+                shelf.zPosition = 28
+                addChild(shelf)
+            }
+        }
+
         for (i, tile) in grid.tiles.enumerated() {
             guard i < n else { break }
             let rect = layout.rect(x: tile.minX, tile.minY, tile.width, tile.height)
             let imageSize = rect.width
             let pillH = rect.height - imageSize
             let color = engine.level.supplyColors[i]
+            // Reflection smear on the shelf under this bottle.
+            let bottleReflection = SKShapeNode(ellipseOf: CGSize(width: imageSize * 0.85,
+                                                                 height: max(4, imageSize * 0.10)))
+            bottleReflection.position = CGPoint(x: rect.midX, y: rect.minY + 3)
+            bottleReflection.fillColor = UIColor(hex: Studio.stageGlow).withAlphaComponent(0.20)
+            bottleReflection.strokeColor = .clear
+            bottleReflection.zPosition = 30
+            addChild(bottleReflection)
             let node = SupplyTubeNode(index: i, colorId: color,
                                       imageSize: imageSize, pillH: max(pillH, 8),
                                       finish: paintFinish, scale: layout.scale)
@@ -377,26 +373,11 @@ final class PaintScene: SKScene {
         }
         addLabel("PAINT SUPPLY", at: layout.rackLabelCenter)
 
-        // Soft violet light pool behind the beaker (upper-left light's
-        // bounce) + a subtle working surface the beaker sits on. Both
-        // sit at z -7: above the background and bubbles, but behind the
-        // beaker, the rack panel, and the history strip (z 0–2) — the
-        // pool's glow reaches down to y393, so a higher z would wash
-        // over the strip. The surface is a low ground-violet band
-        // behind the beaker's base and the rack's bottom, ending above
-        // the history strip title (y369).
-        let surface = SKShapeNode(rect: layout.rect(x: 12, 342, layout.stageWidth - 24, 24), cornerRadius: 12)
-        surface.fillColor = UIColor(hex: Studio.groundViolet).withAlphaComponent(0.55)
-        surface.strokeColor = .clear
-        surface.zPosition = -7
-        addChild(surface)
-        let pool = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: 0x7A5CFF),
-                                size: layout.size(340, 340))
-        pool.colorBlendFactor = 1
-        pool.alpha = 0.30
-        pool.position = layout.point(x: layout.stageWidth / 2, 213)
-        pool.zPosition = -7
-        addChild(pool)
+        // No code light pool, floor line or working surface here: the
+        // delivered backdrop already carries all three (violet pool,
+        // wall/floor junction line, wooden floor). The beaker grounds
+        // itself on the art's floor with the contact shadow + warm
+        // reflection below.
 
         // Contact shadow under the beaker, on the shared floor plane —
         // softened (alpha 0.30, wider, flatter) so it grounds the glass
@@ -409,6 +390,23 @@ final class PaintScene: SKScene {
         shadow.strokeColor = .clear
         shadow.zPosition = 5
         addChild(shadow)
+        // Warm floor reflection: the beaker glass mirrored and squashed
+        // flat under its base, warm-tinted, barely there (0.10) — the
+        // floor catching the studio light. z 4: above the surface, below
+        // the contact shadow.
+        if let glassTex = BatchOne.beakerTexture() {
+            let reflection = SKSpriteNode(texture: glassTex,
+                                          size: CGSize(width: beakerRect.width,
+                                                       height: beakerRect.height))
+            reflection.color = UIColor(hex: Studio.warmAccent)
+            reflection.colorBlendFactor = 0.35
+            reflection.alpha = 0.10
+            reflection.yScale = -0.07
+            reflection.position = CGPoint(x: beakerRect.midX,
+                                          y: beakerRect.minY - beakerRect.height * 0.07 / 2)
+            reflection.zPosition = 4
+            addChild(reflection)
+        }
 
         // Target artwork card (left, compact, ~20% of screen width).
         let cardRect = layout.targetCardRect
@@ -501,15 +499,19 @@ final class PaintScene: SKScene {
                 chip.strokeColor = .clear
                 chip.zPosition = 1
                 strip.addChild(chip)
-                let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
-                mark.text = ProgressStore.shared.colorIDsEnabled
-                    ? String(colorId + 1) : Palette.color(id: colorId).symbol
-                mark.fontSize = max(9, 9 * layout.scale)
-                mark.fontColor = BatchOneNodes.luminanceTextColor(for: palette[colorId % palette.count])
-                mark.verticalAlignmentMode = .center
-                mark.position = CGPoint(x: frame.midX, y: frame.midY)
-                mark.zPosition = 2
-                strip.addChild(mark)
+                // Color mark: shown ONLY in color-ID accessibility
+                // mode. In default mode the chip is a clean paint dot —
+                // no numeral or symbol pasted on the liquid.
+                if ProgressStore.shared.colorIDsEnabled {
+                    let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+                    mark.text = String(colorId + 1)
+                    mark.fontSize = max(9, 9 * layout.scale)
+                    mark.fontColor = BatchOneNodes.luminanceTextColor(for: palette[colorId % palette.count])
+                    mark.verticalAlignmentMode = .center
+                    mark.position = CGPoint(x: frame.midX, y: frame.midY)
+                    mark.zPosition = 2
+                    strip.addChild(mark)
+                }
             } else {
                 // Empty neutral slot: a quiet recess, never a dashed
                 // outline (the mock's dashed empty slot was a flaw).

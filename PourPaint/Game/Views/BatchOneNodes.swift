@@ -56,20 +56,54 @@ final class TargetCardNode: BoardTubeNode {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
-    /// Target band j (bottom -> top) sits in the card's interior as
-    /// one run-length liquid column (V2 spec §4.2: full-width volumes,
-    /// shared boundaries, one free top meniscus — not the delivered
-    /// pills with gaps). The column is rebuilt from the target each
-    /// render; the scene sets matchedPrefix first.
+    /// Target band j (bottom -> top) sits in the card's interior as a
+    /// chunky glossy pill: one delivered band-glossy sprite per band, in
+    /// the same six contiguous rows the liquid column used (shared
+    /// boundaries, no gaps — the delivered pills' 7–22px gaps were the
+    /// pill look). The working beaker stays one contiguous wet volume
+    /// (LiquidNode): the mock's contrast — pills are the recipe, your
+    /// paint is one volume. Falls back to the liquid column if any band
+    /// art is missing, so the target never renders empty. The scene
+    /// sets matchedPrefix first; its gold checks ride at the same
+    /// geometry the column used (A4a).
     override func render(_ bands: [Int], palette: [GameColor]) {
         bandLayer.removeAllChildren()
         let unit = BatchOne.targetInteriorRect()
         let frame = CGRect(x: (unit.minX - 0.5) * side, y: unit.minY * side,
                            width: unit.width * side, height: unit.height * side)
-        bandLayer.addChild(LiquidNode.column(frame: frame, capacity: canvasCapacity,
-                                             bands: bands, palette: palette,
-                                             finishID: finish.id,
-                                             matchedPrefix: matchedPrefix, scale: 1))
+        var pillsDrawn = true
+        for (j, colorId) in bands.enumerated() {
+            guard let tex = BatchOne.bandTexture(for: colorId) else { pillsDrawn = false; break }
+            let row = BatchOne.targetContiguousRect(band: j)
+            let rect = CGRect(x: (row.minX - 0.5) * side, y: row.minY * side,
+                              width: row.width * side, height: row.height * side)
+            let pill = SKSpriteNode(texture: tex, size: rect.size)
+            pill.position = CGPoint(x: rect.midX, y: rect.midY)
+            pill.zPosition = 1
+            bandLayer.addChild(pill)
+        }
+        if !pillsDrawn {
+            bandLayer.removeAllChildren()
+            bandLayer.addChild(LiquidNode.column(frame: frame, capacity: canvasCapacity,
+                                                 bands: bands, palette: palette,
+                                                 finishID: finish.id,
+                                                 matchedPrefix: matchedPrefix, scale: 1))
+            return
+        }
+        // Match checks, one per matched unit row (A4a).
+        let unitH = frame.height / CGFloat(max(canvasCapacity, 1))
+        for j in 0..<min(matchedPrefix, bands.count) {
+            let check = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            check.text = "✓"
+            check.fontSize = min(14, unitH * 0.6)
+            check.fontColor = UIColor(hex: 0xFFD60A)
+            check.verticalAlignmentMode = .center
+            check.horizontalAlignmentMode = .left
+            check.position = CGPoint(x: frame.minX + 6,
+                                     y: frame.minY + (CGFloat(j) + 0.5) * unitH)
+            check.zPosition = 3
+            bandLayer.addChild(check)
+        }
     }
 
     override func popTop() {
@@ -320,16 +354,18 @@ final class BeakerNode: BoardTubeNode {
     #endif
 }
 
-/// One corked supply tube, full of paint (the supply is bottomless).
-/// The tube image is square, so the node is taller than the image: a
-/// number pill below the tube names the color (color id + 1).
+/// One fat corked supply bottle, full of paint (the supply is
+/// bottomless). The bottle art is 2:3 portrait and stands on the glass
+/// shelf; a number pill below the bottle names the color (color id + 1)
+/// in color-ID accessibility mode only.
 final class SupplyTubeNode: BoardTubeNode {
     private let imageSize: CGFloat
     private let colorId: Int
     private var glowNode: SKSpriteNode!
 
     /// - Parameters:
-    ///   - imageSize: the square tube image's displayed size.
+    ///   - imageSize: the tile width; the bottle image is 2:3
+    ///     portrait and fills the tile height at true aspect.
     ///   - pillH: the number pill's height below the image.
     ///   - scale: the layout scale (A1.6) — the pill rect and its font
     ///     scale with it, floored at a readable 9pt, so the pill stays
@@ -342,63 +378,84 @@ final class SupplyTubeNode: BoardTubeNode {
         super.init(index: index, tubeW: imageSize, tubeH: imageSize + pillH)
         let color = Palette.color(id: colorId)
 
+        // The pill is built once; toggling the setting rebuilds the
+        // board on the next level / resize. In default mode there is NO
+        // pill: the bottle's own color is the identity (the 22pt pill
+        // read as a poker chip on the shelf), and ∞ moves to a small
+        // corner glyph on the bottle. In color-ID accessibility mode
+        // the pill stays: white, numeral + ∞.
+        let colorIDsOn = ProgressStore.shared.colorIDsEnabled
+        // The bottle stands ON the shelf: its base (or the pill, in
+        // accessibility mode) is at the tile bottom. The delivered
+        // bottles are fat corked jars, 2:3 portrait — displayed at true
+        // aspect, filling the tile height (70 in default mode, 56 above
+        // the pill), never squashed square.
+        let imgY: CGFloat = colorIDsOn ? pillH : 0
+        let imgH = imageSize + pillH - imgY
+        let imgW = imgH * 2 / 3
+
         glowNode = SKSpriteNode(texture: NodeTextures.glow, color: .white,
-                                size: CGSize(width: imageSize * 2.2, height: imageSize * 1.6))
+                                size: CGSize(width: imgW * 2.2, height: imgH * 1.6))
         glowNode.colorBlendFactor = 1
         glowNode.alpha = 0
-        glowNode.position = CGPoint(x: 0, y: pillH + imageSize / 2)
+        glowNode.position = CGPoint(x: 0, y: imgY + imgH / 2)
         glowNode.zPosition = -1
         addChild(glowNode)
 
         // A2.6 — a small contact shadow under each vial, scaled by the
         // image size, so the rack reads as sitting on a surface instead
-        // of floating. Behind the tube (z −0.5), below the pill.
-        let vialShadow = SKShapeNode(ellipseOf: CGSize(width: imageSize * 0.9,
-                                                       height: max(4, imageSize * 0.12)))
-        vialShadow.position = CGPoint(x: 0, y: -4)
+        // of floating. Behind the tube (z −0.5), just below the image.
+        let vialShadow = SKShapeNode(ellipseOf: CGSize(width: imgW * 0.9,
+                                                       height: max(4, imgW * 0.12)))
+        vialShadow.position = CGPoint(x: 0, y: imgY - 4)
         vialShadow.fillColor = UIColor(white: 0, alpha: 0.25)
         vialShadow.strokeColor = .clear
         vialShadow.zPosition = -0.5
         addChild(vialShadow)
 
         if let tex = BatchOne.supplyTexture(for: colorId) {
-            let tube = SKSpriteNode(texture: tex, size: CGSize(width: imageSize, height: imageSize))
-            tube.position = CGPoint(x: 0, y: pillH + imageSize / 2)
+            let tube = SKSpriteNode(texture: tex, size: CGSize(width: imgW, height: imgH))
+            tube.position = CGPoint(x: 0, y: imgY + imgH / 2)
             tube.zPosition = 0
             addChild(tube)
         } else {
-            let tube = SKShapeNode(rect: CGRect(x: -imageSize / 2 + 6, y: pillH + 6,
-                                                width: imageSize - 12, height: imageSize - 12),
+            let tube = SKShapeNode(rect: CGRect(x: -imgW / 2 + 6, y: imgY + 6,
+                                                width: imgW - 12, height: imgH - 12),
                                    cornerRadius: 8)
             tube.fillColor = color.skColor
             tube.strokeColor = .clear
             tube.zPosition = 0
             addChild(tube)
         }
-
-        // Pill: the color number in color-ID accessibility mode;
-        // otherwise a solid swatch of the color with its distinct shape
-        // symbol (§4.2: color-first default, no black numerals). Ladder
-        // supplies are unlimited, so the pill also carries ∞ (V3 §3:
-        // a color ID is never a quantity; unlimited shows ∞).
-        // The pill is built once; toggling the setting rebuilds the
-        // board on the next level / resize.
-        let colorIDsOn = ProgressStore.shared.colorIDsEnabled
-        let pillW = 22 * scale
-        let pill = SKShapeNode(rect: CGRect(x: -pillW / 2, y: 0, width: pillW, height: pillH),
-                               cornerRadius: pillH / 2)
-        pill.fillColor = colorIDsOn ? UIColor(white: 1, alpha: 0.92) : color.skColor
-        pill.strokeColor = .clear
-        pill.zPosition = 2
-        addChild(pill)
-        let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        mark.text = colorIDsOn ? "\(colorId + 1)∞" : "\(color.symbol)∞"
-        mark.fontSize = max(9, 9 * scale)
-        mark.fontColor = colorIDsOn ? .black : BatchOneNodes.luminanceTextColor(for: color)
-        mark.verticalAlignmentMode = .center
-        mark.position = CGPoint(x: 0, y: pillH / 2)
-        mark.zPosition = 3
-        addChild(mark)
+        if colorIDsOn {
+            let pillW = 22 * scale
+            let pill = SKShapeNode(rect: CGRect(x: -pillW / 2, y: 0, width: pillW, height: pillH),
+                                   cornerRadius: pillH / 2)
+            pill.fillColor = UIColor(white: 1, alpha: 0.92)
+            pill.strokeColor = .clear
+            pill.zPosition = 2
+            addChild(pill)
+            let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            mark.text = "\(colorId + 1)∞"
+            mark.fontSize = max(9, 9 * scale)
+            mark.fontColor = .black
+            mark.verticalAlignmentMode = .center
+            mark.position = CGPoint(x: 0, y: pillH / 2)
+            mark.zPosition = 3
+            addChild(mark)
+        } else {
+            // Small ∞ corner glyph on the bottle: unlimited supply,
+            // no chip. (V3 §3: a color ID is never a quantity.)
+            let inf = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            inf.text = "∞"
+            inf.fontSize = max(9, 9 * scale)
+            inf.fontColor = UIColor(white: 1, alpha: 0.9)
+            inf.verticalAlignmentMode = .center
+            inf.horizontalAlignmentMode = .right
+            inf.position = CGPoint(x: imgW / 2 - 4, y: imgY + 8)
+            inf.zPosition = 3
+            addChild(inf)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }

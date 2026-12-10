@@ -14,7 +14,7 @@ struct CoinPill: View {
             ZStack {
                 Circle().fill(Color(hex: 0xFFD60A)).frame(width: 18, height: 18)
                 Text("C").font(.system(size: 11, weight: .black))
-                    .foregroundColor(Color(hex: 0x2B1B4D))
+                    .foregroundColor(Color(hex: Studio.panel))
             }
             // The number never wraps vertically (a 3-digit balance
             // stacked as 1/4/0 on the 160pt panel): one line, shrinking.
@@ -119,19 +119,11 @@ extension Cosmetic {
 /// starfield. The starfield is the base (aspect-fill, no distortion) and
 /// the equipped gradient sits over it at half strength, so the bright
 /// nebula stays visible but never fights the paint (the review's "lower
-/// its contrast"). The star positions are fixed (not random per render)
-/// so the screen never shimmers.
+/// its contrast"). This is a paint studio, not outer space: the
+/// starfield is a faint texture at 0.55 and the hardcoded star dots are
+/// gone — the stars were the space theme.
 struct RetentionBackground: View {
     var background: Cosmetic
-
-    private static let stars: [(CGFloat, CGFloat, CGFloat)] = [
-        (0.08, 0.12, 3), (0.22, 0.05, 2), (0.38, 0.16, 3), (0.55, 0.07, 2),
-        (0.71, 0.14, 3), (0.88, 0.06, 2), (0.94, 0.22, 3), (0.12, 0.30, 2),
-        (0.30, 0.26, 2), (0.48, 0.32, 3), (0.66, 0.28, 2), (0.82, 0.34, 3),
-        (0.05, 0.48, 2), (0.95, 0.48, 2), (0.18, 0.62, 3), (0.85, 0.64, 2),
-        (0.40, 0.72, 2), (0.60, 0.70, 3), (0.10, 0.84, 2), (0.92, 0.84, 3),
-        (0.28, 0.92, 2), (0.74, 0.92, 2),
-    ]
 
     var body: some View {
         GeometryReader { geo in
@@ -141,17 +133,11 @@ struct RetentionBackground: View {
                     .scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
+                    .opacity(0.55)
                 LinearGradient(
                     colors: [Color(hex: background.primaryHex), Color(hex: background.secondaryHex)],
                     startPoint: .top, endPoint: .bottom)
                     .opacity(0.5)
-                ForEach(Self.stars.indices, id: \.self) { i in
-                    let star = Self.stars[i]
-                    Circle()
-                        .fill(Color.white.opacity(0.7))
-                        .frame(width: star.2, height: star.2)
-                        .position(x: geo.size.width * star.0, y: geo.size.height * star.1)
-                }
                 // Soft glow blobs in the background's accent color.
                 Circle()
                     .fill(Color(hex: background.accentHex).opacity(0.20))

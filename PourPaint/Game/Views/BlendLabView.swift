@@ -440,16 +440,35 @@ struct BlendLabView: View {
         .frame(width: 150)
     }
 
-    /// Contiguous stacked bands (unit heights by capacity), color-first,
-    /// with one free top meniscus and a column gloss stripe (V2 §4.2 —
-    /// the same liquid language as the main stage). Renders through the
-    /// shared run column, so the target and the settled beaker agree.
+    /// Target as chunky glossy pills: one delivered band-glossy image
+    /// per unit (bottom→top), in the same 110×150 card as the old flat
+    /// column. The pills are the recipe; the working beaker stays one
+    /// contiguous wet volume — the mock's contrast. Falls back to a
+    /// flat band if a pill image is missing, so the target never
+    /// renders empty.
     private func targetStack(colors: [Int], capacity: Int) -> some View {
-        RunLiquidColumnView(runs: canvasRuns(for: colors),
-                            unitHeight: 150 / CGFloat(max(capacity, 1)),
-                            width: 110, height: 150)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.35), lineWidth: 1.5))
+        let unitH = 150 / CGFloat(max(capacity, 1))
+        return VStack(spacing: 0) {
+            ForEach(Array(colors.reversed().enumerated()), id: \.offset) { _, colorID in
+                if let pill = BatchOne.bandImage(for: colorID) {
+                    Image(uiImage: pill)
+                        .resizable()
+                        .frame(width: 110, height: unitH)
+                } else {
+                    Rectangle()
+                        .fill(Palette.color(id: colorID).swiftUIColor)
+                        .frame(width: 110, height: unitH)
+                }
+            }
+            if colors.count < capacity {
+                Rectangle()
+                    .fill(Color.white.opacity(0.06))
+                    .frame(width: 110, height: unitH * CGFloat(capacity - colors.count))
+            }
+        }
+        .frame(width: 110, height: 150)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.35), lineWidth: 1.5))
     }
 
     /// D6 — the shared SwiftUI run-based liquid column: one contiguous
@@ -546,108 +565,132 @@ struct BlendLabView: View {
 
     /// A beaker: settled bands bottom→top, unswirled mixture as two
     /// side-by-side lobes (rotating + diffusing while swirling), and a
-    /// blended result as one uniform fill. Same material language as
-    /// the main stage: studio-panel glass, left highlight, curved
-    /// floor, warm bottom reflection, one free top meniscus and one
-    /// column gloss stripe over the liquid (V2 §4.2).
+    /// blended result as one uniform fill. The vessel is the delivered
+    /// beaker-glass.png (2:3 art, letterboxed into the frame); the
+    /// liquid lives in the glass's measured interior
+    /// (BatchOne.beakerInteriorRect), so the paint sits inside the
+    /// glass instead of painting over it. The procedural vessel (panel
+    /// fill + rim + highlight + floor + ticks) is the fallback when the
+    /// image is missing. One free top meniscus and one column gloss
+    /// stripe over the liquid, at the real column top (V2 §4.2).
     private func beakerView(settled: [PaintCanvasRun], mixture: [Ingredient],
                             blended: Ingredient?, capacity: Int,
                             width: CGFloat, height: CGFloat) -> some View {
-        let unitH = height / CGFloat(max(capacity, 1))
+        let useGlass = UIImage(named: "beaker-glass") != nil
+        // Displayed glass size (scaledToFit, 2:3 art) and the interior
+        // rect inside it. In fallback mode the liquid uses the full
+        // frame, exactly as before.
+        let interior = BatchOne.beakerInteriorRect()
+        let dispW = min(width, height * 512 / 768)
+        let dispH = min(height, width * 768 / 512)
+        let liquidW = useGlass ? dispW * interior.width : width
+        let liquidH = useGlass ? dispH * interior.height : height
+        let bottomPad = useGlass ? (height - dispH) / 2 + dispH * interior.minY : 0
+        let unitH = liquidH / CGFloat(max(capacity, 1))
         let mixtureUnits = mixture.reduce(0) { $0 + $1.units }
         let columnTop = unitH * CGFloat(settled.unitCount + mixtureUnits + (blended?.units ?? 0))
         return ZStack(alignment: .bottom) {
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Color(hex: Studio.panel).opacity(0.55))
-                .overlay(RoundedRectangle(cornerRadius: 14)
-                    .stroke(Color.white.opacity(0.5), lineWidth: 2))
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                // Unswirled mixture sits ON TOP of the settled bands:
-                // rounded lobes on a circular path (V2 §6.2) — two
-                // colored clipped lobes moving along circular paths
-                // with increasing diffusion, then interpolating to the
-                // authored blend color over the final 0.2s. At 50% the
-                // lobes are visibly distinct, rounded, and mid-rotation
-                // — never flat stacked rectangles.
-                if !mixture.isEmpty {
-                    mixtureLobes(mixture: mixture, unitH: unitH, width: width)
-                        .frame(height: unitH * CGFloat(mixtureUnits))
-                }
-                // Blended cup result: uniform fill.
-                if let blended {
-                    Rectangle()
-                        .fill(blended.colorID == -1 ? customBlendColor() : Palette.color(id: blended.colorID).swiftUIColor)
-                        .frame(height: unitH * CGFloat(blended.units))
-                }
-                // Settled bands: the shared run column (one fill per
-                // run, no surface of its own — the beaker draws the
-                // single meniscus + gloss at the real column top).
-                // Custom blends (-1) take the computed custom color.
-                RunLiquidColumnView(runs: settled, unitHeight: unitH, width: width,
-                                    height: unitH * CGFloat(settled.unitCount),
-                                    showSurface: false,
-                                    colorForID: { $0 == -1 ? customBlendColor()
-                                        : Palette.color(id: $0).swiftUIColor })
+            if useGlass {
+                Image("beaker-glass")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: width, height: height)
+            } else {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color(hex: Studio.panel).opacity(0.55))
+                    .overlay(RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.white.opacity(0.5), lineWidth: 2))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            // One free top meniscus + one column gloss stripe over the
-            // liquid, at the real column top.
-            if columnTop > 0 {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color.white.opacity(0.07))
-                    .frame(width: width * 0.10, height: columnTop)
-                    .offset(x: -width * 0.22, y: -columnTop / 2)
-                Ellipse()
-                    .fill(Color.white.opacity(0.45))
-                    .frame(width: width * 0.55, height: 5)
-                    .offset(y: -columnTop + 2)
-            }
-            // Foreground glass, over the liquid: mouth rim, left
-            // highlight, curved floor, warm bottom reflection. The rim
-            // is what makes a full beaker read as glass instead of a
-            // flat color panel (Package C shots: the settled-green
-            // canvas had no rim and read as a solid green slab).
-            Ellipse()
-                .stroke(Color.white.opacity(0.55), lineWidth: 2)
-                .frame(width: width * 0.8, height: 10)
-                .offset(y: -height + 12)
-            HStack {
-                RoundedRectangle(cornerRadius: 3)
-                    // Follow-up (Package C inventory.png): the old
-                    // uniform white-0.22 stripe read as a flat gray
-                    // vertical bar inside the empty beaker, not glass.
-                    // It IS the intended glass edge (no rail element
-                    // exists in this view — the only "rail" in the app
-                    // is the main-stage supply rail), so it stays, but
-                    // as a soft light falloff: brighter at the top,
-                    // fading down, narrower.
-                    .fill(LinearGradient(
-                        colors: [Color.white.opacity(0.16), Color.white.opacity(0.03)],
-                        startPoint: .top, endPoint: .bottom))
-                    .frame(width: 5, height: height - 28)
-                    .padding(.leading, 5)
-                Spacer()
-            }
-            .padding(.vertical, 14)
-            Ellipse()
-                .stroke(Color.white.opacity(0.35), lineWidth: 2)
-                .frame(width: width * 0.62, height: height * 0.09)
-            Ellipse()
-                .fill(Color(hex: 0xFFD9A0).opacity(0.08))
-                .frame(width: width * 0.5, height: height * 0.05)
-            // Unit ticks (right side, at real band boundaries).
-            HStack {
-                Spacer()
+            // The liquid container: exactly the glass interior, bottom
+            // padding lifting it to the interior floor.
+            ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
-                    ForEach(0..<capacity, id: \.self) { _ in
-                        Rectangle()
-                            .fill(Color.white.opacity(0.5))
-                            .frame(width: 8, height: 1.5)
-                            .frame(height: unitH, alignment: .center)
+                    Spacer(minLength: 0)
+                    // Unswirled mixture sits ON TOP of the settled bands:
+                    // rounded lobes on a circular path (V2 §6.2) — two
+                    // colored clipped lobes moving along circular paths
+                    // with increasing diffusion, then interpolating to the
+                    // authored blend color over the final 0.2s. At 50% the
+                    // lobes are visibly distinct, rounded, and mid-rotation
+                    // — never flat stacked rectangles.
+                    if !mixture.isEmpty {
+                        mixtureLobes(mixture: mixture, unitH: unitH, width: liquidW)
+                            .frame(height: unitH * CGFloat(mixtureUnits))
                     }
+                    // Blended cup result: uniform fill.
+                    if let blended {
+                        Rectangle()
+                            .fill(blended.colorID == -1 ? customBlendColor() : Palette.color(id: blended.colorID).swiftUIColor)
+                            .frame(height: unitH * CGFloat(blended.units))
+                    }
+                    // Settled bands: the shared run column (one fill per
+                    // run, no surface of its own — the beaker draws the
+                    // single meniscus + gloss at the real column top).
+                    // Custom blends (-1) take the computed custom color.
+                    RunLiquidColumnView(runs: settled, unitHeight: unitH, width: liquidW,
+                                        height: unitH * CGFloat(settled.unitCount),
+                                        showSurface: false,
+                                        colorForID: { $0 == -1 ? customBlendColor()
+                                            : Palette.color(id: $0).swiftUIColor })
                 }
-                .padding(.trailing, 4)
+                // One free top meniscus + one column gloss stripe over
+                // the liquid, at the real column top. The stripe is a
+                // vertical falloff (bright at the top, fading down), not
+                // a flat bar.
+                if columnTop > 0 {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(LinearGradient(
+                            colors: [Color.white.opacity(0.22), Color.white.opacity(0)],
+                            startPoint: .top, endPoint: .bottom))
+                        .frame(width: liquidW * 0.10, height: columnTop)
+                        .offset(x: -liquidW * 0.22, y: -columnTop / 2)
+                    Ellipse()
+                        .fill(Color.white.opacity(0.45))
+                        .frame(width: liquidW * 0.55, height: 5)
+                        .offset(y: -columnTop + 2)
+                }
+            }
+            .frame(width: liquidW, height: liquidH)
+            .padding(.bottom, bottomPad)
+            .clipShape(RoundedRectangle(cornerRadius: useGlass ? 8 : 12))
+            // Fallback vessel only: the procedural foreground glass —
+            // mouth rim, left highlight, curved floor, warm bottom
+            // reflection, unit ticks. The delivered glass bakes all of
+            // these, so they stay out of its way.
+            if !useGlass {
+                Ellipse()
+                    .stroke(Color.white.opacity(0.55), lineWidth: 2)
+                    .frame(width: width * 0.8, height: 10)
+                    .offset(y: -height + 12)
+                HStack {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(LinearGradient(
+                            colors: [Color.white.opacity(0.16), Color.white.opacity(0.03)],
+                            startPoint: .top, endPoint: .bottom))
+                        .frame(width: 5, height: height - 28)
+                        .padding(.leading, 5)
+                    Spacer()
+                }
+                .padding(.vertical, 14)
+                Ellipse()
+                    .stroke(Color.white.opacity(0.35), lineWidth: 2)
+                    .frame(width: width * 0.62, height: height * 0.09)
+                Ellipse()
+                    .fill(Color(hex: 0xFFD9A0).opacity(0.08))
+                    .frame(width: width * 0.5, height: height * 0.05)
+                // Unit ticks (right side, at real band boundaries).
+                HStack {
+                    Spacer()
+                    VStack(spacing: 0) {
+                        ForEach(0..<capacity, id: \.self) { _ in
+                            Rectangle()
+                                .fill(Color.white.opacity(0.5))
+                                .frame(width: 8, height: 1.5)
+                                .frame(height: unitH, alignment: .center)
+                        }
+                    }
+                    .padding(.trailing, 4)
+                }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -759,11 +802,12 @@ struct BlendLabView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 8)], spacing: 8) {
                 ForEach(Array(session.fixture.supplies.enumerated()), id: \.offset) { index, supply in
                     let remaining = session.state.supplies[index].units
+                    let tileColor = Palette.color(id: supply.colorID)
                     Button { session.pourSupply(index) } label: {
                         VStack(spacing: 2) {
-                            Text(Palette.color(id: supply.colorID).symbol)
+                            Text(tileColor.symbol)
                                 .font(.title3)
-                            Text(Palette.color(id: supply.colorID).name)
+                            Text(tileColor.name)
                                 .font(.caption2.bold())
                                 .lineLimit(1)
                             // V3 §3 — actual remaining units; an empty
@@ -773,19 +817,45 @@ struct BlendLabView: View {
                                 .foregroundColor(.white.opacity(0.7))
                         }
                         .foregroundColor(.white)
+                        // A soft text shadow: the ramp's light top would
+                        // wash out white text on pale pigments (Lemon).
+                        .shadow(color: .black.opacity(0.35), radius: 1, x: 0, y: 1)
                         .frame(width: 56, height: 56)
-                        .background(Palette.color(id: supply.colorID).swiftUIColor.opacity(remaining > 0 ? 0.85 : 0.25))
+                        // Wet-paint ramp, not a flat fill: the tile is a
+                        // dollop of the same pigment as the main stage.
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: tileColor.highlightHex),
+                                         Color(hex: tileColor.hex),
+                                         Color(hex: tileColor.shadowHex)],
+                                startPoint: .top, endPoint: .bottom)
+                            .opacity(remaining > 0 ? 0.85 : 0.25)
+                        )
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12)
                             .stroke(Color.white.opacity(0.4), lineWidth: 1))
                     }
                     .disabled(remaining <= 0 || session.swirling)
                     // VoiceOver combines color-name + quantity.
-                    .accessibilityLabel("Pour \(Palette.color(id: supply.colorID).name), \(remaining > 0 ? "×\(remaining) left" : "empty")")
+                    .accessibilityLabel("Pour \(tileColor.name), \(remaining > 0 ? "×\(remaining) left" : "empty")")
                 }
             }
             .padding(8)
-            .background(Color(hex: Studio.panel).opacity(0.85))
+            // Glossy pill rack, not a flat panel: two-violet gradient,
+            // with the shared glass shelf as its base strip — the bottom
+            // row sits on it.
+            .background(
+                ZStack(alignment: .bottom) {
+                    LinearGradient(
+                        colors: [Color(hex: Studio.pillTop), Color(hex: Studio.pillBottom)],
+                        startPoint: .top, endPoint: .bottom)
+                    Image("glass-shelf")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(height: 16)
+                        .clipped()
+                }
+            )
             .clipShape(RoundedRectangle(cornerRadius: 14))
             if session.fixture.doses.count > 1 {
                 VStack(alignment: .leading, spacing: 2) {
@@ -881,10 +951,19 @@ struct LabButtonStyle: ButtonStyle {
             .padding(.vertical, 8)
             // Plum buttons, shared with the main stage (Studio.plum):
             // the old orange primary did not belong to the palette.
+            // Glossy pill chrome: a top white glare over the plum, so
+            // the button reads as lit glass, not a flat fill.
             .background(primary ? Color(hex: Studio.plum)
                         : selected ? Color(hex: Studio.plum)
                         : Color.white.opacity(0.16))
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(LinearGradient(
+                        stops: [.init(color: .white.opacity(0.16), location: 0),
+                                .init(color: .white.opacity(0), location: 0.5)],
+                        startPoint: .top, endPoint: .bottom))
+            )
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             // Disabled amounts/destinations (V3 §3) must LOOK disabled,
             // not just ignore taps.

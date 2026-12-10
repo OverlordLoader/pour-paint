@@ -194,7 +194,7 @@ struct ShopView: View {
                 }
             }
             .font(.headline)
-            .foregroundColor(Color(hex: 0x2B1B4D))
+            .foregroundColor(Color(hex: Studio.panel))
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(Color(hex: 0xFFD60A))
@@ -214,7 +214,7 @@ struct ShopView: View {
                     ZStack {
                         Circle().fill(Color(hex: 0xFFD60A)).frame(width: 16, height: 16)
                         Text("C").font(.system(size: 10, weight: .black))
-                            .foregroundColor(Color(hex: 0x2B1B4D))
+                            .foregroundColor(Color(hex: Studio.panel))
                     }
                     Text("\(item.price)")
                         .font(.headline)

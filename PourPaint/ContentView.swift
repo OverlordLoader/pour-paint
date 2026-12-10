@@ -112,7 +112,7 @@ struct ContentView: View {
                         } label: {
                             Text("Play")
                                 .font(.title2.bold())
-                                .foregroundColor(Color(hex: 0x2B1B4D))
+                                .foregroundColor(Color(hex: Studio.panel))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 16)
                                 .background(Color(hex: 0xFFD60A))
@@ -311,7 +311,7 @@ struct ContentView: View {
         HStack(alignment: .top, spacing: 14) {
             Text(number)
                 .font(.title2.bold())
-                .foregroundColor(Color(hex: 0x2B1B4D))
+                .foregroundColor(Color(hex: Studio.panel))
                 .frame(width: 40, height: 40)
                 .background(Color(hex: 0xFFD60A))
                 .clipShape(Circle())

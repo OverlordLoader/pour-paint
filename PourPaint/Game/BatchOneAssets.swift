@@ -154,6 +154,23 @@ enum BatchOne {
         return SKTexture(cgImage: cg)
     }
 
+    /// The delivered studio backdrop (violet wall + light pool + wooden
+    /// floor + warm reflections, 1672×941 ≈ 16:9 — the landscape scene's
+    /// own aspect). Replaces the starfield as the play scene's base.
+    static func backdropTexture() -> SKTexture? {
+        guard let cg = plainCGImage(named: "backdrop-studio") else { return nil }
+        return SKTexture(cgImage: cg)
+    }
+
+    /// The delivered glass shelf, cropped at the asset level to the
+    /// plank + end brackets (y 280–580 of the 2172×724 source: the top
+    /// noise band is alpha 0 and the bottom soft shadow is excluded).
+    /// 2172×300 ≈ 7.2:1 — one plank per rack row.
+    static func shelfTexture() -> SKTexture? {
+        guard let cg = plainCGImage(named: "glass-shelf") else { return nil }
+        return SKTexture(cgImage: cg)
+    }
+
     static func targetCardTexture() -> SKTexture? {
         guard let cg = plainCGImage(named: "target-card") else { return nil }
         return SKTexture(cgImage: cg)

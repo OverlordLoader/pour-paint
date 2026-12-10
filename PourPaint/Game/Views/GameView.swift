@@ -374,7 +374,15 @@ struct GameView: View {
                     .font(.title2.bold())
                     .foregroundColor(.white)
                     .frame(width: 44, height: 44)
-                    .background(Color.white.opacity(0.15))
+                    .background(
+                        Circle().fill(LinearGradient(
+                            colors: [.white.opacity(0.22), .white.opacity(0.08)],
+                            startPoint: .top, endPoint: .bottom))
+                    )
+                    .overlay(
+                        Circle().trim(from: 0.5, to: 1.0)
+                            .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
+                    )
                     .clipShape(Circle())
             }
             .accessibilityLabel("Back to levels")
@@ -409,6 +417,25 @@ struct GameView: View {
                 // quest card on challenge levels: this HUD line sat on
                 // top of the scene's "YOUR CANVAS" label.
             }
+            // The title rides in a real gradient capsule (glossy pill
+            // chrome, same as the side panel), not bare text on the
+            // scene.
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(
+                Capsule().fill(LinearGradient(
+                    colors: [Color(hex: Studio.pillTop), Color(hex: Studio.pillBottom)],
+                    startPoint: .top, endPoint: .bottom))
+                    .shadow(color: .black.opacity(0.35), radius: 6, x: 0, y: 3)
+            )
+            .overlay(
+                Capsule().fill(LinearGradient(
+                    stops: [.init(color: .white.opacity(0.12), location: 0),
+                            .init(color: .white.opacity(0), location: 0.5)],
+                    startPoint: .top, endPoint: .bottom))
+            )
+            .overlay(
+                Capsule().stroke(Color(hex: Studio.panelEdge).opacity(0.6), lineWidth: 1)
+            )
             Spacer()
             Button {
                 SoundManager.shared.play(.click)
@@ -419,7 +446,15 @@ struct GameView: View {
                     .font(.title3)
                     .foregroundColor(.white)
                     .frame(width: 44, height: 44)
-                    .background(Color.white.opacity(0.15))
+                    .background(
+                        Circle().fill(LinearGradient(
+                            colors: [.white.opacity(0.22), .white.opacity(0.08)],
+                            startPoint: .top, endPoint: .bottom))
+                    )
+                    .overlay(
+                        Circle().trim(from: 0.5, to: 1.0)
+                            .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
+                    )
                     .clipShape(Circle())
             }
             .accessibilityLabel("Settings")
@@ -438,7 +473,7 @@ struct GameView: View {
     private var challengeFailSheet: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0x2B1B4D).ignoresSafeArea()
+                Color(hex: Studio.panel).ignoresSafeArea()
                 VStack(spacing: 16) {
                     Text("Challenge failed — out of pours.")
                         .font(.title3.bold())
@@ -589,7 +624,7 @@ struct GameView: View {
                 .disabled(transitioning)
             }
             .padding(20)
-            .background(RoundedRectangle(cornerRadius: 24).fill(Color(hex: 0x2B1B4D)))
+            .background(RoundedRectangle(cornerRadius: 24).fill(Color(hex: Studio.panel)))
             .padding(.horizontal, 40)
         }
         .transition(.scale.combined(with: .opacity))
