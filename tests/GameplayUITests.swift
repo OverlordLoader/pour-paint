@@ -236,14 +236,17 @@ final class GameplayUITests: XCTestCase {
         add(attachment)
     }
 
-    /// Gameplay recording (Package C acceptance): one continuous
-    /// real-play clip — open Level 1, pour two target bands (normal
-    /// pours that match), then blend Sky + Lemon into Lime in the Mix
-    /// Lab. The smoke script records the simulator during this test
-    /// (see scripts/simulator-smoke.py): the test paces itself with
-    /// holds so the clip reads clearly and spans ~15–20s. It signals
-    /// the recorder with marker files in /tmp (best effort — the script
-    /// falls back to time-based recording if they never appear).
+    /// Gameplay recording (Package C acceptance), round 3: one
+    /// continuous real-play clip — ONE normal pour that matches on
+    /// Level 1, then blend Sky + Lemon into Lime in the Mix Lab. The
+    /// smoke script records the simulator during this test (see
+    /// scripts/simulator-smoke.py). Round 2's clip ran 50.92s, so this
+    /// round starts the recorder AFTER the level loads (launch and
+    /// navigation stay out of the clip), pours once, and holds
+    /// minimally — except a 3s hold after Masterpiece so the recorder
+    /// cannot miss the settled frame. It signals the recorder with
+    /// marker files in /tmp (best effort — the script falls back to
+    /// time-based recording if they never appear).
     @MainActor
     func testGameplayRecording() throws {
         let app = XCUIApplication()
@@ -280,10 +283,6 @@ final class GameplayUITests: XCTestCase {
             FileManager.default.createFile(atPath: "\(dir)/\(name)", contents: Data(), attributes: nil)
         }
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
-        // The clip starts here: the recorder spins up on this marker,
-        // so the launch overhead stays out of the 15–20s clip.
-        mark("start")
-        hold(1.0)
         app.buttons["Play"].tap()
         let first = app.buttons["level-1"]
         XCTAssertTrue(first.waitForExistence(timeout: 10))
@@ -291,18 +290,16 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["game-probe"].waitForExistence(timeout: 10))
         app.buttons["Restart"].tap()
         waitFor("Fresh canvas") { state()["canvas"] as? [Int] == [] }
-        // The simctl recorder on the loaded CI runner samples sparsely
-        // (first attempt: zero frames across the whole Level 1 section),
-        // so each beat holds long enough to be caught: empty beaker
-        // first, then each settled band with its match on the strip.
-        hold(2.0)
+        // The clip starts here, on the loaded Level 1: launch and
+        // navigation stay out of the 15–20s clip.
+        mark("start")
+        // Minimal hold on the empty beaker — just long enough for the
+        // sparse recorder to catch it.
+        hold(1.0)
         let target = try XCTUnwrap(state()["target"] as? [Int])
-        // Normal pour + match 1: the bottom target band lands.
+        // Normal pour + match: the bottom target band lands.
         try pour(target[0])
-        hold(3.0)
-        // Normal pour + match 2: the next target band lands.
-        try pour(target[1])
-        hold(3.0)
+        hold(2.0)
         app.buttons["Back to levels"].tap()
         XCTAssertTrue(app.buttons["level-1"].waitForExistence(timeout: 10))
         let mixLab = app.buttons["mixlab-entry"]
@@ -313,18 +310,20 @@ final class GameplayUITests: XCTestCase {
         let sky = app.buttons["Pour Sky, ×1 left"]
         XCTAssertTrue(sky.waitForExistence(timeout: 10))
         sky.tap()
-        hold(1.0)
+        hold(0.5)
         let lemon = app.buttons["Pour Lemon, ×1 left"]
         XCTAssertTrue(lemon.waitForExistence(timeout: 10))
         lemon.tap()
-        hold(1.0)
+        hold(0.5)
         let swirl = app.buttons["Swirl"]
         XCTAssertTrue(swirl.waitForExistence(timeout: 10))
         swirl.tap()
         XCTAssertTrue(app.staticTexts["Swirled → Lime ×2 in the beaker"].waitForExistence(timeout: 10),
                       "Swirling Sky + Lemon must settle to Lime ×2 in the beaker")
         XCTAssertTrue(app.staticTexts["Masterpiece!"].waitForExistence(timeout: 10))
-        hold(2.0)
+        // Hold on the settled Masterpiece so the sparse recorder
+        // cannot miss the resolved blend.
+        hold(3.0)
         mark("stop")
     }
 

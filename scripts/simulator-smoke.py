@@ -104,13 +104,11 @@ def rotate_to_landscape(raw_path, final_path):
     """Rotate a portrait simctl recording to the landscape orientation
     the player sees (the same 90 deg CCW correction as the screenshots'
     `sips -r -90`). Returns True on success. ffmpeg is the only tool
-    needed; try installing it with brew when it is missing."""
-    if shutil.which("ffmpeg") is None:
-        try:
-            subprocess.run(["brew", "install", "ffmpeg"], check=False,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
-        except Exception:  # noqa: BLE001 - best effort only
-            pass
+    needed. When it is missing, do NOT burn time on a brew install
+    (round 2's runner had no ffmpeg and the install did not help) —
+    return False at once and let the caller deliver the raw portrait
+    recording as the evidence of record. A missing rotation never
+    fails the run."""
     if shutil.which("ffmpeg") is None:
         return False
     try:
