@@ -40,7 +40,11 @@ enum PourStreamGeometry {
             dy: 3 * v * v * (p1.y - p0.y) + 6 * v * u * (p2.y - p1.y) + 3 * u * u * (p3.y - p2.y))
     }
 
-    /// Stream half-width function in DU (spec §4.4), clamped 8–19.
+    /// Stream FULL-width function in DU (spec §4.4), clamped 8–19.
+    /// (An earlier comment called this a half-width; it is not:
+    /// outlinePath halves it — `let half = sample.width / 2` — and
+    /// highlightPath treats it as the full width too. The rendering
+    /// was always self-consistent; only the doc was wrong.)
     static func width(at u: CGFloat, time: CGFloat) -> CGFloat {
         let w = 17 * (1 - u) + 10 * u + 1.2 * sin(2 * .pi * (2 * u - 3 * time))
         return min(max(w, 8), 19)
