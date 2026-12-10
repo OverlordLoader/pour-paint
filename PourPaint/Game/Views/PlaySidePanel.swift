@@ -232,7 +232,7 @@ struct PlayBottomStrip: View {
     var onRestart: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             stripButton(icon: "arrow.uturn.backward", label: "Undo",
                         disabled: !engine.canUndo, action: onUndo)
             stripButton(icon: "lightbulb.fill", label: "Hint",
@@ -242,7 +242,9 @@ struct PlayBottomStrip: View {
             extraPoursStripButton
             stripButton(icon: "arrow.counterclockwise", label: "Restart",
                         disabled: engine.busy || engine.won, action: onRestart)
-            Divider().frame(height: 20)
+            // No Divider: the strip is 557pt and the price line
+            // ("Hint FREE ×3 · +2 FREE ×2") truncated — every point
+            // goes to the controls + price, not chrome.
             // Streak, kept short: flame + "N-day".
             HStack(spacing: 3) {
                 Image(systemName: "flame.fill").foregroundColor(.orange)
@@ -259,10 +261,11 @@ struct PlayBottomStrip: View {
             // "FREE" may appear on it. One Text, so the UI test's
             // "Hint FREE ×3 · +2 FREE ×2" lookup still finds it.
             Text(priceLine)
-                .font(.caption2)
+                .font(.system(size: 10))
                 .foregroundColor(.white.opacity(0.6))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .layoutPriority(1)
             Button { showGallery = true } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "photo.on.rectangle.angled")
@@ -317,7 +320,7 @@ struct PlayBottomStrip: View {
                         .minimumScaleFactor(0.6)
                 }
                 .foregroundColor(.white)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 4)
                 .frame(height: 30)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -470,10 +473,10 @@ enum BlobbiMood {
     var statusText: String {
         switch self {
         case .cheering: return "Cheering!"
-        case .nervous: return "Nervous…"
+        case .nervous: return "Nervous"
         case .celebrating: return "Cheering!"
-        case .curious: return "Watching…"
-        case .confused: return "Confused…"
+        case .curious: return "Watching"
+        case .confused: return "Confused"
         }
     }
 }
