@@ -271,8 +271,8 @@ struct PlayBottomStrip: View {
                     Image(systemName: "photo.on.rectangle.angled")
                         .foregroundColor(Color(hex: 0xFF5FD2))
                     Text("Gallery")
-                        .font(.caption.bold()).foregroundColor(.white)
-                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .font(.caption2.bold()).foregroundColor(.white)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     // No "N/50" count here: it pushed the price line
                     // ("Hint FREE ×3 · +2 FREE ×2") into truncation.
                     // The count lives in the Gallery sheet title.
@@ -312,10 +312,10 @@ struct PlayBottomStrip: View {
                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
             ZStack(alignment: .topTrailing) {
-                HStack(spacing: 4) {
-                    Image(systemName: icon).font(.caption.bold())
+                HStack(spacing: 3) {
+                    Image(systemName: icon).font(.system(size: 11, weight: .bold))
                     Text(label)
-                        .font(.caption2.bold())
+                        .font(.system(size: 10, weight: .bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }

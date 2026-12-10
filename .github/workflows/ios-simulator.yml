@@ -22,7 +22,7 @@ jobs:
     # Standard public runner; ARM allocation failed without running any steps
     # in 48048368035. This is not a paid large-runner label.
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
