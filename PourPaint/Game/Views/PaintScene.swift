@@ -39,14 +39,14 @@ final class PaintScene: SKScene {
     /// widths to the dark side, filled with the pigment darkened 0.18,
     /// at z39 (under the body at z40). It gives the flat fills depth.
     private var streamShadowNode: SKShapeNode?
-    /// The pour pose (locked concept): the bottle rotates to 2.44 rad
-    /// (140°), body ~50° above horizontal, mouth at the nozzle. The
-    /// tilted bottle is 96 DU tall — a hero pourer, ~1/3 the beaker
-    /// height — not the old 64 DU, which read as a tiny bottle pouring
-    /// a thin line. Both numbers are layout constants so the stream's
-    /// closed end (mouth + axis × size) always matches the real bottle.
-    static let tiltAngle: CGFloat = 2.44
-    static let tiltedSize: CGFloat = 96
+    /// The pour pose (locked concept): the bottle rotates to
+    /// PourLayout.tiltAngle (2.44 rad, 140°), body ~50° above
+    /// horizontal, mouth at the nozzle. The tilted bottle is
+    /// PourLayout.tiltedSize (96 DU) tall — a hero pourer, ~1/3 the
+    /// beaker height — not the old 64 DU, which read as a tiny bottle
+    /// pouring a thin line. Both numbers live in PourLayout, the
+    /// single source of truth, so the stream's closed end
+    /// (mouth + axis × size) always matches the real bottle.
     private var splashNode: SKNode?
     /// The hint-revealed next color, shown dimmed in the history strip
     /// until the player pours (history shows ONLY committed moves plus
@@ -789,16 +789,14 @@ final class PaintScene: SKScene {
         // the moving surface (right of center, §4.4 default ~(352,238)).
         let layout = self.layout
         let mouth = layout.nozzleCenter
-        // The closed end is NOT the layout's hardcoded point: the
-        // bottle genuinely rotates to `tiltAngle` (2.44 rad), so its
-        // base sits at mouth + axis × tiltedSize, and the stream must
-        // leave along that axis. The old hardcoded closed end pointed
-        // 19° below horizontal while the mouth points 50° down — the
-        // stream left at the wrong angle ("doesn't fit the angles").
-        // axis = (sin θ, −cos θ): the base direction in scene coords.
-        let tiltAxis = CGVector(dx: sin(PaintScene.tiltAngle), dy: -cos(PaintScene.tiltAngle))
-        let closedEnd = CGPoint(x: mouth.x + tiltAxis.dx * PaintScene.tiltedSize,
-                                y: mouth.y + tiltAxis.dy * PaintScene.tiltedSize)
+        // The closed end comes from the layout, computed from the REAL
+        // rotation axis — mouth + axis × tiltedSize, axis = (sin θ,
+        // −cos θ) in scene coords — never a hardcoded point. The old
+        // hardcoded closed end pointed 19° below horizontal while the
+        // mouth points 50° down, so the stream left at the wrong angle
+        // ("doesn't fit the angles"). The stream direction below is
+        // mouth − closedEnd, so it leaves along the bottle's axis.
+        let closedEnd = layout.closedEndCenter
         let beforeSurface = surfacePoint(forCount: beforeCount)
         let afterSurface = surfacePoint(forCount: afterCanvas.count)
         pourStart = mouth
@@ -827,8 +825,10 @@ final class PaintScene: SKScene {
         // Hero size (see tiltAngle/tiltedSize above): 96 DU tall, so
         // the pourer reads as the big fat corked bottle from the
         // concept, not a miniature. The bay fits it: the base lands at
-        // (center+128, 36) design, clear of the header and the rack.
-        let tiltedSize = PaintScene.tiltedSize * layout.scale
+        // (center+128, 36) design — inside the header band's vertical
+        // range (DU y10–58) but in the empty gap between the Level pill
+        // and the gear, and clear of the rack.
+        let tiltedSize = PourLayout.tiltedSize * layout.scale
         let tilted = SKSpriteNode(texture: uprightTex,
                                   size: CGSize(width: tiltedSize * 2 / 3, height: tiltedSize))
         tilted.anchorPoint = BatchOne.bottleMouthUnit
@@ -933,7 +933,7 @@ final class PaintScene: SKScene {
                 // bottle texture IS the pouring vessel now.
                 tilted.run(.group([
                     .move(to: mouth, duration: tiltDur),
-                    .rotate(toAngle: PaintScene.tiltAngle, duration: tiltDur),
+                    .rotate(toAngle: PourLayout.tiltAngle, duration: tiltDur),
                 ]))
             },
             .wait(forDuration: tiltDur),

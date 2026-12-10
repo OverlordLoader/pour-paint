@@ -631,11 +631,20 @@ func utcDate(_ string: String) -> Date {
         precondition(abs(seLayout.beakerRect.width / seLayout.scale - 0.40 * seLayout.stageWidth) < 0.01)
         precondition(abs(seLayout.beakerRect.height / seLayout.scale - 300) < 0.01)
         precondition((grid8.tiles.map(\.minX).min() ?? 0) >= 0.70 * seLayout.stageWidth + 5)
-        // Beaker inside the stage; nozzle + closed end clear the header
-        // band (scene y-up: the header is the top 58pt).
+        // Beaker inside the stage; nozzle clears the header band
+        // (scene y-up: the header is the top 58pt).
         precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 557)
         precondition(seLayout.nozzleCenter.y < 375 - 58)
-        precondition(seLayout.closedEndCenter.y < 375 - 58)
+        // Closed end: the 96 DU bottle at the real 2.44 rad tilt puts
+        // its base at design y36 — inside the header band's vertical
+        // range, in the empty gap between the Level pill and the gear
+        // (no header control there; verified in pour.png) — so the old
+        // "< 375 - 58" bound no longer holds and is NOT re-asserted
+        // here. What the layout must guarantee instead: the base stays
+        // inside the stage and clear of the rack (top DU y156).
+        precondition(seLayout.closedEndCenter.x > 0 && seLayout.closedEndCenter.x < 557)
+        precondition(seLayout.closedEndCenter.y > 0 && seLayout.closedEndCenter.y < 375)
+        precondition(seLayout.closedEndCenter.y > (450 - 156) * seLayout.scale)
         // Blend fixtures (§6.3): recipes, solver, conservation, undo.
         precondition(BlendRecipes.match(for: [Ingredient(5, 1), Ingredient(2, 1)])?.outputColorID == 3)
         precondition(BlendRecipes.match(for: [Ingredient(5, 2), Ingredient(2, 2)])?.outputUnits == 4)

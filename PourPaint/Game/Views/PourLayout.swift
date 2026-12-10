@@ -94,13 +94,35 @@ struct PourLayout {
     }
     var beakerMouthCenter: CGPoint { point(x: stageWidth / 2, 98) }
 
+    /// Pour pose (locked concept): the bottle rotates to 2.44 rad
+    /// (140°), body ~50° above horizontal, mouth at the nozzle. The
+    /// tilted bottle is 96 DU tall — a hero pourer, ~1/3 the beaker
+    /// height. Both numbers live HERE, the single source of truth:
+    /// PaintScene reads them, and `closedEndCenter` below derives
+    /// from them, so the stream's closed end can never drift from
+    /// the real bottle again.
+    static let tiltAngle: CGFloat = 2.44
+    static let tiltedSize: CGFloat = 96
+
     /// Pouring bay: nozzle center 66 DU right of the beaker center.
-    /// The bottle's closed end is NOT a layout point anymore: the
-    /// bottle genuinely rotates to PaintScene.tiltAngle, so the scene
-    /// computes it as mouth + axis × tiltedSize (the old hardcoded
-    /// closed end pointed 19° below horizontal while the mouth points
-    /// 50° down, so the stream left at the wrong angle).
     var nozzleCenter: CGPoint { point(x: stageWidth / 2 + 66, 109) }
+
+    /// The bottle's closed end, computed from the REAL rotation axis
+    /// — mouth + axis × tiltedSize, axis = (sin θ, −cos θ) in scene
+    /// coords — never a hardcoded point. The old hardcoded closed end
+    /// pointed 19° below horizontal while the mouth points 50° down,
+    /// so the stream left at the wrong angle ("doesn't fit the angles").
+    ///
+    /// Honest bound (see EngineRegression): at 96 DU the base reaches
+    /// design y36, inside the header band's vertical range (DU y10–58)
+    /// but in the empty gap between the Level pill and the gear — no
+    /// header control sits there, verified in pour.png. It stays inside
+    /// the stage and clear of the rack (top DU y156).
+    var closedEndCenter: CGPoint {
+        let axis = CGVector(dx: sin(Self.tiltAngle), dy: -cos(Self.tiltAngle))
+        return CGPoint(x: nozzleCenter.x + axis.dx * Self.tiltedSize * scale,
+                       y: nozzleCenter.y + axis.dy * Self.tiltedSize * scale)
+    }
 
     /// Target label center, above the card.
     var targetLabelCenter: CGPoint { point(x: 91, 88) }
