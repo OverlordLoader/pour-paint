@@ -209,6 +209,11 @@ struct GameView: View {
             PlaySidePanel(engine: engine)
             .accessibilityHidden(engine.showWinOverlay)
         }
+        // The side panel floats (inset from the screen edges): the gaps
+        // around it must read as the studio wall, not the window's
+        // white. deepIndigo is the V2 background top and the play
+        // area's own base, so the whole screen has one violet base.
+        .background(Color(hex: Studio.deepIndigo).ignoresSafeArea())
         .overlay {
             if engine.showWinOverlay {
                 winOverlay

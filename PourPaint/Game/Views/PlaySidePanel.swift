@@ -305,12 +305,12 @@ struct PlayBottomStrip: View {
             }
             .accessibilityIdentifier("side-gallery")
         }
-        // Glossy pill chrome, floating rather than docked: inset from
-        // the sides and the bottom edge, two-violet gradient, top glare,
-        // panel-edge stroke and shadow — the same treatment as the side
-        // panel. The old flat docked bar + top hairline are gone.
-        .padding(.horizontal, 12)
-        .padding(.bottom, 6)
+        // Glossy pill chrome, floating rather than docked: two-violet
+        // gradient, top glare, panel-edge stroke and shadow — the same
+        // treatment as the side panel. The old flat docked bar + top
+        // hairline are gone. The inset padding sits OUTSIDE the pill
+        // background (after it): padding before the background only
+        // insets the buttons inside a full-width pill.
         .frame(height: 30)
         .frame(maxWidth: .infinity)
         .background(
@@ -333,6 +333,8 @@ struct PlayBottomStrip: View {
                 .stroke(Color(hex: Studio.panelEdge).opacity(0.6), lineWidth: 1)
                 .allowsHitTesting(false)
         )
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
         .sheet(isPresented: $showGallery) { GallerySheet() }
     }
 
