@@ -586,6 +586,10 @@ func utcDate(_ string: String) -> Date {
         }
         // Stream geometry (§4.4), in scene coords (y-up): nozzle
         // (376,341), closed end (462,371), surface (352,212), rim y=320.
+        // Fixed fixtures for the Bézier math, NOT the live pour
+        // geometry — the live nozzle/closed end are pinned by the
+        // layout checks below (the old hardcoded closed end (462,371)
+        // is not the live one anymore).
         let streamP0 = CGPoint(x: 376, y: 341)
         let streamP3 = CGPoint(x: 352, y: 212)
         let streamDir = CGVector(dx: streamP0.x - 462, dy: streamP0.y - 371)
@@ -593,13 +597,17 @@ func utcDate(_ string: String) -> Date {
             from: streamP0, nozzleDirection: streamDir, to: streamP3, unit: 1)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 0) == streamP0)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 1) == streamP3)
+        // Thick concept stream: 26 DU at the mouth narrowing to 14 DU,
+        // ±2.5 DU wobble, clamped 12–28 (was 17→10, clamp 8–19).
         for u in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let w = PourStreamGeometry.width(at: u, time: 0.5)
-            precondition(w >= 8 && w <= 19)
+            precondition(w >= 12 && w <= 28)
         }
         if let crossX = PourStreamGeometry.crossingX(
             p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, atY: 320) {
-            precondition(crossX > 222 + 19 && crossX < 398 - 19)
+            // Rim crossing must clear the glass by the stream's full max
+            // width (28 DU now, was 19): fixture crossX ≈ 361.
+            precondition(crossX > 222 + 28 && crossX < 398 - 28)
         } else {
             preconditionFailure("Stream never crosses the rim plane")
         }

@@ -5,7 +5,7 @@ import CoreGraphics
 //
 // Cubic Bézier from the real nozzle marker (P0) to the actual moving
 // liquid surface (P3), sampled 24–32 segments, width
-// w(u) = 17(1−u) + 10u + 1.2·sin(2π(2u − 3t)), clamped 8–19 DU.
+// w(u) = 26(1−u) + 14u + 2.5·sin(2π(2u − 3t)), clamped 12–28 DU.
 // All geometry here is in the caller's coordinate space; the scene
 // computes it in scene coords (y-up) with the spec formulas mirrored.
 
