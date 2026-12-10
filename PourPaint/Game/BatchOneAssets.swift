@@ -261,10 +261,15 @@ enum BatchOne {
     /// Number-badge anchor on a supply tube (the liquid's center).
     static let supplyBadgeUnit = CGPoint(x: 0.5, y: 0.44)
 
-    /// Tilted-tube mouth, in the FLIPPED (xScale = -1) image: the mouth
-    /// sits at bottom-left after the flip, so the tube pours down-left
-    /// into the beaker.
-    static let tiltedMouthUnit = CGPoint(x: 0.238, y: 0.414)
+    /// Fat-bottle mouth (the pour pivot), in bottle-unit coords (0...1,
+    /// origin bottom-left): the neck opening just below the cork,
+    /// measured from the delivered 1024x1536 bottle art - the cork
+    /// spans image y 178-503 (y down), so the neck top is y 503 and
+    /// unit y = 1 - 503/1536 = 0.67. Centered horizontally (the bottle
+    /// is symmetric, x 0.5). The pouring bottle rotates about this
+    /// point, so its mouth stays on the nozzle while the body swings
+    /// up-right toward the rack.
+    static let bottleMouthUnit = CGPoint(x: 0.5, y: 0.67)
 
     /// Pour-stream tip (source) and blob (landing), in the FLIPPED image:
     /// the stream enters at top-right and lands at bottom-left.

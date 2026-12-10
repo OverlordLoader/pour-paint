@@ -115,11 +115,11 @@ final class PaintScene: SKScene {
             pourEnd = end
             updateStream(head: 1, tail: 0, time: CGFloat(elapsed), end: end)
             splashNode?.position = end
-            // A4b — the tilted tube drains with the feed: the overlay
+            // A4b — the tilted bottle drains with the feed: the overlay
             // grows from the closed end toward the mouth as the paint
             // arrives in the beaker.
             if let drain = ctx.drain {
-                drain.xScale = max(0.01, arrived)
+                drain.yScale = max(0.01, arrived)
             }
             if elapsed >= ctx.feedDur { commitFeed() }
         case .tail:
@@ -744,8 +744,8 @@ final class PaintScene: SKScene {
     /// lift 0.00–0.12, tilt 0.12–0.22, stream travel 0.22–0.30, feed
     /// 0.30–0.62, tail/settle 0.62–0.70 (PRESENTATION COMMIT at 0.70:
     /// the displayed counts and history strip flip only here), return
-    /// 0.70–0.88. The tilted bottle is the same supply tube, enlarged
-    /// in its pouring bay; the stream is a dynamic tapered Bézier from
+    /// 0.70–0.88. The tilted bottle is the same fat corked supply bottle,
+    /// enlarged in its pouring bay; the stream is a dynamic tapered Bézier from
     /// the real nozzle marker to the actual moving surface (§4.4); the
     /// splash sits at the real stream/surface intersection (§4.5). The
     /// source slot shows its ghost while pouring (§2.1). Fast pours
@@ -783,48 +783,50 @@ final class PaintScene: SKScene {
         pourStart = mouth
         pourEnd = afterSurface
 
-        // Tilted pouring tube (same supply, enlarged in the bay). Its
-        // anchor is the mouth, so the sprite's position IS the mouth.
+        // Tilted pouring bottle (the same fat corked bottle as the
+        // rack, enlarged in the bay). Its anchor is the mouth, so the
+        // sprite's position IS the mouth.
         // A3.1 — the bottle genuinely rotates: it starts UPRIGHT with
-        // the upright texture and zRotation 0, rotates to −0.9 during
-        // the tilt phase, and swaps to the pre-rotated tilted texture
-        // at ~60% of tiltDur (resetting the rotation to 0 — the texture
-        // carries the tilt from there, so node rotation + pre-rotated
-        // texture never double-tilt). The tilt phase is ~0.09s, so the
-        // rotation itself is not capturable in a still.
-        guard let tiltedTex = BatchOne.tiltedTubeTexture(for: color),
-              let uprightTex = BatchOne.supplyTexture(for: color) else {
+        // the upright texture and zRotation 0, and rotates to +2.44 rad
+        // (140°) during the tilt phase, so the body ends up ~50° above
+        // horizontal — mouth at the nozzle, base up-right toward the
+        // rack, the same pose the old pre-rotated thin tube carried.
+        // No texture swap: the pre-rotated thin-tube art
+        // (tube-tilted-pouring.png) is retired from the pour, so the
+        // pouring vessel finally matches the rack. The tilt phase is
+        // ~0.09s, so the rotation itself is not capturable in a still.
+        guard let uprightTex = BatchOne.supplyTexture(for: color) else {
             animatePourFallback(supplyIndex: supplyIndex, color: color, completion: completion)
             return
         }
         let startMouth = CGPoint(x: fromNode.position.x,
                                  y: fromNode.position.y + fromNode.tubeH / 2)
-        // A3.2 — the pouring bottle scales with the layout.
+        // A3.2 — the pouring bottle scales with the layout, at true
+        // 2:3 aspect (the old square size squashed the fat bottle).
         let tiltedSize = 64 * layout.scale
-        let tilted = SKSpriteNode(texture: uprightTex, size: CGSize(width: tiltedSize, height: tiltedSize))
-        tilted.anchorPoint = BatchOne.tiltedMouthUnit
-        tilted.xScale = -1
+        let tilted = SKSpriteNode(texture: uprightTex,
+                                  size: CGSize(width: tiltedSize * 2 / 3, height: tiltedSize))
+        tilted.anchorPoint = BatchOne.bottleMouthUnit
         tilted.zRotation = 0
         tilted.position = startMouth
         tilted.zPosition = 45
         tilted.alpha = 0
 
-        // A4b — source depletion (D2): the TILTED sprite's liquid
+        // A4b — source depletion (D2): the TILTED bottle's liquid
         // drains during the pour only. The rack vial stays full (ladder
-        // supplies are infinite by design). The drain is a dark overlay
-        // aligned to the tube axis — measured from
-        // tube-tilted-pouring.png, the liquid band runs from (30,108)
-        // to (420,386) in the 512px texture, and the mouth
-        // (tiltedMouthUnit 0.238, 0.414) sits at the left end, so the
-        // empty region grows from the closed (right) end toward the
-        // mouth during the feed. It is a child of `tilted`, so the
-        // xScale = −1 mirror applies to it exactly as to the texture
-        // and the overlay stays aligned. It leaves with the tilted
-        // sprite in finishPour, so there is nothing to restore.
-        let drainLen: CGFloat = 0.935 * tiltedSize
-        let drainThick: CGFloat = 0.32 * tiltedSize
-        let drain = SKShapeNode(rect: CGRect(x: 0, y: -drainThick / 2,
-                                             width: drainLen, height: drainThick))
+        // supplies are infinite by design). The drain is a darkened
+        // band of the poured color over the bottle's liquid column, in
+        // the bottle's own frame: the liquid spans local y [-0.50,
+        // -0.03] x tiltedSize below the mouth anchor (unit y 0.167-0.635
+        // of the 1024x1536 art, mouth at 0.67), so the rect's origin
+        // sits at the bottle's base end and scaleY grows it upward
+        // toward the mouth as the paint arrives. It is a child of
+        // `tilted`, so it rotates with the bottle and leaves with it in
+        // finishPour — nothing to restore.
+        let drainW: CGFloat = 0.41 * tiltedSize
+        let drainH: CGFloat = 0.47 * tiltedSize
+        let drain = SKShapeNode(rect: CGRect(x: -drainW / 2, y: 0,
+                                             width: drainW, height: drainH))
         // Follow-up (Package C pour.png): near-opaque deep indigo read
         // as a solid black censor bar across the tilted tube in a frozen
         // pour frame. The drain is the liquid receding, so tint it with
@@ -832,10 +834,9 @@ final class PaintScene: SKScene {
         // of liquid, not a black bar.
         drain.fillColor = colorSK.darkened(0.4).withAlphaComponent(0.55)
         drain.strokeColor = .clear
-        drain.position = CGPoint(x: 0.320 * tiltedSize, y: -0.254 * tiltedSize)
-        drain.zRotation = 2.52
+        drain.position = CGPoint(x: 0, y: -0.50 * tiltedSize)
         drain.zPosition = 1
-        drain.xScale = 0.01
+        drain.yScale = 0.01
         tilted.addChild(drain)
 
         // The dynamic stream: one outline shape (mid color) + a
@@ -892,18 +893,13 @@ final class PaintScene: SKScene {
             },
             .wait(forDuration: liftDur),
             .run {
+                // The bottle rotates about its mouth anchor to +2.44
+                // rad, body ~50° above horizontal, base up-right
+                // toward the rack. No texture swap — the fat bottle
+                // texture IS the pouring vessel now.
                 tilted.run(.group([
                     .move(to: mouth, duration: tiltDur),
-                    .rotate(toAngle: -0.9, duration: tiltDur),
-                ]))
-                // Swap to the pre-rotated texture at ~60% of the tilt,
-                // resetting the node rotation so the tilt is not doubled.
-                tilted.run(.sequence([
-                    .wait(forDuration: tiltDur * 0.6),
-                    .run {
-                        tilted.texture = tiltedTex
-                        tilted.zRotation = 0
-                    },
+                    .rotate(toAngle: 2.44, duration: tiltDur),
                 ]))
             },
             .wait(forDuration: tiltDur),
@@ -1191,20 +1187,14 @@ final class PaintScene: SKScene {
         streamShadowNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         splashNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         // A3.1 (mirror) — the bottle rights itself before it leaves:
-        // swap back to the upright texture and rotate to 0 over the
-        // first half of the return, then fade out.
-        if let uprightTex = BatchOne.supplyTexture(for: ctx.color) {
-            tilted.run(.sequence([
-                .run {
-                    tilted.texture = uprightTex
-                    tilted.zRotation = 0
-                },
-                .fadeAlpha(to: 0, duration: returnDur),
-                .removeFromParent(),
-            ]))
-        } else {
-            tilted.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        }
+        // rotate back to upright over the first half of the return
+        // while fading out. No texture swap: the bottle never changed
+        // texture.
+        tilted.run(.sequence([
+            .group([.rotate(toAngle: 0, duration: returnDur * 0.5),
+                    .fadeAlpha(to: 0, duration: returnDur)]),
+            .removeFromParent(),
+        ]))
         (fromNode as? SupplyTubeNode)?.setGhost(false)
         pourCtx = nil
         pourPhase = .idle

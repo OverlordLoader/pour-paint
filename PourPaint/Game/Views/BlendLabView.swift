@@ -329,13 +329,21 @@ struct BlendLabView: View {
             // columns fit the 375pt landscape height at first paint, and
             // the win state's taller target column still reaches its
             // Undo/Restart by scrolling.
-            ScrollView {
-                HStack(alignment: .top, spacing: 16) {
-                    targetColumn
-                    canvasColumn
-                    supplyColumn
+            // The column headers clipped under the nav bar (the ZStack
+            // background ignores the safe area, so the ScrollView's
+            // automatic inset does not clear the bar): pad the content
+            // by the measured top safe-area inset, so TARGET / YOUR
+            // CANVAS / PAINT SUPPLY start below the bar on every device.
+            GeometryReader { proxy in
+                ScrollView {
+                    HStack(alignment: .top, spacing: 16) {
+                        targetColumn
+                        canvasColumn
+                        supplyColumn
+                    }
+                    .padding(12)
+                    .padding(.top, proxy.safeAreaInsets.top)
                 }
-                .padding(12)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -432,10 +440,17 @@ struct BlendLabView: View {
                         .font(.caption2.bold())
                         .foregroundColor(.white.opacity(0.6))
                     ForEach(Array(session.historyText.suffix(4).enumerated()), id: \.offset) { _, line in
+                        // The record reads in full, never ellipsized:
+                        // "Swirled → Lime ×2 in the beaker" wraps to a
+                        // second line in this 150pt column instead of
+                        // tailing off as "in the b…". The Spacer below
+                        // absorbs the extra line; the ScrollView covers
+                        // the rest.
                         Text(line)
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.75))
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -664,20 +679,28 @@ struct BlendLabView: View {
                                         rampForID: { pigmentRamp(for: $0) })
                 }
                 // One free top meniscus + one column gloss stripe over
-                // the liquid, at the real column top. The stripe is a
-                // vertical falloff (bright at the top, fading down), not
-                // a flat bar.
+                // the liquid, at the real column top — the SAME
+                // treatment as the main stage's LiquidNode (V2 §4.2):
+                // the stripe spans the FULL fill height (bright at the
+                // top, fading down) and the meniscus is 72% of the
+                // column wide with a height that scales with the
+                // column. The old stripe was offset up by half its
+                // height, so its brightest half floated above the
+                // liquid over the empty glass and the fill read flat;
+                // the old 55%-wide, 5pt meniscus vanished against pale
+                // pigments like Lime.
                 if columnTop > 0 {
+                    let meniscusH = max(4, columnTop * 0.2)
                     RoundedRectangle(cornerRadius: 4)
                         .fill(LinearGradient(
                             colors: [Color.white.opacity(0.22), Color.white.opacity(0)],
                             startPoint: .top, endPoint: .bottom))
                         .frame(width: liquidW * 0.10, height: columnTop)
-                        .offset(x: -liquidW * 0.22, y: -columnTop / 2)
+                        .offset(x: -liquidW * 0.22)
                     Ellipse()
                         .fill(Color.white.opacity(0.45))
-                        .frame(width: liquidW * 0.55, height: 5)
-                        .offset(y: -columnTop + 2)
+                        .frame(width: liquidW * 0.72, height: meniscusH)
+                        .offset(y: -(columnTop - 2 - meniscusH / 2))
                 }
             }
             .frame(width: liquidW, height: liquidH)
@@ -891,7 +914,12 @@ struct BlendLabView: View {
                     .accessibilityLabel("Pour \(tileColor.name), \(remaining > 0 ? "×\(remaining) left" : "empty")")
                 }
             }
-            .padding(8)
+            // The glass shelf (16pt, aligned to the rack's bottom)
+            // must sit BELOW the supply cards, never through their
+            // text: the grid's bottom padding (24pt) clears the
+            // shelf's 16pt strip with 8pt to spare, so "Empty" /
+            // "×N left" never meet the shelf's bright edge.
+            .padding(EdgeInsets(top: 8, leading: 8, bottom: 24, trailing: 8))
             // Glossy pill rack, not a flat panel: two-violet gradient,
             // with the shared glass shelf as its base strip — the bottom
             // row sits on it.

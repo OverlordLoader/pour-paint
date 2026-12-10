@@ -21,12 +21,22 @@ struct PlaySidePanel: View {
         // in the single HUD hierarchy. The reclaimed ~50pt goes to the
         // beaker. The panel must still fit the 375pt landscape height
         // at first paint with Blobbi FULLY visible (v2 spec §2.2).
-        ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
-                questCard
-                blobbiRow
+        // The dock's lower half read as an empty violet slab: Blobbi
+        // anchors to the BOTTOM (the Spacer takes the middle gap), so
+        // the panel reads as quest on top, Blobbi at the foot, instead
+        // of content plus a void. The ScrollView stays as the safety
+        // net for taller quest states; the minHeight frame gives the
+        // Spacer a definite height to fill.
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    questCard
+                    Spacer()
+                    blobbiRow
+                }
+                .padding(4)
+                .frame(minHeight: proxy.size.height - 8)
             }
-            .padding(4)
         }
         .frame(width: 110)
         // Glossy pill chrome (V2 §2.1): the panel floats — inset from
@@ -149,7 +159,7 @@ struct PlaySidePanel: View {
                 // The idle tip only before the first pour: after that the
                 // panel is 375pt tall and the line is needed for Gallery
                 // and Blobbi to fit at first paint.
-                Text("Tap a supply tube to pour.")
+                Text("Tap a supply bottle to pour.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.6))
             }
@@ -211,13 +221,16 @@ struct PlaySidePanel: View {
 
     private var blobbiRow: some View {
         let mood = blobbiMood(for: engine)
-        // Blobbi at ~one-fifth of the 375pt screen height (72pt): the
-        // full sprite with arms visible. Stacked (sprite over status
-        // text): a 72pt sprite beside the text in the 110pt panel would
-        // truncate "Cheering!" to "Che...".
+        // Blobbi at ~one-fifth of the 375pt screen height: the 90pt
+        // frame shows ~76pt of visible character (the sliced sprite
+        // cell carries padding — the opaque character is ~84% of the
+        // cell), up from 72pt / ~60pt (15.9%). The full sprite with
+        // arms visible. Stacked (sprite over status text): a 90pt
+        // sprite beside the text in the 110pt panel would truncate
+        // "Cheering!" to "Che...".
         return Button { showBlobbi = true } label: {
             VStack(spacing: 2) {
-                BlobbiFace(mood: mood, size: 72, anticipating: engine.busy,
+                BlobbiFace(mood: mood, size: 90, anticipating: engine.busy,
                            matchedBands: correctPrefixLength(canvas: engine.canvas,
                                                            target: engine.level.target))
                 Text(mood.statusText)
