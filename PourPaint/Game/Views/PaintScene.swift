@@ -32,6 +32,10 @@ final class PaintScene: SKScene {
     private var streamNode: SKShapeNode?
     private var streamMidNode: SKShapeNode?
     private var streamHighlightNode: SKShapeNode?
+    /// A3.4 — the stream's shadow strip: the same path offset +0.30
+    /// widths to the dark side, filled with the pigment darkened 0.18,
+    /// at z39 (under the body at z40). It gives the flat fills depth.
+    private var streamShadowNode: SKShapeNode?
     private var splashNode: SKNode?
     /// The hint-revealed next color, shown dimmed in the history strip
     /// until the player pours (history shows ONLY committed moves plus
@@ -149,6 +153,7 @@ final class PaintScene: SKScene {
         streamNode = nil
         streamMidNode = nil
         streamHighlightNode = nil
+        streamShadowNode = nil
         splashNode = nil
         pourCtx = nil
         lessonRing = nil
@@ -713,22 +718,34 @@ final class PaintScene: SKScene {
 
         // Tilted pouring tube (same supply, enlarged in the bay). Its
         // anchor is the mouth, so the sprite's position IS the mouth.
-        guard let tiltedTex = BatchOne.tiltedTubeTexture(for: color) else {
+        // A3.1 — the bottle genuinely rotates: it starts UPRIGHT with
+        // the upright texture and zRotation 0, rotates to −0.9 during
+        // the tilt phase, and swaps to the pre-rotated tilted texture
+        // at ~60% of tiltDur (resetting the rotation to 0 — the texture
+        // carries the tilt from there, so node rotation + pre-rotated
+        // texture never double-tilt). The tilt phase is ~0.09s, so the
+        // rotation itself is not capturable in a still.
+        guard let tiltedTex = BatchOne.tiltedTubeTexture(for: color),
+              let uprightTex = BatchOne.supplyTexture(for: color) else {
             animatePourFallback(supplyIndex: supplyIndex, color: color, completion: completion)
             return
         }
         let startMouth = CGPoint(x: fromNode.position.x,
                                  y: fromNode.position.y + fromNode.tubeH / 2)
-        let tilted = SKSpriteNode(texture: tiltedTex, size: CGSize(width: 64, height: 64))
+        // A3.2 — the pouring bottle scales with the layout.
+        let tiltedSize = 64 * layout.scale
+        let tilted = SKSpriteNode(texture: uprightTex, size: CGSize(width: tiltedSize, height: tiltedSize))
         tilted.anchorPoint = BatchOne.tiltedMouthUnit
         tilted.xScale = -1
+        tilted.zRotation = 0
         tilted.position = startMouth
         tilted.zPosition = 45
         tilted.alpha = 0
 
         // The dynamic stream: one outline shape (mid color) + a
         // lightened-pigment mid strip + a thinner lit strip toward the
-        // upper-left third. Three nested strips, rebuilt every frame.
+        // upper-left third + a darkened shadow strip below the body.
+        // Four nested strips, rebuilt every frame.
         let stream = SKShapeNode()
         stream.fillColor = colorSK
         stream.strokeColor = .clear
@@ -744,9 +761,15 @@ final class PaintScene: SKScene {
         highlight.strokeColor = .clear
         highlight.zPosition = 41
         highlight.alpha = 0
+        let shadow = SKShapeNode()
+        shadow.fillColor = colorSK.darkened(0.18)
+        shadow.strokeColor = .clear
+        shadow.zPosition = 39
+        shadow.alpha = 0
         streamNode = stream
         streamMidNode = mid
         streamHighlightNode = highlight
+        streamShadowNode = shadow
 
         pourCtx = PourContext(
             supplyIndex: supplyIndex, color: color, colorSK: colorSK,
@@ -757,7 +780,9 @@ final class PaintScene: SKScene {
             travelDur: travelDur, feedDur: feedDur, tailDur: tailDur, returnDur: returnDur,
             completion: completion)
 
-        SoundManager.shared.play(.pour)
+        // A3.5 — the glug deepens as the beaker fills: 6% lower pitch
+        // per settled band.
+        SoundManager.shared.play(.pour, pitch: 1.0 - 0.06 * Double(beforeCount))
         Haptics.pour()
         (fromNode as? SupplyTubeNode)?.setGhost(true)
 
@@ -770,7 +795,21 @@ final class PaintScene: SKScene {
                 tilted.run(.fadeAlpha(to: 1, duration: 0.08))
             },
             .wait(forDuration: liftDur),
-            .run { tilted.run(.move(to: mouth, duration: tiltDur)) },
+            .run {
+                tilted.run(.group([
+                    .move(to: mouth, duration: tiltDur),
+                    .rotate(toAngle: -0.9, duration: tiltDur),
+                ]))
+                // Swap to the pre-rotated texture at ~60% of the tilt,
+                // resetting the node rotation so the tilt is not doubled.
+                tilted.run(.sequence([
+                    .wait(forDuration: tiltDur * 0.6),
+                    .run {
+                        tilted.texture = tiltedTex
+                        tilted.zRotation = 0
+                    },
+                ]))
+            },
             .wait(forDuration: tiltDur),
         ])
         run(lift) { [weak self] in
@@ -784,13 +823,16 @@ final class PaintScene: SKScene {
         guard let ctx = pourCtx,
               let stream = streamNode,
               let mid = streamMidNode,
-              let highlight = streamHighlightNode else { return }
+              let highlight = streamHighlightNode,
+              let shadow = streamShadowNode else { return }
         addChild(stream)
         addChild(mid)
         addChild(highlight)
+        addChild(shadow)
         stream.alpha = 1
         mid.alpha = 0.85
         highlight.alpha = 1
+        shadow.alpha = 1
         let travelDur = ctx.travelDur
         let travel = SKAction.customAction(withDuration: travelDur) { [weak self] _, elapsed in
             guard let self, let ctx = self.pourCtx else { return }
@@ -878,7 +920,8 @@ final class PaintScene: SKScene {
         guard let ctx = pourCtx,
               let stream = streamNode,
               let mid = streamMidNode,
-              let highlight = streamHighlightNode else { return }
+              let highlight = streamHighlightNode,
+              let shadow = streamShadowNode else { return }
         let unit = layout.scale
         let dir = CGVector(dx: ctx.mouth.x - ctx.closedEnd.x,
                            dy: ctx.mouth.y - ctx.closedEnd.y)
@@ -896,6 +939,13 @@ final class PaintScene: SKScene {
         highlight.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
+        // A3.4 — shadow strip: same path offset +0.30 widths to the
+        // dark side, half a width wide, so the stream reads as a volume
+        // with a shaded edge instead of two flat fills.
+        shadow.path = highlightPath(
+            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
+            head: head, tail: tail, time: time, unit: unit,
+            offsetFactor: 0.30, halfWidthFactor: 0.5)
     }
 
     /// The lit strip: a thin outline along the stream's upper-left
@@ -991,14 +1041,18 @@ final class PaintScene: SKScene {
         let tilted = ctx.tilted
         let completion = ctx.completion
         let returnDur = ctx.returnDur
+        // A3.3 — settle effects scale with the layout: every size and
+        // offset below is multiplied by `s` (only makeSplash already
+        // scaled correctly before this pass).
+        let s = layout.scale
         // Ripple on the fresh surface, damped (§4.5): a small ring that
         // expands only ~15% and fades — the old 56-wide ring scaling to
         // 1.6× read as a shockwave, not a ripple.
-        let ripple = SKShapeNode(ellipseOf: CGSize(width: 48, height: 8))
+        let ripple = SKShapeNode(ellipseOf: CGSize(width: 48 * s, height: 8 * s))
         ripple.position = landing
         ripple.fillColor = .clear
         ripple.strokeColor = colorSK.withAlphaComponent(0.7)
-        ripple.lineWidth = 2
+        ripple.lineWidth = 2 * s
         ripple.zPosition = 27
         addChild(ripple)
         ripple.run(.sequence([
@@ -1009,14 +1063,14 @@ final class PaintScene: SKScene {
         // Small bubbles that rise and disappear (2–5, §4.5).
         for k in 0..<3 {
             let bubble = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
-                                      size: CGSize(width: 7, height: 7))
+                                      size: CGSize(width: 7 * s, height: 7 * s))
             bubble.colorBlendFactor = 1
             bubble.alpha = 0.7
-            bubble.position = CGPoint(x: landing.x + CGFloat(k - 1) * 12, y: landing.y + 4)
+            bubble.position = CGPoint(x: landing.x + CGFloat(k - 1) * 12 * s, y: landing.y + 4 * s)
             bubble.zPosition = 27
             addChild(bubble)
             bubble.run(.sequence([
-                .group([.moveBy(x: CGFloat(k - 1) * 6, y: 22, duration: 0.55),
+                .group([.moveBy(x: CGFloat(k - 1) * 6 * s, y: 22 * s, duration: 0.55),
                         .fadeAlpha(to: 0, duration: 0.55)]),
                 .removeFromParent(),
             ]))
@@ -1025,16 +1079,16 @@ final class PaintScene: SKScene {
         // five, with irregular spreads so they don't read as a row.
         for k in 0..<5 {
             let drop = SKSpriteNode(texture: NodeTextures.softCircle, color: colorSK,
-                                    size: CGSize(width: 9, height: 9))
+                                    size: CGSize(width: 9 * s, height: 9 * s))
             drop.colorBlendFactor = 1
             drop.position = landing
             drop.zPosition = 48
             addChild(drop)
-            let dx: CGFloat = [-14, -6, 3, 8, 14][k]
+            let dx: CGFloat = [-14, -6, 3, 8, 14][k] * s
             drop.run(.sequence([
-                .group([.moveBy(x: dx, y: 18, duration: 0.18),
+                .group([.moveBy(x: dx, y: 18 * s, duration: 0.18),
                         .fadeAlpha(to: 0.9, duration: 0.18)]),
-                .group([.moveBy(x: dx * 0.5, y: -22, duration: 0.22),
+                .group([.moveBy(x: dx * 0.5, y: -22 * s, duration: 0.22),
                         .fadeAlpha(to: 0, duration: 0.22)]),
                 .removeFromParent(),
             ]))
@@ -1050,13 +1104,29 @@ final class PaintScene: SKScene {
         streamNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         streamMidNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         streamHighlightNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        streamShadowNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         splashNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        tilted.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        // A3.1 (mirror) — the bottle rights itself before it leaves:
+        // swap back to the upright texture and rotate to 0 over the
+        // first half of the return, then fade out.
+        if let uprightTex = BatchOne.supplyTexture(for: ctx.color) {
+            tilted.run(.sequence([
+                .run {
+                    tilted.texture = uprightTex
+                    tilted.zRotation = 0
+                },
+                .fadeAlpha(to: 0, duration: returnDur),
+                .removeFromParent(),
+            ]))
+        } else {
+            tilted.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        }
         (fromNode as? SupplyTubeNode)?.setGhost(false)
         pourCtx = nil
         streamNode = nil
         streamMidNode = nil
         streamHighlightNode = nil
+        streamShadowNode = nil
         splashNode = nil
         run(.sequence([
             .wait(forDuration: returnDur),
@@ -1134,6 +1204,26 @@ final class PaintScene: SKScene {
     private func animateWin(stars: Int, completion: @escaping () -> Void) {
         SoundManager.shared.play(.win)
         Haptics.win()
+        // A3.6 — completion glow on the artwork: a gold glow sprite
+        // behind the target card and the canvas beaker, fading
+        // 0 → 0.7 → 0 over 0.9s, plus a pop on the target. The glow
+        // lands before the confetti, so the artwork — not the particles
+        // — is what lights up first.
+        for node in [targetNode, canvasNode] {
+            let glow = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: 0xFFD60A),
+                                    size: CGSize(width: node.tubeW * 1.4, height: node.tubeH * 1.4))
+            glow.colorBlendFactor = 1
+            glow.alpha = 0
+            glow.position = node.position
+            glow.zPosition = node.zPosition - 1
+            addChild(glow)
+            glow.run(.sequence([
+                .fadeAlpha(to: 0.7, duration: 0.3),
+                .fadeAlpha(to: 0, duration: 0.6),
+                .removeFromParent(),
+            ]))
+        }
+        targetNode.popTop()
         let e = SKEmitterNode()
         e.particleTexture = NodeTextures.softCircle
         e.numParticlesToEmit = 160

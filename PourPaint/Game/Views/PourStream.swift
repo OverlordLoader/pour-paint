@@ -49,6 +49,9 @@ enum PourStreamGeometry {
     /// Sampled centerline + width (in DU, scaled by `unit`) from uTail
     /// to uHead: the visible interval [uTail, uHead] clips the stream
     /// for the travel/tail phases instead of scaling a full ribbon.
+    /// A3.4 — the head tapers: near u ≈ head the width is multiplied
+    /// by min(1, (head − u) / 0.12), so the advancing tip narrows to a
+    /// point instead of ending in a flat cut.
     static func sample(p0: CGPoint, p1: CGPoint, p2: CGPoint, p3: CGPoint,
                        head: CGFloat, tail: CGFloat, time: CGFloat,
                        unit: CGFloat, segments: Int = 28) -> [(point: CGPoint, width: CGFloat)] {
@@ -57,8 +60,9 @@ enum PourStreamGeometry {
         var out: [(CGPoint, CGFloat)] = []
         for k in 0...count {
             let u = tail + (head - tail) * CGFloat(k) / CGFloat(count)
+            let taper = min(1, (head - u) / 0.12)
             out.append((point(p0: p0, p1: p1, p2: p2, p3: p3, at: u),
-                        width(at: u, time: time) * unit))
+                        width(at: u, time: time) * taper * unit))
         }
         return out
     }
