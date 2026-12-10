@@ -10,7 +10,7 @@ private struct ShareableResultImage: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .png) { item in
-            item.image.pngData()
+            item.image.pngData() ?? Data()
         }
     }
 }
