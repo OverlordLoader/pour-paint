@@ -271,19 +271,23 @@ final class BeakerNode: BoardTubeNode {
         addChild(glassLayer)
         bandLayer = SKNode()
         // The liquid is clipped to the glass's real interior shape
-        // (locked concept): the vessel tapers — the column is ~6%
-        // narrower at the top than at the floor — and the floor is a
-        // shallow arc the bottom band hugs, dipping `dip` at the
-        // center. The mask's top edge follows the same meniscus arc
-        // (rising `rise` at the walls) so a full beaker's surface is
-        // never clipped flat. Every band (column + landing) passes
+        // (locked concept): the vessel tapers — the column is ~10%
+        // narrower at the top than at the floor (LiquidNode
+        // .taperFraction per side) — and the floor is an arc the
+        // bottom band hugs, dipping `dip` at the center
+        // (LiquidNode.floorDipFraction). The mask's top edge follows
+        // the same meniscus arc (rising `rise` at the walls,
+        // LiquidNode.meniscusRiseFraction) so a full beaker's surface
+        // is never clipped flat. Every band (column + landing) passes
         // through this crop, so the taper and floor hold for the whole
         // stack, in the main stage and wherever BeakerNode is used.
+        // The magnitudes are the Dec 10 magnitude pass: the old 6%
+        // taper / 3% dip / 2% rise measured invisible at normal size.
         let maskPath = CGMutablePath()
         let f = liquidFrame
-        let topInset = f.width * 0.03
-        let dip = f.width * 0.03
-        let rise = max(3 * scale, f.width * 0.02)
+        let topInset = f.width * LiquidNode.taperFraction
+        let dip = f.width * LiquidNode.floorDipFraction
+        let rise = max(6 * scale, f.width * LiquidNode.meniscusRiseFraction)
         maskPath.move(to: CGPoint(x: f.minX, y: f.minY))
         maskPath.addQuadCurve(to: CGPoint(x: f.maxX, y: f.minY),
                               control: CGPoint(x: f.midX, y: f.minY - 2 * dip))
@@ -330,9 +334,18 @@ final class BeakerNode: BoardTubeNode {
     func landBand(colorId: Int, palette: [GameColor], bandIndex: Int, duration: TimeInterval,
                   previousColorID: Int? = nil) {
         let unitH = liquidFrame.height / CGFloat(max(canvasCapacity, 1))
-        let frame = CGRect(x: liquidFrame.minX,
+        var frame = CGRect(x: liquidFrame.minX,
                            y: liquidFrame.minY + CGFloat(bandIndex) * unitH,
                            width: liquidFrame.width, height: unitH)
+        if bandIndex == 0 {
+            // First band: extend below the interior floor by the floor
+            // dip, like LiquidNode.column's settled bottom run, so the
+            // mask shapes the landing band's bottom edge into the
+            // glass floor's arc from the first frame.
+            let dip = liquidFrame.width * LiquidNode.floorDipFraction
+            frame = CGRect(x: frame.minX, y: frame.minY - dip,
+                           width: frame.width, height: frame.height + dip)
+        }
         // The previous top band's meniscus is now an internal boundary:
         // remove it (recursively — the meniscus rides inside its band)
         // and draw the hairline seam in its place (not under the first

@@ -104,8 +104,17 @@ struct PourLayout {
     static let tiltAngle: CGFloat = 2.44
     static let tiltedSize: CGFloat = 96
 
-    /// Pouring bay: nozzle center 66 DU right of the beaker center.
-    var nozzleCenter: CGPoint { point(x: stageWidth / 2 + 66, 109) }
+    /// Pouring bay: nozzle center 90 DU right of the beaker center
+    /// and 13 DU above the rim plane (locked concept: the mouth sits
+    /// outside the glass with a long graceful arc, not right at the
+    /// rim — the old bay put the mouth 11 DU BELOW the rim, so the
+    /// fall was ~90px in a 750px capture). The bottle's base reaches
+    /// design y11.5 — inside the header band's vertical range but in
+    /// the empty gap between the Level pill (right edge ~x645 in the
+    /// capture) and the gear (x1006+), clear of both; the bottle's
+    /// visible top corner lands ~x710, y65 in the capture, clear of
+    /// the pill. The longer fall is the Dec 10 magnitude pass.
+    var nozzleCenter: CGPoint { point(x: stageWidth / 2 + 90, 85) }
 
     /// The bottle's closed end, computed from the REAL rotation axis
     /// — mouth + axis × tiltedSize, axis = (sin θ, −cos θ) in scene
@@ -114,7 +123,7 @@ struct PourLayout {
     /// so the stream left at the wrong angle ("doesn't fit the angles").
     ///
     /// Honest bound (see EngineRegression): at 96 DU the base reaches
-    /// design y36, inside the header band's vertical range (DU y10–58)
+    /// design y11.5, inside the header band's vertical range (DU y10–58)
     /// but in the empty gap between the Level pill and the gear — no
     /// header control sits there, verified in pour.png. It stays inside
     /// the stage and clear of the rack (top DU y156).

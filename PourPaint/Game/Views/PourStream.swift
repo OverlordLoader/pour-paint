@@ -5,7 +5,7 @@ import CoreGraphics
 //
 // Cubic Bézier from the real nozzle marker (P0) to the actual moving
 // liquid surface (P3), sampled 24–32 segments, width
-// w(u) = 26(1−u) + 14u + 2.5·sin(2π(2u − 3t)), clamped 12–28 DU.
+// w(u) = 28(1−u) + 12u + 2.5·sin(2π(2u − 3t)), clamped 12–28 DU.
 // All geometry here is in the caller's coordinate space; the scene
 // computes it in scene coords (y-up) with the spec formulas mirrored.
 
@@ -42,16 +42,18 @@ enum PourStreamGeometry {
 
     /// Stream FULL-width function in DU (spec §4.4), clamped 12–28.
     /// The concept (Henry's locked target) shows a THICK glossy stream:
-    /// ~8.5% of the beaker width at the mouth, narrowing as it falls,
-    /// with a visible wobble — the old 17→10 DU read as a flat thin
-    /// ribbon ("just lines"). The sine amplitude is 2.5 DU so the
+    /// ~28 DU at the mouth, narrowing to ~12 DU as it falls — a 57%
+    /// reduction that reads, with a visible wobble. The old 26→14 DU
+    /// measured only ~15% narrowing in the capture (the protruding
+    /// shadow fringe added width at the bottom), so it read as a
+    /// constant-width ribbon. The sine amplitude is 2.5 DU so the
     /// wobble is visible, not a 1.2 DU tremor.
     /// (An earlier comment called this a half-width; it is not:
     /// outlinePath halves it — `let half = sample.width / 2` — and
     /// highlightPath treats it as the full width too. The rendering
     /// was always self-consistent; only the doc was wrong.)
     static func width(at u: CGFloat, time: CGFloat) -> CGFloat {
-        let w = 26 * (1 - u) + 14 * u + 2.5 * sin(2 * .pi * (2 * u - 3 * time))
+        let w = 28 * (1 - u) + 12 * u + 2.5 * sin(2 * .pi * (2 * u - 3 * time))
         return min(max(w, 12), 28)
     }
 

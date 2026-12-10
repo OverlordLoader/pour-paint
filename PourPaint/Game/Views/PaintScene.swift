@@ -26,19 +26,23 @@ final class PaintScene: SKScene {
     /// V2 pour presentation (§5.1): the dynamic Bézier stream, its
     /// nested strips, and the impact splash. Rebuilt every frame of a
     /// pour from the real nozzle marker and the moving surface — never a
-    /// static ribbon asset. The stream is FIVE nested strips: the
-    /// pigment body, a lightened-pigment mid strip, a broad bright
-    /// highlight toward the upper-left third, a thin bright core line,
-    /// and a dark shadow rim on the far side (§4.4) — the locked
-    /// concept's glossy wet-paint read, not flat fills.
+    /// static ribbon asset. The stream is SEVEN nested strips: the
+    /// pigment body, a lightened-pigment mid strip, a dark rim on EACH
+    /// edge and a soft bright center column — radial shading across
+    /// the width, so it reads as a wet 3D column, not a flat ribbon
+    /// with one stripe — plus a broad bright highlight toward the
+    /// upper-left third and a thin bright core line (§4.4). The rims
+    /// sit INSIDE the body outline (offset ±0.30, half-width 0.13):
+    /// the old shadow strip (offset +0.30, half-width 0.50, z39 under
+    /// the body) protruded 0.30 widths past the dark edge and read as
+    /// a separate dark fringe hanging off the ribbon.
     private var streamNode: SKShapeNode?
     private var streamMidNode: SKShapeNode?
     private var streamHighlightNode: SKShapeNode?
     private var streamCoreNode: SKShapeNode?
-    /// A3.4 — the stream's shadow strip: the same path offset +0.30
-    /// widths to the dark side, filled with the pigment darkened 0.18,
-    /// at z39 (under the body at z40). It gives the flat fills depth.
-    private var streamShadowNode: SKShapeNode?
+    private var streamLeftRimNode: SKShapeNode?
+    private var streamRightRimNode: SKShapeNode?
+    private var streamCenterNode: SKShapeNode?
     /// The pour pose (locked concept): the bottle rotates to
     /// PourLayout.tiltAngle (2.44 rad, 140°), body ~50° above
     /// horizontal, mouth at the nozzle. The tilted bottle is
@@ -228,7 +232,9 @@ final class PaintScene: SKScene {
         streamMidNode = nil
         streamHighlightNode = nil
         streamCoreNode = nil
-        streamShadowNode = nil
+        streamLeftRimNode = nil
+        streamRightRimNode = nil
+        streamCenterNode = nil
         splashNode = nil
         pourCtx = nil
         pourPhase = .idle
@@ -867,10 +873,12 @@ final class PaintScene: SKScene {
         // The dynamic stream: the pigment body DOMINATES (the old
         // 0.68-wide lightened mid at 0.85 alpha washed the body out to
         // a pale ribbon — the "just lines" complaint), a narrower
-        // lightened mid strip, a BROAD bright highlight toward the
-        // upper-left third, a thin bright core line, and a strong dark
-        // shadow rim on the far side. Five nested strips, rebuilt
-        // every frame — the locked concept's glossy wet paint.
+        // lightened mid strip, dark rims on BOTH edges and a soft
+        // bright center column — radial shading, so the stream reads
+        // as a wet 3D column — a BROAD bright highlight toward the
+        // upper-left third, and a thin bright core line. Seven nested
+        // strips, rebuilt every frame — the locked concept's glossy
+        // wet paint.
         let stream = SKShapeNode()
         stream.fillColor = colorSK
         stream.strokeColor = .clear
@@ -881,6 +889,27 @@ final class PaintScene: SKScene {
         mid.strokeColor = .clear
         mid.zPosition = 40
         mid.alpha = 0
+        // Dark rims, inside the body outline (offset ±0.30 widths,
+        // half-width 0.13 — never past the edge): the shaded rims of
+        // the cylinder, on both sides so the column has roundness
+        // from any angle.
+        let leftRim = SKShapeNode()
+        leftRim.fillColor = colorSK.darkened(0.35)
+        leftRim.strokeColor = .clear
+        leftRim.zPosition = 40
+        leftRim.alpha = 0
+        let rightRim = SKShapeNode()
+        rightRim.fillColor = colorSK.darkened(0.35)
+        rightRim.strokeColor = .clear
+        rightRim.zPosition = 40
+        rightRim.alpha = 0
+        // Soft bright center column: the light wrapping the front of
+        // the cylinder, wider and softer than the highlight stripe.
+        let center = SKShapeNode()
+        center.fillColor = UIColor(white: 1, alpha: 0.35)
+        center.strokeColor = .clear
+        center.zPosition = 41
+        center.alpha = 0
         let highlight = SKShapeNode()
         highlight.fillColor = UIColor(white: 1, alpha: 0.75)
         highlight.strokeColor = .clear
@@ -891,16 +920,13 @@ final class PaintScene: SKScene {
         core.strokeColor = .clear
         core.zPosition = 41
         core.alpha = 0
-        let shadow = SKShapeNode()
-        shadow.fillColor = colorSK.darkened(0.30)
-        shadow.strokeColor = .clear
-        shadow.zPosition = 39
-        shadow.alpha = 0
         streamNode = stream
         streamMidNode = mid
         streamHighlightNode = highlight
         streamCoreNode = core
-        streamShadowNode = shadow
+        streamLeftRimNode = leftRim
+        streamRightRimNode = rightRim
+        streamCenterNode = center
 
         pourCtx = PourContext(
             supplyIndex: supplyIndex, color: color, colorSK: colorSK,
@@ -953,17 +979,23 @@ final class PaintScene: SKScene {
               let mid = streamMidNode,
               let highlight = streamHighlightNode,
               let core = streamCoreNode,
-              let shadow = streamShadowNode else { return }
+              let leftRim = streamLeftRimNode,
+              let rightRim = streamRightRimNode,
+              let center = streamCenterNode else { return }
         addChild(stream)
         addChild(mid)
+        addChild(leftRim)
+        addChild(rightRim)
+        addChild(center)
         addChild(highlight)
         addChild(core)
-        addChild(shadow)
         stream.alpha = 1
         mid.alpha = 0.9
+        leftRim.alpha = 1
+        rightRim.alpha = 1
+        center.alpha = 0.9
         highlight.alpha = 1
         core.alpha = 1
-        shadow.alpha = 1
         pourPhase = .travel
         pourPhaseStart = 0
     }
@@ -1039,7 +1071,9 @@ final class PaintScene: SKScene {
               let mid = streamMidNode,
               let highlight = streamHighlightNode,
               let core = streamCoreNode,
-              let shadow = streamShadowNode else { return }
+              let leftRim = streamLeftRimNode,
+              let rightRim = streamRightRimNode,
+              let center = streamCenterNode else { return }
         let unit = layout.scale
         let dir = CGVector(dx: ctx.mouth.x - ctx.closedEnd.x,
                            dy: ctx.mouth.y - ctx.closedEnd.y)
@@ -1056,6 +1090,23 @@ final class PaintScene: SKScene {
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
             offsetFactor: 0, halfWidthFactor: 0.26)
+        // Dark rims on both edges, inside the outline (offset ±0.30,
+        // half-width 0.13 — the wobble is ±0.06, so the outer edge
+        // never passes 0.49 widths): the cylinder's shaded rims.
+        leftRim.path = highlightPath(
+            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
+            head: head, tail: tail, time: time, unit: unit,
+            offsetFactor: -0.30, halfWidthFactor: 0.13)
+        rightRim.path = highlightPath(
+            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
+            head: head, tail: tail, time: time, unit: unit,
+            offsetFactor: 0.30, halfWidthFactor: 0.13)
+        // Soft bright center column: the light wrapping the front of
+        // the cylinder, between the rims.
+        center.path = highlightPath(
+            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
+            head: head, tail: tail, time: time, unit: unit,
+            offsetFactor: 0, halfWidthFactor: 0.16)
         // Broad bright highlight toward the upper-left third (§4.4):
         // 0.32 of the width, so the gloss reads as a band of light,
         // not a hairline.
@@ -1069,13 +1120,6 @@ final class PaintScene: SKScene {
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
             offsetFactor: 0.05, halfWidthFactor: 0.04)
-        // A3.4 — shadow strip: same path offset +0.30 widths to the
-        // dark side, half a width wide, so the stream reads as a volume
-        // with a shaded edge instead of two flat fills.
-        shadow.path = highlightPath(
-            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
-            head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.30, halfWidthFactor: 0.5)
     }
 
     /// The lit strip: a thin outline along the stream's upper-left
@@ -1121,37 +1165,51 @@ final class PaintScene: SKScene {
     /// Impact splash (§4.5): a broad crown with lobes, airborne
     /// droplets and a bright top, built at the real stream/surface
     /// intersection — never a detached sticker over an unrelated band.
-    /// The old 34-wide crown with 3–5px lobes read as a flat ellipse;
-    /// the locked concept's splash is a crown ~1/4 of the beaker width
-    /// with tall lobes and flying droplets.
+    /// The locked concept's splash is a crown ~1/3 of the beaker width
+    /// with tall lobes reaching up the stream and flying droplets.
+    /// The old 54-wide crown with 3–5px lobes read as a flat ellipse,
+    /// and the 3 droplets (2.5–3.5 radius, same color as the stream,
+    /// sitting on the stream) never read in the frozen frame — the new
+    /// droplets are 4.5–6 radius, lightened so they read against the
+    /// glass, spread wider than the stream, with white cores on the
+    /// two highest.
     private func makeSplash(at point: CGPoint, color: SKColor) -> SKNode {
         let s = layout.scale
         let node = SKNode()
         node.position = point
         node.zPosition = 48
-        let crown = SKShapeNode(ellipseOf: CGSize(width: 54 * s, height: 14 * s))
+        let crown = SKShapeNode(ellipseOf: CGSize(width: 72 * s, height: 18 * s))
         crown.fillColor = color
         crown.strokeColor = .clear
         node.addChild(crown)
         // Five irregular lobes (§4.5: 3–5, never a symmetric row) —
         // varied offsets, radii and heights so the crown reads as a
-        // splash, not a sticker.
-        for (dx, r, dy) in [(-20, 5.0, 4.0), (-10, 7.0, 8.0), (0, 6.0, 10.0), (10, 7.0, 8.0), (20, 5.0, 4.0)] as [(CGFloat, CGFloat, CGFloat)] {
+        // splash, not a sticker. Tall now: the center lobe reaches
+        // 16 up the stream.
+        for (dx, r, dy) in [(-26, 7.0, 6.0), (-13, 9.5, 12.0), (0, 8.5, 16.0), (13, 9.5, 12.0), (26, 7.0, 6.0)] as [(CGFloat, CGFloat, CGFloat)] {
             let lobe = SKShapeNode(circleOfRadius: r * s)
             lobe.position = CGPoint(x: dx * s, y: dy * s)
             lobe.fillColor = color
             lobe.strokeColor = .clear
             node.addChild(lobe)
         }
-        // Airborne droplets above the crown.
-        for (dx, r, dy) in [(-14, 3.0, 16.0), (2, 3.5, 20.0), (14, 2.5, 15.0)] as [(CGFloat, CGFloat, CGFloat)] {
+        // Airborne droplets above the crown — five, spread wider than
+        // the stream so they read as spray, not as part of the column.
+        for (dx, r, dy, core) in [(-26, 5.0, 22.0, false), (-14, 5.5, 28.0, true), (2, 6.0, 32.0, true), (14, 5.0, 24.0, false), (26, 4.5, 20.0, false)] as [(CGFloat, CGFloat, CGFloat, Bool)] {
             let drop = SKShapeNode(circleOfRadius: r * s)
             drop.position = CGPoint(x: dx * s, y: dy * s)
-            drop.fillColor = color
+            drop.fillColor = color.lightened(0.45)
             drop.strokeColor = .clear
             node.addChild(drop)
+            if core {
+                let glint = SKShapeNode(circleOfRadius: r * 0.4 * s)
+                glint.position = CGPoint(x: dx * s, y: dy * s)
+                glint.fillColor = UIColor(white: 1, alpha: 0.85)
+                glint.strokeColor = .clear
+                node.addChild(glint)
+            }
         }
-        let glint = SKShapeNode(ellipseOf: CGSize(width: 40 * s, height: 6 * s))
+        let glint = SKShapeNode(ellipseOf: CGSize(width: 52 * s, height: 8 * s))
         glint.position = CGPoint(x: 0, y: 4 * s)
         glint.fillColor = UIColor(white: 1, alpha: 0.75)
         glint.strokeColor = .clear
@@ -1250,7 +1308,9 @@ final class PaintScene: SKScene {
         streamMidNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         streamHighlightNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         streamCoreNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        streamShadowNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        streamLeftRimNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        streamRightRimNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        streamCenterNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         splashNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         // A3.1 (mirror) — the bottle rights itself before it leaves:
         // rotate back to upright over the first half of the return
@@ -1268,7 +1328,9 @@ final class PaintScene: SKScene {
         streamMidNode = nil
         streamHighlightNode = nil
         streamCoreNode = nil
-        streamShadowNode = nil
+        streamLeftRimNode = nil
+        streamRightRimNode = nil
+        streamCenterNode = nil
         splashNode = nil
         run(.sequence([
             .wait(forDuration: returnDur),

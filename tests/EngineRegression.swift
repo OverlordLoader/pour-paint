@@ -597,8 +597,8 @@ func utcDate(_ string: String) -> Date {
             from: streamP0, nozzleDirection: streamDir, to: streamP3, unit: 1)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 0) == streamP0)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 1) == streamP3)
-        // Thick concept stream: 26 DU at the mouth narrowing to 14 DU,
-        // ±2.5 DU wobble, clamped 12–28 (was 17→10, clamp 8–19).
+        // Thick concept stream: 28 DU at the mouth narrowing to 12 DU,
+        // ±2.5 DU wobble, clamped 12–28 (was 26→14, clamp 12–28).
         for u in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let w = PourStreamGeometry.width(at: u, time: 0.5)
             precondition(w >= 12 && w <= 28)
@@ -644,7 +644,7 @@ func utcDate(_ string: String) -> Date {
         precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 557)
         precondition(seLayout.nozzleCenter.y < 375 - 58)
         // Closed end: the 96 DU bottle at the real 2.44 rad tilt puts
-        // its base at design y36 — inside the header band's vertical
+        // its base at design y11.5 — inside the header band's vertical
         // range, in the empty gap between the Level pill and the gear
         // (no header control there; verified in pour.png) — so the old
         // "< 375 - 58" bound no longer holds and is NOT re-asserted

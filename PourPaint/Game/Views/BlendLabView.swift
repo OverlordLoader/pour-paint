@@ -563,19 +563,23 @@ struct BlendLabView: View {
         }
     }
 
-    /// The liquid's clip: the glass tapers (~6% narrower at the top)
-    /// and the floor is a shallow arc the bottom band hugs (locked
-    /// concept). The top edge follows the meniscus arc, rising `rise`
-    /// at the walls, so a full beaker's surface is never clipped flat.
+    /// The liquid's clip: the glass tapers (LiquidNode.taperFraction
+    /// per side) and the floor is an arc the bottom band hugs
+    /// (LiquidNode.floorDipFraction — the Dec 10 magnitude pass: the
+    /// old 3% dip did not read). The top edge follows the meniscus
+    /// arc, rising `rise` at the walls, so a full beaker's surface is
+    /// never clipped flat. `dip` is passed in so it matches the floor
+    /// cap exactly.
     private struct TaperedBeakerShape: Shape {
         var rise: CGFloat = 4
+        var dip: CGFloat = 0
         func path(in rect: CGRect) -> Path {
-            let topInset = rect.width * 0.03
-            let dip = rect.width * 0.03
+            let topInset = rect.width * LiquidNode.taperFraction
+            let floorDip = dip > 0 ? dip : rect.width * 0.03
             var p = Path()
             p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
             p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY),
-                           control: CGPoint(x: rect.midX, y: rect.maxY + 2 * dip))
+                           control: CGPoint(x: rect.midX, y: rect.maxY + 2 * floorDip))
             p.addLine(to: CGPoint(x: rect.maxX - topInset, y: rect.minY - rise))
             p.addQuadCurve(to: CGPoint(x: rect.minX + topInset, y: rect.minY - rise),
                            control: CGPoint(x: rect.midX, y: rect.minY + rise))
@@ -690,6 +694,13 @@ struct BlendLabView: View {
         let unitH = liquidH / CGFloat(max(capacity, 1))
         let mixtureUnits = mixture.reduce(0) { $0 + $1.units }
         let columnTop = unitH * CGFloat(settled.unitCount + mixtureUnits + (blended?.units ?? 0))
+        // Magnitude constants (locked concept, Dec 10 magnitude pass),
+        // shared with the SpriteKit column (LiquidNode) so both stages
+        // match: meniscus rise ~9% of width, floor dip ~7%. The old
+        // 2% rise measured ~4px in a 1334px capture and was invisible
+        // at normal size.
+        let meniscusRise = max(6, liquidW * LiquidNode.meniscusRiseFraction)
+        let floorDip = max(6, liquidW * LiquidNode.floorDipFraction)
         return ZStack(alignment: .bottom) {
             if useGlass {
                 Image("beaker-glass")
@@ -737,6 +748,21 @@ struct BlendLabView: View {
                                         showSurface: false,
                                         rampForID: { pigmentRamp(for: $0) })
                 }
+                // Floor hug: the bottom band extends `floorDip` below
+                // the container floor so the clip shapes its bottom
+                // edge into the glass floor's arc (locked concept)
+                // instead of a flat line floating above it. The cap is
+                // a plain rectangle in the bottom run's color; the
+                // TaperedBeakerShape clip cuts its bottom edge to the
+                // floor arc. No cap when the beaker is empty.
+                if columnTop > 0, let bottomID = blended?.colorID ?? settled.first?.colorID {
+                    let ramp = pigmentRamp(for: bottomID)
+                    Rectangle()
+                        .fill(LinearGradient(colors: [ramp.body, ramp.shadow],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: liquidW, height: floorDip)
+                        .offset(y: floorDip)
+                }
                 // One free top meniscus + one column gloss stripe over
                 // the liquid, at the real column top — the SAME
                 // treatment as the main stage's LiquidNode (V2 §4.2):
@@ -749,12 +775,11 @@ struct BlendLabView: View {
                 // the old 55%-wide, 5pt meniscus vanished against pale
                 // pigments like Lime.
                 if columnTop > 0 {
-                    let meniscusRise = max(3, liquidW * 0.02)
                     RoundedRectangle(cornerRadius: 4)
                         .fill(LinearGradient(
-                            colors: [Color.white.opacity(0.22), Color.white.opacity(0)],
+                            colors: [Color.white.opacity(0.35), Color.white.opacity(0)],
                             startPoint: .top, endPoint: .bottom))
-                        .frame(width: liquidW * 0.10, height: columnTop)
+                        .frame(width: liquidW * 0.14, height: columnTop)
                         .offset(x: -liquidW * 0.22)
                     // The top surface curves UP where the liquid meets
                     // the glass (locked concept): a lens cap in the top
@@ -772,7 +797,7 @@ struct BlendLabView: View {
                             .offset(y: -columnTop)
                     }
                     MeniscusArcShape(rise: meniscusRise)
-                        .stroke(Color.white.opacity(0.5), lineWidth: 2.5)
+                        .stroke(Color.white.opacity(0.5), lineWidth: 3.5)
                         .frame(width: liquidW, height: meniscusRise)
                         .offset(y: -columnTop)
                 }
@@ -783,7 +808,7 @@ struct BlendLabView: View {
             // concept). The clip applies to the liquid area only —
             // before the bottom padding that lifts it to the glass
             // floor — so the taper and floor sit at the right heights.
-            .clipShape(TaperedBeakerShape(rise: max(3, liquidW * 0.02)))
+            .clipShape(TaperedBeakerShape(rise: meniscusRise, dip: floorDip))
             .padding(.bottom, bottomPad)
             // Fallback vessel only: the procedural foreground glass —
             // mouth rim, left highlight, curved floor, warm bottom
