@@ -964,6 +964,7 @@ struct LabButtonStyle: ButtonStyle {
                         stops: [.init(color: .white.opacity(0.16), location: 0),
                                 .init(color: .white.opacity(0), location: 0.5)],
                         startPoint: .top, endPoint: .bottom))
+                    .allowsHitTesting(false)
             )
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             // Disabled amounts/destinations (V3 §3) must LOOK disabled,

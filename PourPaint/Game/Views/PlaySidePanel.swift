@@ -46,10 +46,12 @@ struct PlaySidePanel: View {
                     stops: [.init(color: .white.opacity(0.12), location: 0),
                             .init(color: .white.opacity(0), location: 0.45)],
                     startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 20)
                 .stroke(Color(hex: Studio.panelEdge).opacity(0.6), lineWidth: 1)
+                .allowsHitTesting(false)
         )
         .padding(.vertical, 8)
         .padding(.trailing, 6)
@@ -324,10 +326,12 @@ struct PlayBottomStrip: View {
                     stops: [.init(color: .white.opacity(0.12), location: 0),
                             .init(color: .white.opacity(0), location: 0.5)],
                     startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 15)
                 .stroke(Color(hex: Studio.panelEdge).opacity(0.6), lineWidth: 1)
+                .allowsHitTesting(false)
         )
         .sheet(isPresented: $showGallery) { GallerySheet() }
     }

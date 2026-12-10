@@ -382,6 +382,7 @@ struct GameView: View {
                     .overlay(
                         Circle().trim(from: 0.5, to: 1.0)
                             .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
+                            .allowsHitTesting(false)
                     )
                     .clipShape(Circle())
             }
@@ -432,9 +433,11 @@ struct GameView: View {
                     stops: [.init(color: .white.opacity(0.12), location: 0),
                             .init(color: .white.opacity(0), location: 0.5)],
                     startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
             )
             .overlay(
                 Capsule().stroke(Color(hex: Studio.panelEdge).opacity(0.6), lineWidth: 1)
+                .allowsHitTesting(false)
             )
             Spacer()
             Button {
@@ -454,6 +457,7 @@ struct GameView: View {
                     .overlay(
                         Circle().trim(from: 0.5, to: 1.0)
                             .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
+                            .allowsHitTesting(false)
                     )
                     .clipShape(Circle())
             }
