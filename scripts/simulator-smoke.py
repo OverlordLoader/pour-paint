@@ -288,7 +288,13 @@ def main():
                 "-parallel-testing-enabled", "NO", "-maximum-concurrent-test-simulator-destinations", "1",
                 "-resultBundlePath", str(OUTPUT / "Gameplay.xcresult"),
                 "CODE_SIGNING_ALLOWED=NO",
-            ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=600)
+            ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=1200)
+        # Timeout is 1200s, not 600: the cold build-for-test alone takes
+        # ~8 min, and the 9 UI tests take ~60-70s each (~10 min), so the
+        # suite needs ~18 min. The 600s cap killed a healthy run mid-suite
+        # (run 48444681934: first test passed in 69s, second was 52s in
+        # when the cap fired). The 45-min workflow timeout still bounds
+        # the whole job.
         proof.update(status="native_regressions_passed", ui_journey="passed")
         if result.get("status") != "passed":
             raise RuntimeError(f"Scene integration failed: {result}")
