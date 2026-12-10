@@ -55,6 +55,9 @@ final class PaintScene: SKScene {
         var colorSK: SKColor
         var fromNode: BoardTubeNode
         var tilted: SKSpriteNode
+        /// A4b — the drain overlay on the tilted sprite (nil in the
+        /// fallback pour, which has no tilted sprite).
+        var drain: SKShapeNode?
         var beforeCount: Int
         var afterCanvas: [Int]
         var beforeSurface: CGPoint
@@ -112,6 +115,12 @@ final class PaintScene: SKScene {
             pourEnd = end
             updateStream(head: 1, tail: 0, time: CGFloat(elapsed), end: end)
             splashNode?.position = end
+            // A4b — the tilted tube drains with the feed: the overlay
+            // grows from the closed end toward the mouth as the paint
+            // arrives in the beaker.
+            if let drain = ctx.drain {
+                drain.xScale = max(0.01, arrived)
+            }
             if elapsed >= ctx.feedDur { commitFeed() }
         case .tail:
             let tail = min(1, CGFloat(elapsed / ctx.tailDur))
@@ -797,6 +806,30 @@ final class PaintScene: SKScene {
         tilted.zPosition = 45
         tilted.alpha = 0
 
+        // A4b — source depletion (D2): the TILTED sprite's liquid
+        // drains during the pour only. The rack vial stays full (ladder
+        // supplies are infinite by design). The drain is a dark overlay
+        // aligned to the tube axis — measured from
+        // tube-tilted-pouring.png, the liquid band runs from (30,108)
+        // to (420,386) in the 512px texture, and the mouth
+        // (tiltedMouthUnit 0.238, 0.414) sits at the left end, so the
+        // empty region grows from the closed (right) end toward the
+        // mouth during the feed. It is a child of `tilted`, so the
+        // xScale = −1 mirror applies to it exactly as to the texture
+        // and the overlay stays aligned. It leaves with the tilted
+        // sprite in finishPour, so there is nothing to restore.
+        let drainLen: CGFloat = 0.935 * tiltedSize
+        let drainThick: CGFloat = 0.32 * tiltedSize
+        let drain = SKShapeNode(rect: CGRect(x: 0, y: -drainThick / 2,
+                                             width: drainLen, height: drainThick))
+        drain.fillColor = UIColor(hex: Studio.deepIndigo).withAlphaComponent(0.92)
+        drain.strokeColor = .clear
+        drain.position = CGPoint(x: 0.320 * tiltedSize, y: -0.254 * tiltedSize)
+        drain.zRotation = 2.52
+        drain.zPosition = 1
+        drain.xScale = 0.01
+        tilted.addChild(drain)
+
         // The dynamic stream: one outline shape (mid color) + a
         // lightened-pigment mid strip + a thinner lit strip toward the
         // upper-left third + a darkened shadow strip below the body.
@@ -828,7 +861,7 @@ final class PaintScene: SKScene {
 
         pourCtx = PourContext(
             supplyIndex: supplyIndex, color: color, colorSK: colorSK,
-            fromNode: fromNode, tilted: tilted,
+            fromNode: fromNode, tilted: tilted, drain: drain,
             beforeCount: beforeCount, afterCanvas: afterCanvas,
             beforeSurface: beforeSurface, afterSurface: afterSurface,
             mouth: mouth, closedEnd: closedEnd,
