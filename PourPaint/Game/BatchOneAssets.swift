@@ -216,17 +216,29 @@ enum BatchOne {
                width: (936.0 - 88.0) / 1024.0, height: (872.0 - 135.0) / 1024.0)
     }
 
+    /// Delivered hero beaker art (10-beaker-wide, clean re-render):
+    /// 1122×1402, aspect 0.80 — wider than the old 2:3 glass, so the
+    /// vessel fills the layout box instead of letterboxing narrow.
+    static let beakerImageSize = CGSize(width: 1122, height: 1402)
+
     /// Beaker interior, in sprite-unit coords (0...1, origin
-    /// bottom-left), measured from the delivered 512x768 beaker:
-    /// x [78,434], y [130,662] (image coords, y down). The liquid
-    /// column (LiquidNode) fills this rect — never the whole node rect,
-    /// because the glass sprite is letterboxed to its true 2:3 aspect
-    /// inside a wider layout box (A2.2).
+    /// bottom-left), measured from the delivered 1122×1402 hero beaker
+    /// (alpha profile, Dec 10): the body walls run x 80–1042, so the
+    /// interior insets 15px to x [95,1027]; the rim's far inner edge
+    /// fades out at y 360 (image coords, y down) and the curved floor's
+    /// top edge is y 1075. The liquid interior is therefore
+    /// x [95,1027], y [360,1075] — wider than the old 2:3 glass's
+    /// interior (which was 70% of its width), matching the wider hero
+    /// vessel. The liquid column is ~199 DU wide on SE (was ~139).
+    /// The liquid is drawn over the frosted side columns where it
+    /// fills (same mechanism as the old glass); the baked ticks and
+    /// edge highlights stay visible above the fill line and in the
+    /// empty glass.
     static func beakerInteriorRect() -> CGRect {
-        // Floating-point literals throughout: bare `78 / 512` is
+        // Floating-point literals throughout: bare `95 / 1122` is
         // integer division (= 0) and zeroed the liquid column.
-        CGRect(x: 78.0 / 512.0, y: (768.0 - 662.0) / 768.0,
-               width: (434.0 - 78.0) / 512.0, height: (662.0 - 130.0) / 768.0)
+        CGRect(x: 95.0 / 1122.0, y: (1402.0 - 1075.0) / 1402.0,
+               width: (1027.0 - 95.0) / 1122.0, height: (1075.0 - 360.0) / 1402.0)
     }
 
     /// Vertical extent of the liquid occupying `units` of `capacity` —

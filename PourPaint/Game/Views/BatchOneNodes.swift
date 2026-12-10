@@ -140,7 +140,7 @@ final class BeakerNode: BoardTubeNode {
     /// The letterboxed glass sprite's frame in node coords (A2.2), and
     /// the liquid interior derived from it — the liquid never uses the
     /// whole node rect, because the rect is 0.40 × stageWidth wide
-    /// while the glass is 2:3.
+    /// while the glass is 0.80 aspect.
     private var glassFrame: CGRect = .zero
     var liquidFrame: CGRect = .zero
     private var bandLayer: SKNode!
@@ -190,14 +190,17 @@ final class BeakerNode: BoardTubeNode {
         self.finish = finish
         self.scale = scale
         super.init(index: -2, tubeW: width, tubeH: height)
-        // A2.2 — the glass sprite is letterboxed to its true 2:3 aspect
-        // (512×768) inside the wider layout box: the sprite's height is
-        // the box height (or the width-implied height, whichever fits)
-        // and it is centered. The liquid interior is derived from this
-        // frame, never from the node rect — drawing the 0.667-aspect
-        // art into the 0.40×300 box would stretch it ~35% wide.
-        let spriteH = min(height, width * 768 / 512)
-        let spriteW = spriteH * 512 / 768
+        // A2.2 — the glass sprite is letterboxed to its true aspect
+        // (delivered hero beaker, 1122×1402 = 0.80) inside the wider
+        // layout box: the sprite's height is the box height (or the
+        // width-implied height, whichever fits) and it is centered.
+        // The liquid interior is derived from this frame, never from
+        // the node rect — drawing the 0.80-aspect art into the 0.40×300
+        // box would stretch it wide. On SE the glass is 240 DU wide
+        // (was 200 with the old 2:3 glass).
+        let artSize = BatchOne.beakerImageSize
+        let spriteH = min(height, width * artSize.height / artSize.width)
+        let spriteW = spriteH * artSize.width / artSize.height
         let spriteFrame = CGRect(x: -spriteW / 2, y: (height - spriteH) / 2,
                                  width: spriteW, height: spriteH)
         glassFrame = spriteFrame

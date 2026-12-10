@@ -566,7 +566,7 @@ struct BlendLabView: View {
     /// A beaker: settled bands bottom→top, unswirled mixture as two
     /// side-by-side lobes (rotating + diffusing while swirling), and a
     /// blended result as one uniform fill. The vessel is the delivered
-    /// beaker-glass.png (2:3 art, letterboxed into the frame); the
+    /// beaker-glass.png (0.80-aspect hero art, letterboxed into the frame); the
     /// liquid lives in the glass's measured interior
     /// (BatchOne.beakerInteriorRect), so the paint sits inside the
     /// glass instead of painting over it. The procedural vessel (panel
@@ -577,12 +577,13 @@ struct BlendLabView: View {
                             blended: Ingredient?, capacity: Int,
                             width: CGFloat, height: CGFloat) -> some View {
         let useGlass = UIImage(named: "beaker-glass") != nil
-        // Displayed glass size (scaledToFit, 2:3 art) and the interior
+        // Displayed glass size (scaledToFit, 0.80-aspect art) and the interior
         // rect inside it. In fallback mode the liquid uses the full
         // frame, exactly as before.
         let interior = BatchOne.beakerInteriorRect()
-        let dispW = min(width, height * 512 / 768)
-        let dispH = min(height, width * 768 / 512)
+        let artSize = BatchOne.beakerImageSize
+        let dispW = min(width, height * artSize.width / artSize.height)
+        let dispH = min(height, width * artSize.height / artSize.width)
         let liquidW = useGlass ? dispW * interior.width : width
         let liquidH = useGlass ? dispH * interior.height : height
         let bottomPad = useGlass ? (height - dispH) / 2 + dispH * interior.minY : 0
