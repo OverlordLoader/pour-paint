@@ -326,7 +326,6 @@ struct BlendLabView: View {
                 .padding(12)
             }
         }
-        .navigationTitle("Mix Lab")
         .navigationBarTitleDisplayMode(.inline)
         // The nav bar is translucent over the dark background, so the
         // title had no contrast in light mode: a solid studio-violet
@@ -335,6 +334,19 @@ struct BlendLabView: View {
         .toolbarBackground(Color(hex: Studio.studioViolet), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        // Follow-up (Package C shots): toolbarColorScheme(.dark) did
+        // NOT turn the title white in the shipped build — "Mix Lab"
+        // still rendered dark-on-dark-purple at head 202f4ca. An
+        // explicit principal title item with a white foreground is
+        // deterministic, so the title no longer depends on the bar's
+        // color-scheme plumbing.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Mix Lab")
+                    .font(.headline)
+                    .foregroundColor(.white)
+            }
+        }
         .onAppear {
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
@@ -360,16 +372,16 @@ struct BlendLabView: View {
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.75))
             if session.won {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 4) {
-                        ForEach(0..<3, id: \.self) { i in
-                            Image(systemName: i < session.stars ? "star.fill" : "star")
-                                .foregroundColor(.yellow)
-                        }
+                // Stars only: the status message below already reads
+                // "Masterpiece!" in the win state, and the duplicate
+                // headline pushed the history's third line below the
+                // fold on the 375pt screen (Package C shots: "Swirled
+                // → Lime ×2" started ~381pt, ~6pt under the fold).
+                HStack(spacing: 4) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Image(systemName: i < session.stars ? "star.fill" : "star")
+                            .foregroundColor(.yellow)
                     }
-                    Text("Masterpiece!")
-                        .font(.headline)
-                        .foregroundColor(.white)
                 }
             }
             // V3 §2 — the active lesson replaces the status message
@@ -591,18 +603,35 @@ struct BlendLabView: View {
                     .frame(width: width * 0.55, height: 5)
                     .offset(y: -columnTop + 2)
             }
-            // Foreground glass, over the liquid: left highlight, curved
-            // floor, warm bottom reflection.
+            // Foreground glass, over the liquid: mouth rim, left
+            // highlight, curved floor, warm bottom reflection. The rim
+            // is what makes a full beaker read as glass instead of a
+            // flat color panel (Package C shots: the settled-green
+            // canvas had no rim and read as a solid green slab).
+            Ellipse()
+                .stroke(Color.white.opacity(0.55), lineWidth: 2)
+                .frame(width: width * 0.8, height: 10)
+                .offset(y: -height + 12)
             HStack {
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(Color.white.opacity(0.22))
-                    .frame(width: 6, height: height - 28)
+                    // Follow-up (Package C inventory.png): the old
+                    // uniform white-0.22 stripe read as a flat gray
+                    // vertical bar inside the empty beaker, not glass.
+                    // It IS the intended glass edge (no rail element
+                    // exists in this view — the only "rail" in the app
+                    // is the main-stage supply rail), so it stays, but
+                    // as a soft light falloff: brighter at the top,
+                    // fading down, narrower.
+                    .fill(LinearGradient(
+                        colors: [Color.white.opacity(0.16), Color.white.opacity(0.03)],
+                        startPoint: .top, endPoint: .bottom))
+                    .frame(width: 5, height: height - 28)
                     .padding(.leading, 5)
                 Spacer()
             }
             .padding(.vertical, 14)
             Ellipse()
-                .stroke(Color.white.opacity(0.15), lineWidth: 2)
+                .stroke(Color.white.opacity(0.35), lineWidth: 2)
                 .frame(width: width * 0.62, height: height * 0.09)
             Ellipse()
                 .fill(Color(hex: 0xFFD9A0).opacity(0.08))

@@ -823,7 +823,12 @@ final class PaintScene: SKScene {
         let drainThick: CGFloat = 0.32 * tiltedSize
         let drain = SKShapeNode(rect: CGRect(x: 0, y: -drainThick / 2,
                                              width: drainLen, height: drainThick))
-        drain.fillColor = UIColor(hex: Studio.deepIndigo).withAlphaComponent(0.92)
+        // Follow-up (Package C pour.png): near-opaque deep indigo read
+        // as a solid black censor bar across the tilted tube in a frozen
+        // pour frame. The drain is the liquid receding, so tint it with
+        // the poured color, darkened, at moderate alpha — a darker band
+        // of liquid, not a black bar.
+        drain.fillColor = colorSK.darkened(0.4).withAlphaComponent(0.55)
         drain.strokeColor = .clear
         drain.position = CGPoint(x: 0.320 * tiltedSize, y: -0.254 * tiltedSize)
         drain.zRotation = 2.52
