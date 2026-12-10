@@ -236,6 +236,93 @@ final class GameplayUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Gameplay recording (Package C acceptance): one continuous
+    /// real-play clip — open Level 1, pour two target bands (normal
+    /// pours that match), then blend Sky + Lemon into Lime in the Mix
+    /// Lab. The smoke script records the simulator during this test
+    /// (see scripts/simulator-smoke.py): the test paces itself with
+    /// holds so the clip reads clearly and spans ~15–20s. It signals
+    /// the recorder with marker files in /tmp (best effort — the script
+    /// falls back to time-based recording if they never appear).
+    @MainActor
+    func testGameplayRecording() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-regression", "--ui-reset"]
+        app.launch()
+        func state() -> [String: Any] {
+            guard let value = app.staticTexts["game-probe"].value as? String,
+                  let data = value.data(using: .utf8),
+                  let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+            return result
+        }
+        func waitFor(_ description: String, _ condition: @escaping () -> Bool) {
+            let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 12), .completed, description)
+        }
+        func pour(_ color: Int) throws {
+            waitFor("Input ready") { state()["busy"] as? Bool == false }
+            let current = state()
+            let supply = try XCTUnwrap(current["supply"] as? [Int])
+            let centers = try XCTUnwrap(current["centers"] as? [[Double]])
+            let i = try XCTUnwrap(supply.firstIndex(of: color))
+            let count = try XCTUnwrap(current["canvas"] as? [Int]).count
+            // Real pointer input at the production tube center, not an engine call.
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: centers[i][0], dy: centers[i][1])).tap()
+            waitFor("Tap adds one band and animation completes") {
+                (state()["canvas"] as? [Int])?.count == count + 1 && state()["busy"] as? Bool == false
+            }
+        }
+        func hold(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
+        func mark(_ name: String) {
+            let dir = "/tmp/pp-gameplay-recording"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: "\(dir)/\(name)", contents: Data(), attributes: nil)
+        }
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
+        // The clip starts here: the recorder spins up on this marker,
+        // so the launch overhead stays out of the 15–20s clip.
+        mark("start")
+        hold(1.0)
+        app.buttons["Play"].tap()
+        let first = app.buttons["level-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        XCTAssertTrue(app.staticTexts["game-probe"].waitForExistence(timeout: 10))
+        app.buttons["Restart"].tap()
+        waitFor("Fresh canvas") { state()["canvas"] as? [Int] == [] }
+        let target = try XCTUnwrap(state()["target"] as? [Int])
+        // Normal pour + match 1: the bottom target band lands.
+        try pour(target[0])
+        hold(1.5)
+        // Normal pour + match 2: the next target band lands.
+        try pour(target[1])
+        hold(1.0)
+        app.buttons["Back to levels"].tap()
+        XCTAssertTrue(app.buttons["level-1"].waitForExistence(timeout: 10))
+        let mixLab = app.buttons["mixlab-entry"]
+        XCTAssertTrue(mixLab.waitForExistence(timeout: 10))
+        mixLab.tap()
+        XCTAssertTrue(app.staticTexts["TARGET · BLEND COLOR"].waitForExistence(timeout: 10))
+        // Blend moment: Sky + Lemon into the beaker, then swirl.
+        let sky = app.buttons["Pour Sky, ×1 left"]
+        XCTAssertTrue(sky.waitForExistence(timeout: 10))
+        sky.tap()
+        hold(1.0)
+        let lemon = app.buttons["Pour Lemon, ×1 left"]
+        XCTAssertTrue(lemon.waitForExistence(timeout: 10))
+        lemon.tap()
+        hold(1.0)
+        let swirl = app.buttons["Swirl"]
+        XCTAssertTrue(swirl.waitForExistence(timeout: 10))
+        swirl.tap()
+        XCTAssertTrue(app.staticTexts["Swirled → Lime ×2 in the beaker"].waitForExistence(timeout: 10),
+                      "Swirling Sky + Lemon must settle to Lime ×2 in the beaker")
+        XCTAssertTrue(app.staticTexts["Masterpiece!"].waitForExistence(timeout: 10))
+        hold(2.0)
+        mark("stop")
+    }
+
     /// Package C starter grant: a fresh install shows the free grant on
     /// the HUD ("Hint FREE ×3 · +2 FREE ×2") and no coin price on either
     /// side.

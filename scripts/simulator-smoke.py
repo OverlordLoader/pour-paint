@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import plistlib
+import shutil
 import signal
 import subprocess
 import time
@@ -85,6 +86,122 @@ def stop_recording(proc, path):
         except Exception:
             pass
     return path.exists() and path.stat().st_size > 100_000
+
+
+def ffprobe_duration(path):
+    """Duration in seconds of a video file, or None when ffprobe is
+    unavailable or the file is unreadable."""
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", str(path)], text=True, timeout=30).strip()
+        return float(out)
+    except Exception:  # noqa: BLE001 - best effort only
+        return None
+
+
+def rotate_to_landscape(raw_path, final_path):
+    """Rotate a portrait simctl recording to the landscape orientation
+    the player sees (the same 90 deg CCW correction as the screenshots'
+    `sips -r -90`). Returns True on success. ffmpeg is the only tool
+    needed; try installing it with brew when it is missing."""
+    if shutil.which("ffmpeg") is None:
+        try:
+            subprocess.run(["brew", "install", "ffmpeg"], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+        except Exception:  # noqa: BLE001 - best effort only
+            pass
+    if shutil.which("ffmpeg") is None:
+        return False
+    try:
+        subprocess.run([
+            "ffmpeg", "-y", "-v", "error", "-i", str(raw_path),
+            "-vf", "transpose=2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-crf", "20", "-preset", "veryfast", "-an", str(final_path),
+        ], check=True, timeout=300)
+        return final_path.exists() and final_path.stat().st_size > 100_000
+    except Exception:  # noqa: BLE001 - best effort only
+        return False
+
+
+def record_gameplay_clip(device_id):
+    """Best-effort gameplay clip (Package C acceptance): run the
+    dedicated recording UI test with simctl recordVideo around it,
+    rotate to landscape, ffprobe the result. Never raises — returns a
+    proof dict for evidence.json.
+
+    The test signals the start/end of its pour -> match -> blend
+    sequence with marker files in /tmp/pp-gameplay-recording, so the
+    clip covers the sequence itself (~15-20s) and not the xcodebuild /
+    test-runner launch overhead. If the markers never appear, fall back
+    to time-based recording rather than losing the clip.
+    """
+    marker_dir = Path("/tmp/pp-gameplay-recording")
+    raw = OUTPUT / "gameplay-raw.mp4"
+    final = OUTPUT / "gameplay.mp4"
+    result = {"file": "gameplay.mp4", "status": "failed"}
+    try:
+        marker_dir.mkdir(parents=True, exist_ok=True)
+        for marker in ("start", "stop"):
+            try:
+                (marker_dir / marker).unlink()
+            except FileNotFoundError:
+                pass
+        with (OUTPUT / "recording-test.log").open("w") as log:
+            test_proc = subprocess.Popen([
+                "xcodebuild", "test-without-building",
+                "-project", "PourPaint.xcodeproj", "-scheme", "PourPaintUITests",
+                "-configuration", "Debug",
+                "-destination", f"platform=iOS Simulator,id={device_id}",
+                "-derivedDataPath", ".ai/tmp/simulator-build",
+                "-only-testing", "PourPaintUITests/GameplayUITests/testGameplayRecording",
+                "CODE_SIGNING_ALLOWED=NO",
+            ], stdout=log, stderr=subprocess.STDOUT)
+        recorder = None
+        try:
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                if (marker_dir / "start").exists():
+                    break
+                if test_proc.poll() is not None:
+                    break
+                time.sleep(0.5)
+            if test_proc.poll() is None:
+                recorder = start_recording(device_id, raw)
+                deadline = time.monotonic() + 120
+                while time.monotonic() < deadline:
+                    if (marker_dir / "stop").exists():
+                        break
+                    if test_proc.poll() is not None:
+                        break
+                    time.sleep(0.5)
+            try:
+                test_proc.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                test_proc.kill()
+                try:
+                    test_proc.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    pass
+            result["test_exit"] = test_proc.returncode
+        finally:
+            if recorder is not None:
+                result["recorded"] = stop_recording(recorder, raw)
+        if result.get("recorded") and raw.exists():
+            if rotate_to_landscape(raw, final):
+                raw.unlink(missing_ok=True)
+                result["status"] = "recorded"
+                result["rotation"] = "transpose-2 (90 deg CCW, as screenshots)"
+            else:
+                raw.rename(final)
+                result["status"] = "recorded-unrotated"
+                result["rotation"] = "unavailable (no ffmpeg)"
+            seconds = ffprobe_duration(final)
+            if seconds is not None:
+                result["seconds"] = round(seconds, 2)
+    except Exception as error:  # noqa: BLE001 - best effort only
+        result["error"] = str(error)
+    return result
 
 
 def main():
@@ -209,35 +326,19 @@ def main():
             ("result-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh"], "result.png", 14),
         ]
         for name, args, filename, wait in v2:
-            # Gameplay recording (visual-scope evidence): one unedited
-            # ~20s clip of a real pour + swirl + settled win, recorded
-            # across the blend-settled launch (pour Sky, pour Lemon,
-            # swirl, settle to two Lime bands, win). The settled
-            # screenshot is taken at 8s as before; the settled screen is
-            # then held 12s longer so the clip is ~20s. Best effort — a
-            # failure is logged in the proof, never raised.
-            recorder = None
-            record_ok = None
-            if name == "blend-settled":
-                recorder = start_recording(device_id, OUTPUT / "gameplay.mp4")
-            captured = False
-            try:
-                run("xcrun", "simctl", "terminate", device_id, bundle)
-                launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
-                time.sleep(wait)
-                if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
-                    raise RuntimeError(f"Game exited before {name} screenshot")
-                capture_settled(device_id, OUTPUT / filename, attempts=3)
-                captured = True
-            finally:
-                if recorder is not None:
-                    if captured:
-                        time.sleep(12)
-                    record_ok = stop_recording(recorder, OUTPUT / "gameplay.mp4")
-            if name == "blend-settled":
-                proof["gameplay_recording"] = (
-                    {"file": "gameplay.mp4", "seconds": 20, "status": "recorded"}
-                    if record_ok else {"file": "gameplay.mp4", "status": "failed"})
+            # No recording here: the old gameplay recording (simctl
+            # recordVideo around the passive blend-settled launch)
+            # truncated at ~4s — simctl only writes frames while the
+            # framebuffer changes, so a mostly-static launch yields a
+            # ~4s file. The clip now comes from the dedicated recording
+            # UI test at the end of the run (record_gameplay_clip),
+            # which keeps the screen changing for the whole 15–20s.
+            run("xcrun", "simctl", "terminate", device_id, bundle)
+            launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
+            time.sleep(wait)
+            if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
+                raise RuntimeError(f"Game exited before {name} screenshot")
+            capture_settled(device_id, OUTPUT / filename, attempts=3)
             proof["v2_screens"].append({"screen": name, "launch": launch,
                                         "screenshot": filename, "process_alive": True})
         # Package C: starter-grant pricing in both states (fresh = free
@@ -304,6 +405,10 @@ def main():
         proof.update(status="native_regressions_passed", ui_journey="passed")
         if result.get("status") != "passed":
             raise RuntimeError(f"Scene integration failed: {result}")
+        # Gameplay recording (Package C acceptance, best effort — never
+        # fails the run): the dedicated recording UI test, recorded with
+        # simctl and rotated to landscape. See record_gameplay_clip.
+        proof["gameplay_recording"] = record_gameplay_clip(device_id)
         (OUTPUT / "INSTALL.txt").write_text(
             "Requires a Mac with Xcode and a compatible iOS Simulator. Unzip PourPaint-Simulator.zip.\n"
             "Boot an iPhone simulator, then run: xcrun simctl install booted /absolute/path/PourPaint.app\n"
