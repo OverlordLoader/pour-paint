@@ -40,14 +40,19 @@ enum PourStreamGeometry {
             dy: 3 * v * v * (p1.y - p0.y) + 6 * v * u * (p2.y - p1.y) + 3 * u * u * (p3.y - p2.y))
     }
 
-    /// Stream FULL-width function in DU (spec §4.4), clamped 8–19.
+    /// Stream FULL-width function in DU (spec §4.4), clamped 12–28.
+    /// The concept (Henry's locked target) shows a THICK glossy stream:
+    /// ~8.5% of the beaker width at the mouth, narrowing as it falls,
+    /// with a visible wobble — the old 17→10 DU read as a flat thin
+    /// ribbon ("just lines"). The sine amplitude is 2.5 DU so the
+    /// wobble is visible, not a 1.2 DU tremor.
     /// (An earlier comment called this a half-width; it is not:
     /// outlinePath halves it — `let half = sample.width / 2` — and
     /// highlightPath treats it as the full width too. The rendering
     /// was always self-consistent; only the doc was wrong.)
     static func width(at u: CGFloat, time: CGFloat) -> CGFloat {
-        let w = 17 * (1 - u) + 10 * u + 1.2 * sin(2 * .pi * (2 * u - 3 * time))
-        return min(max(w, 8), 19)
+        let w = 26 * (1 - u) + 14 * u + 2.5 * sin(2 * .pi * (2 * u - 3 * time))
+        return min(max(w, 12), 28)
     }
 
     /// Sampled centerline + width (in DU, scaled by `unit`) from uTail

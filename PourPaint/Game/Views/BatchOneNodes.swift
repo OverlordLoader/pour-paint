@@ -270,8 +270,35 @@ final class BeakerNode: BoardTubeNode {
         glassLayer.addChild(rightHighlight)
         addChild(glassLayer)
         bandLayer = SKNode()
-        bandLayer.zPosition = 1
-        addChild(bandLayer)
+        // The liquid is clipped to the glass's real interior shape
+        // (locked concept): the vessel tapers — the column is ~6%
+        // narrower at the top than at the floor — and the floor is a
+        // shallow arc the bottom band hugs, dipping `dip` at the
+        // center. The mask's top edge follows the same meniscus arc
+        // (rising `rise` at the walls) so a full beaker's surface is
+        // never clipped flat. Every band (column + landing) passes
+        // through this crop, so the taper and floor hold for the whole
+        // stack, in the main stage and wherever BeakerNode is used.
+        let maskPath = CGMutablePath()
+        let f = liquidFrame
+        let topInset = f.width * 0.03
+        let dip = f.width * 0.03
+        let rise = max(3 * scale, f.width * 0.02)
+        maskPath.move(to: CGPoint(x: f.minX, y: f.minY))
+        maskPath.addQuadCurve(to: CGPoint(x: f.maxX, y: f.minY),
+                              control: CGPoint(x: f.midX, y: f.minY - 2 * dip))
+        maskPath.addLine(to: CGPoint(x: f.maxX - topInset, y: f.maxY + rise))
+        maskPath.addQuadCurve(to: CGPoint(x: f.minX + topInset, y: f.maxY + rise),
+                              control: CGPoint(x: f.midX, y: f.maxY - rise))
+        maskPath.closeSubpath()
+        let mask = SKShapeNode(path: maskPath)
+        mask.fillColor = .white
+        mask.strokeColor = .clear
+        let crop = SKCropNode()
+        crop.maskNode = mask
+        crop.zPosition = 1
+        crop.addChild(bandLayer)
+        addChild(crop)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }

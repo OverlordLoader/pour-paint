@@ -94,11 +94,13 @@ struct PourLayout {
     }
     var beakerMouthCenter: CGPoint { point(x: stageWidth / 2, 98) }
 
-    /// Pouring bay: nozzle center 66 DU right of the beaker center,
-    /// closed-end center 152 DU right — the active bottle lives here,
-    /// clear of the header (ends y58) and of the rack panel (top y156).
+    /// Pouring bay: nozzle center 66 DU right of the beaker center.
+    /// The bottle's closed end is NOT a layout point anymore: the
+    /// bottle genuinely rotates to PaintScene.tiltAngle, so the scene
+    /// computes it as mouth + axis × tiltedSize (the old hardcoded
+    /// closed end pointed 19° below horizontal while the mouth points
+    /// 50° down, so the stream left at the wrong angle).
     var nozzleCenter: CGPoint { point(x: stageWidth / 2 + 66, 109) }
-    var closedEndCenter: CGPoint { point(x: stageWidth / 2 + 152, 79) }
 
     /// Target label center, above the card.
     var targetLabelCenter: CGPoint { point(x: 91, 88) }

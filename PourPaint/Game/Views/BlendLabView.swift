@@ -563,6 +563,55 @@ struct BlendLabView: View {
         }
     }
 
+    /// The liquid's clip: the glass tapers (~6% narrower at the top)
+    /// and the floor is a shallow arc the bottom band hugs (locked
+    /// concept). The top edge follows the meniscus arc, rising `rise`
+    /// at the walls, so a full beaker's surface is never clipped flat.
+    private struct TaperedBeakerShape: Shape {
+        var rise: CGFloat = 4
+        func path(in rect: CGRect) -> Path {
+            let topInset = rect.width * 0.03
+            let dip = rect.width * 0.03
+            var p = Path()
+            p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+            p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY),
+                           control: CGPoint(x: rect.midX, y: rect.maxY + 2 * dip))
+            p.addLine(to: CGPoint(x: rect.maxX - topInset, y: rect.minY - rise))
+            p.addQuadCurve(to: CGPoint(x: rect.minX + topInset, y: rect.minY - rise),
+                           control: CGPoint(x: rect.midX, y: rect.minY + rise))
+            p.closeSubpath()
+            return p
+        }
+    }
+
+    /// The liquid's top surface: a lens rising at the walls (the
+    /// meniscus climbing the glass), flat at the center. Filled with
+    /// the top run's color; the arc below strokes the same curve white.
+    private struct MeniscusCapShape: Shape {
+        var rise: CGFloat
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+            p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY),
+                           control: CGPoint(x: rect.midX, y: rect.minY + 2 * rise))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            p.closeSubpath()
+            return p
+        }
+    }
+
+    private struct MeniscusArcShape: Shape {
+        var rise: CGFloat
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY),
+                           control: CGPoint(x: rect.midX, y: rect.minY + 2 * rise))
+            return p
+        }
+    }
+
     // MARK: - Canvas + cup
     //
     // The beaker and the mixing cup sit SIDE BY SIDE (the old stacked
@@ -700,22 +749,42 @@ struct BlendLabView: View {
                 // the old 55%-wide, 5pt meniscus vanished against pale
                 // pigments like Lime.
                 if columnTop > 0 {
-                    let meniscusH = max(4, columnTop * 0.2)
+                    let meniscusRise = max(3, liquidW * 0.02)
                     RoundedRectangle(cornerRadius: 4)
                         .fill(LinearGradient(
                             colors: [Color.white.opacity(0.22), Color.white.opacity(0)],
                             startPoint: .top, endPoint: .bottom))
                         .frame(width: liquidW * 0.10, height: columnTop)
                         .offset(x: -liquidW * 0.22)
-                    Ellipse()
-                        .fill(Color.white.opacity(0.45))
-                        .frame(width: liquidW * 0.72, height: meniscusH)
-                        .offset(y: -(columnTop - 2 - meniscusH / 2))
+                    // The top surface curves UP where the liquid meets
+                    // the glass (locked concept): a lens cap in the top
+                    // run's own color, rising at the walls, with a
+                    // bright arc stroked along the same curve. The old
+                    // flat white ellipse sat on a flat top and read as
+                    // a sticker. No cap when the top is unswirled
+                    // mixture (two colors) — the white arc alone marks
+                    // the surface there.
+                    if let topID = blended?.colorID ?? settled.last?.colorID {
+                        let ramp = pigmentRamp(for: topID)
+                        MeniscusCapShape(rise: meniscusRise)
+                            .fill(ramp.body)
+                            .frame(width: liquidW, height: meniscusRise)
+                            .offset(y: -columnTop)
+                    }
+                    MeniscusArcShape(rise: meniscusRise)
+                        .stroke(Color.white.opacity(0.5), lineWidth: 2.5)
+                        .frame(width: liquidW, height: meniscusRise)
+                        .offset(y: -columnTop)
                 }
             }
             .frame(width: liquidW, height: liquidH)
+            // Tapered glass, not a rounded rectangle: the liquid
+            // narrows toward the top and hugs the curved floor (locked
+            // concept). The clip applies to the liquid area only —
+            // before the bottom padding that lifts it to the glass
+            // floor — so the taper and floor sit at the right heights.
+            .clipShape(TaperedBeakerShape(rise: max(3, liquidW * 0.02)))
             .padding(.bottom, bottomPad)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
             // Fallback vessel only: the procedural foreground glass —
             // mouth rim, left highlight, curved floor, warm bottom
             // reflection, unit ticks. The delivered glass bakes all of

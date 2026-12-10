@@ -143,17 +143,38 @@ enum LiquidNode {
             }
         }
         if isTop {
-            // One free top meniscus on the settled stack (§4.2).
-            // Internal boundaries get no exposed surface. The height
-            // scales with the layout (A3.3), floored so it never
-            // vanishes on small screens.
-            let meniscus = SKShapeNode(ellipseOf: CGSize(width: w * 0.72,
-                                                         height: max(4 * scale, h * 0.2)))
+            // The top surface curves UP where the liquid meets the
+            // glass (locked concept): a shallow lens cap on the run,
+            // rising `rise` at the walls and flat at the center, in
+            // the run's own light color — then a bright meniscus arc
+            // stroked along the same curve. The old flat white ellipse
+            // sat on a flat top and read as a sticker; the surface
+            // itself must curve. `rise` scales with the run width
+            // (~2%), floored so it never vanishes on small screens.
+            let rise = max(3 * scale, w * 0.02)
+            let capPath = CGMutablePath()
+            capPath.move(to: CGPoint(x: 0, y: h))
+            capPath.addLine(to: CGPoint(x: 0, y: h + rise))
+            capPath.addQuadCurve(to: CGPoint(x: w, y: h + rise),
+                                 control: CGPoint(x: w / 2, y: h - rise))
+            capPath.addLine(to: CGPoint(x: w, y: h))
+            capPath.closeSubpath()
+            let cap = SKShapeNode(path: capPath)
+            cap.name = "meniscus"
+            cap.fillColor = color.lightSK
+            cap.strokeColor = .clear
+            cap.zPosition = 2
+            node.addChild(cap)
+            let arcPath = CGMutablePath()
+            arcPath.move(to: CGPoint(x: 0, y: h + rise))
+            arcPath.addQuadCurve(to: CGPoint(x: w, y: h + rise),
+                                 control: CGPoint(x: w / 2, y: h - rise))
+            let meniscus = SKShapeNode(path: arcPath)
             meniscus.name = "meniscus"
-            meniscus.position = CGPoint(x: w / 2, y: h - 3 * scale)
-            meniscus.fillColor = UIColor(white: 1, alpha: 0.45)
-            meniscus.strokeColor = .clear
-            meniscus.zPosition = 2
+            meniscus.fillColor = .clear
+            meniscus.strokeColor = UIColor(white: 1, alpha: 0.5)
+            meniscus.lineWidth = max(2 * scale, 2)
+            meniscus.zPosition = 3
             node.addChild(meniscus)
         }
         // Color marks: numerals ONLY in color-ID accessibility mode.
