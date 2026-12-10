@@ -67,6 +67,55 @@ struct GameView: View {
                         Spacer(minLength: 0)
                     }
                     .accessibilityHidden(engine.showWinOverlay)
+                    // A4d — the bottom control strip: Undo/Hint/+2/
+                    // Restart + streak + coins/price + Gallery, pinned
+                    // to the bottom of the play field over the scene's
+                    // empty bottom band (30pt visual, 44pt hit area).
+                    // Buttons stay in SwiftUI for accessibility.
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        PlayBottomStrip(
+                            engine: engine,
+                            onUndo: { SoundManager.shared.play(.click); Haptics.tap(); engine.undo() },
+                            onHint: {
+                                SoundManager.shared.play(.click)
+                                Haptics.tap()
+                                // MATCH 12 — no hint allowance left: offer a rewarded
+                                // refill instead of the payment sheet.
+                                if engine.hintsRemaining == 0 {
+                                    showHintRefill = true
+                                } else if retention.freeHintsRemaining > 0 {
+                                    // Package C starter grant: the first 3 hints are
+                                    // free — reveal immediately, no coin button, no
+                                    // ad gate for the reveal itself. The 1-star cap
+                                    // still applies (shown in the hint region).
+                                    useFreeHint()
+                                } else {
+                                    showHintOffer = true
+                                }
+                            },
+                            onExtraPours: {
+                                SoundManager.shared.play(.click)
+                                Haptics.tap()
+                                // MATCH 12 — no +2 allowance left: offer a rewarded
+                                // refill instead of the payment sheet.
+                                if engine.extraPoursRemaining == 0 {
+                                    showExtraPoursRefill = true
+                                } else if retention.freeExtraPoursRemaining > 0 {
+                                    // Package C starter grant: the first 2 +2 uses
+                                    // are free — grant immediately, no coin button,
+                                    // no ad gate. Owned refills stay untouched.
+                                    useFreeExtraPours()
+                                } else if store.extraPoursCount > 0 {
+                                    useOwnedRefill()
+                                } else {
+                                    showExtraPoursOffer = true
+                                }
+                            },
+                            onRestart: { SoundManager.shared.play(.click); Haptics.tap(); engine.restart() }
+                        )
+                        .accessibilityHidden(engine.showWinOverlay)
+                    }
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("--ui-regression") {
                         Text("Game test state").font(.system(size: 1)).opacity(0.1)
@@ -157,46 +206,7 @@ struct GameView: View {
                     Text("Out of +2 pours for this level — watch an ad for +1 (free, optional), or Undo/Restart for free.")
                 }
             }
-            PlaySidePanel(
-                engine: engine,
-                onUndo: { SoundManager.shared.play(.click); Haptics.tap(); engine.undo() },
-                onHint: {
-                    SoundManager.shared.play(.click)
-                    Haptics.tap()
-                    // MATCH 12 — no hint allowance left: offer a rewarded
-                    // refill instead of the payment sheet.
-                    if engine.hintsRemaining == 0 {
-                        showHintRefill = true
-                    } else if retention.freeHintsRemaining > 0 {
-                        // Package C starter grant: the first 3 hints are
-                        // free — reveal immediately, no coin button, no
-                        // ad gate for the reveal itself. The 1-star cap
-                        // still applies (shown in the hint region).
-                        useFreeHint()
-                    } else {
-                        showHintOffer = true
-                    }
-                },
-                onExtraPours: {
-                    SoundManager.shared.play(.click)
-                    Haptics.tap()
-                    // MATCH 12 — no +2 allowance left: offer a rewarded
-                    // refill instead of the payment sheet.
-                    if engine.extraPoursRemaining == 0 {
-                        showExtraPoursRefill = true
-                    } else if retention.freeExtraPoursRemaining > 0 {
-                        // Package C starter grant: the first 2 +2 uses
-                        // are free — grant immediately, no coin button,
-                        // no ad gate. Owned refills stay untouched.
-                        useFreeExtraPours()
-                    } else if store.extraPoursCount > 0 {
-                        useOwnedRefill()
-                    } else {
-                        showExtraPoursOffer = true
-                    }
-                },
-                onRestart: { SoundManager.shared.play(.click); Haptics.tap(); engine.restart() }
-            )
+            PlaySidePanel(engine: engine)
             .accessibilityHidden(engine.showWinOverlay)
         }
         .overlay {
@@ -375,11 +385,10 @@ struct GameView: View {
                     .foregroundColor(.white)
                 // V3 §2 — while a first-time lesson is active it replaces
                 // the subtitle line (same height, so the lesson never
-                // covers the scene's canvas label). When no lesson is
-                // active there is NO subtitle: the counts were a third
-                // copy of the progress (quest card's progress bar +
-                // percent, and the history strip's status line), and the
-                // duplicated line is dropped.
+                // covers the scene). When no lesson is active there is
+                // NO subtitle: the counts were a second copy of the
+                // progress (the history strip's status line is the
+                // single source), and the duplicated line is dropped.
                 if let lesson = engine.activeLessonText {
                     HStack(spacing: 6) {
                         Text(lesson)

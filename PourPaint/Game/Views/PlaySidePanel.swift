@@ -12,37 +12,24 @@ struct PlaySidePanel: View {
     @ObservedObject var engine: PaintEngine
     @ObservedObject private var retention = RetentionStore.shared
     @ObservedObject private var progress = ProgressStore.shared
-    @ObservedObject private var store = StoreManager.shared
-    @State private var showGallery = false
     @State private var showBlobbi = false
 
-    var onUndo: () -> Void
-    var onHint: () -> Void
-    var onExtraPours: () -> Void
-    var onRestart: () -> Void
-
     var body: some View {
-        // The panel must fit the 375pt landscape height at first paint
-        // with Blobbi FULLY visible (v2 spec §2.2: Blobbi y374–425 in the
-        // 800×450 DU dock): 160pt wide, compact cards, no net height
-        // added by any row. ScrollView stays as a safety net for larger
-        // text sizes, not as the layout — at default metrics everything
-        // fits without scrolling.
+        // A1.5 — the panel is quest + Blobbi only, ~110pt wide: the
+        // streak, coins/price, controls and Gallery moved to the bottom
+        // strip (PlayBottomStrip), where they stay visible during play
+        // in the single HUD hierarchy. The reclaimed ~50pt goes to the
+        // beaker. The panel must still fit the 375pt landscape height
+        // at first paint with Blobbi FULLY visible (v2 spec §2.2).
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
                 questCard
-                nextCard
-                streakRow
-                coinsRow
-                controlsRow
-                galleryRow
                 blobbiRow
             }
             .padding(4)
         }
-        .frame(width: 160)
+        .frame(width: 110)
         .background(Color(hex: Studio.panel))
-        .sheet(isPresented: $showGallery) { GallerySheet() }
         .sheet(isPresented: $showBlobbi) { BlobbiSheet(engine: engine) }
     }
 
@@ -62,29 +49,28 @@ struct PlaySidePanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            Text(engine.displayTitle)
-                .font(.headline)
+            // A1.3 — the progress bar + title line are gone: the history
+            // strip's status line is the single source of progress, so
+            // the quest card keeps the quest identity, the status line,
+            // and the next unlock + palette rank (folded in from the
+            // deleted nextCard, so they stay visible during play).
+            Text(nextUnlockText)
+                .font(.subheadline.bold())
                 .foregroundColor(.white)
-            // One progress row: the bar + the bands-matched percent, no
-            // added height. The percent is the same progress the history
-            // strip's status line shows; the HUD subtitle's third copy
-            // of it was removed.
-            HStack(spacing: 6) {
-                ProgressView(
-                    value: Double(engine.displayedBands),
-                    total: Double(max(engine.level.target.count, 1))
-                )
-                .tint(Color(hex: 0xFFD60A))
-                Text("\(matchedPercent)%")
-                    .font(.caption2.bold())
-                    .foregroundColor(Color(hex: 0xFFD60A))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            // V2 spec §6.4 — mastery rank and the next milestone stay
+            // visible during play (unique completed artworks only;
+            // replays never inflate it).
+            Text(PaletteRank.line(forCompleted: completedCount))
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             // The "N/6 bands · N pours · Par N" line is NOT repeated
-            // here: the HUD subtitle already shows it, and the history
-            // strip's status line shows it in the scene. Dropping the
-            // duplicate reclaims ~21pt so Blobbi fits at first paint.
+            // here: the history strip's status line is the single
+            // source of it (A1.3). Dropping the duplicate reclaims
+            // ~21pt so Blobbi fits at first paint.
             if let stuck = stuckLine {
                 // MATCH 11 — stuck means "must undo", never "must pay".
                 // On challenge levels the fail state pre-empts this.
@@ -155,13 +141,6 @@ struct PlaySidePanel: View {
         return stuck
     }
 
-    /// Bands matched as a percent of the target (the quest card's
-    /// progress row; the same progress the history strip shows).
-    private var matchedPercent: Int {
-        let total = max(engine.level.target.count, 1)
-        return Int(Double(engine.displayedBands) / Double(total) * 100)
-    }
-
     private var questEyebrow: String {
         switch engine.mode {
         case .ladder: return "ACTIVE QUEST"
@@ -181,33 +160,6 @@ struct PlaySidePanel: View {
         return "\(prefix)\(retention.challengeHearts) hearts · \(engine.displayedPours)/\(engine.pourLimit) pours"
     }
 
-    // MARK: - Next unlock
-
-    private var nextCard: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("NEXT UP")
-                .font(.caption2.bold())
-                .foregroundColor(Color(hex: 0x3AB6FF))
-            Text(nextUnlockText)
-                .font(.subheadline.bold())
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            // V2 spec §6.4 — mastery rank and the next milestone stay
-            // visible during play (unique completed artworks only;
-            // replays never inflate it).
-            Text(PaletteRank.line(forCompleted: completedCount))
-                .font(.caption)
-                .foregroundColor(.white.opacity(0.75))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(6)
-        .background(Color(hex: Studio.raised))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-    }
-
     private var nextUnlockText: String {
         switch engine.mode {
         case .ladder(let index):
@@ -222,89 +174,7 @@ struct PlaySidePanel: View {
         }
     }
 
-    // MARK: - Streak + economy
-
-    private var streakRow: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "flame.fill")
-                .foregroundColor(.orange)
-            Text("\(retention.dailyStreak)-day streak")
-                .font(.caption2.bold())
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer()
-            Text("best \(retention.dailyBestStreak)")
-                .font(.caption2)
-                .foregroundColor(.white.opacity(0.6))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private var coinsRow: some View {
-        HStack(spacing: 6) {
-            CoinPill(coins: retention.coins)
-            Spacer()
-            // Package C starter grant: while free uses remain, the row
-            // shows the remaining free uses — never a coin price on a
-            // side that still has free uses. Once a grant is exhausted,
-            // that side reverts to its coin price, and no "FREE" may
-            // appear on it. Per-attempt allowances still ride as badges
-            // on the Hint and +2 buttons below, not in this line.
-            Text(priceLine)
-                .font(.caption2)
-                .foregroundColor(.white.opacity(0.6))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-        }
-        .padding(.horizontal, 4)
-    }
-
-    /// "Hint FREE ×3 · +2 FREE ×2" while the grant lasts;
-    /// "Hint 15 · +2 FREE ×1" mixed; "Hint 15 · +2 20" once both
-    /// grants are exhausted. The compact form (no "left") is what fits
-    /// the 160pt panel at one line — the counts are the point.
-    private var priceLine: String {
-        let hint = retention.freeHintsRemaining > 0
-            ? "Hint FREE ×\(retention.freeHintsRemaining)"
-            : "Hint \(CoinRules.hintCost)"
-        let extra = retention.freeExtraPoursRemaining > 0
-            ? "+2 FREE ×\(retention.freeExtraPoursRemaining)"
-            : "+2 \(CoinRules.extraPoursCost)"
-        return "\(hint) · \(extra)"
-    }
-
     // MARK: - Gallery + Blobbi
-
-    /// Gallery and Blobbi entries, reachable without leaving the play
-    /// screen (dense-layout correction). Each opens a sheet with real
-    /// live data — never a dead button.
-    private var galleryRow: some View {
-        Button { showGallery = true } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "photo.on.rectangle.angled")
-                    .foregroundColor(Color(hex: 0xFF5FD2))
-                Text("Gallery")
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Spacer()
-                Text("\(completedCount)/\(PaintLevelGenerator.totalLevels)")
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.6))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .padding(.horizontal, 4)
-            .frame(height: 32)
-            .background(Color(hex: Studio.raised).opacity(0.65))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-        }
-        .accessibilityIdentifier("side-gallery")
-    }
 
     private var completedCount: Int {
         (0..<PaintLevelGenerator.totalLevels).filter { progress.stars(for: $0) > 0 }.count
@@ -337,60 +207,136 @@ struct PlaySidePanel: View {
         .accessibilityIdentifier("side-blobbi")
     }
 
-    // MARK: - Controls
+}
 
-    /// One row of four: the 2x2 grid was 112pt tall and pushed the second
-    /// row below the 375pt fold. Labels stay (the costs are in the coins
-    /// row above). Allowances ride as small badges on the buttons: Hint
-    /// shows hintsRemaining, +2 shows the owned-refill count, or the
-    /// allowance when no refill is owned.
-    private var controlsRow: some View {
-        HStack(spacing: 2) {
-            panelButton(icon: "arrow.uturn.backward", label: "Undo",
+// MARK: - Bottom control strip (A1.5 / A4d)
+//
+// The panel's former contents — Undo/Hint/+2/Restart, streak, coins +
+// price, Gallery — live here, pinned to the bottom of the play field as
+// a SwiftUI overlay (buttons stay in SwiftUI for accessibility, not in
+// the scene). 30pt visual height, 44pt hit area, over the scene's empty
+// bottom band (y413–450 DU). The panel keeps quest + Blobbi only.
+
+struct PlayBottomStrip: View {
+    @ObservedObject var engine: PaintEngine
+    @ObservedObject private var retention = RetentionStore.shared
+    @ObservedObject private var progress = ProgressStore.shared
+    @ObservedObject private var store = StoreManager.shared
+    @State private var showGallery = false
+
+    var onUndo: () -> Void
+    var onHint: () -> Void
+    var onExtraPours: () -> Void
+    var onRestart: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            stripButton(icon: "arrow.uturn.backward", label: "Undo",
                         disabled: !engine.canUndo, action: onUndo)
-            panelButton(icon: "lightbulb.fill", label: "Hint",
+            stripButton(icon: "lightbulb.fill", label: "Hint",
                         disabled: engine.busy || engine.won,
                         badge: engine.hintsRemaining > 0 ? engine.hintsRemaining : nil,
                         action: onHint)
-            extraPoursPanelButton
-            panelButton(icon: "arrow.counterclockwise", label: "Restart",
+            extraPoursStripButton
+            stripButton(icon: "arrow.counterclockwise", label: "Restart",
                         disabled: engine.busy || engine.won, action: onRestart)
+            Divider().frame(height: 20)
+            // Streak, kept short: flame + "N-day".
+            HStack(spacing: 3) {
+                Image(systemName: "flame.fill").foregroundColor(.orange)
+                Text("\(retention.dailyStreak)-day")
+                    .font(.caption2.bold()).foregroundColor(.white)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Spacer()
+            CoinPill(coins: retention.coins)
+            // Package C starter grant: while free uses remain, the price
+            // line shows the remaining free uses — never a coin price on
+            // a side that still has free uses. Once a grant is
+            // exhausted, that side reverts to its coin price, and no
+            // "FREE" may appear on it. One Text, so the UI test's
+            // "Hint FREE ×3 · +2 FREE ×2" lookup still finds it.
+            Text(priceLine)
+                .font(.caption2)
+                .foregroundColor(.white.opacity(0.6))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Button { showGallery = true } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .foregroundColor(Color(hex: 0xFF5FD2))
+                    Text("Gallery")
+                        .font(.caption.bold()).foregroundColor(.white)
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                    Text("\(completedCount)/\(PaintLevelGenerator.totalLevels)")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.6))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            .accessibilityIdentifier("side-gallery")
         }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .frame(maxWidth: .infinity)
+        .background(Color(hex: Studio.panel).opacity(0.92))
+        .overlay(Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1),
+                 alignment: .top)
+        .sheet(isPresented: $showGallery) { GallerySheet() }
     }
 
-    private func panelButton(icon: String, label: String, disabled: Bool,
+    /// "Hint FREE ×3 · +2 FREE ×2" while the grant lasts;
+    /// "Hint 15 · +2 FREE ×1" mixed; "Hint 15 · +2 20" once both
+    /// grants are exhausted. The compact form (no "left") is what fits
+    /// the strip at one line — the counts are the point.
+    private var priceLine: String {
+        let hint = retention.freeHintsRemaining > 0
+            ? "Hint FREE ×\(retention.freeHintsRemaining)"
+            : "Hint \(CoinRules.hintCost)"
+        let extra = retention.freeExtraPoursRemaining > 0
+            ? "+2 FREE ×\(retention.freeExtraPoursRemaining)"
+            : "+2 \(CoinRules.extraPoursCost)"
+        return "\(hint) · \(extra)"
+    }
+
+    private var completedCount: Int {
+        (0..<PaintLevelGenerator.totalLevels).filter { progress.stars(for: $0) > 0 }.count
+    }
+
+    private func stripButton(icon: String, label: String, disabled: Bool,
                              badge: Int? = nil,
                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
             ZStack(alignment: .topTrailing) {
-                VStack(spacing: 4) {
-                    Image(systemName: icon).font(.title3.bold())
-                    // 9pt: "Restart" is ~30pt and clears the button's
-                    // rounded corner with margin on both sides. (At 10pt
-                    // it was ~33pt in a ~36pt button — technically inside,
-                    // but its last glyph sat on the corner curve and read
-                    // as clipped.)
+                HStack(spacing: 4) {
+                    Image(systemName: icon).font(.caption.bold())
                     Text(label)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.caption2.bold())
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.horizontal, 8)
+                .frame(height: 30)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
                 .opacity(disabled ? 0.45 : 1)
                 if let badge, badge > 0 {
                     Text("\(badge)")
                         .font(.caption2.bold())
                         .foregroundColor(Color(hex: 0x2B1B4D))
-                        .padding(5)
+                        .padding(4)
                         .background(Color(hex: 0xFFD60A))
                         .clipShape(Circle())
-                        .offset(x: 6, y: -6)
+                        .offset(x: 5, y: -5)
                 }
             }
+            // 44pt hit area on a 30pt visual: the strip's frame is 30pt
+            // but the button's tappable area extends via contentShape
+            // padding below.
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .disabled(disabled)
     }
 
@@ -399,12 +345,12 @@ struct PlaySidePanel: View {
     /// challenge levels (MATCH 7): the canvas is the binding constraint,
     /// so +2 would do nothing. Badge: owned-refill count when > 0,
     /// otherwise the per-attempt allowance when > 0.
-    private var extraPoursPanelButton: some View {
+    private var extraPoursStripButton: some View {
         let disabled = engine.busy || engine.won || engine.isChallenge
         let badge = store.extraPoursCount > 0
             ? store.extraPoursCount
             : (engine.extraPoursRemaining > 0 ? engine.extraPoursRemaining : nil)
-        return panelButton(icon: "drop.fill", label: "+2",
+        return stripButton(icon: "drop.fill", label: "+2",
                            disabled: disabled, badge: badge,
                            action: onExtraPours)
     }

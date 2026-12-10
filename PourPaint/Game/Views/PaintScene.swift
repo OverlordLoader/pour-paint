@@ -380,7 +380,9 @@ final class PaintScene: SKScene {
         guard let engine else { return }
         let history = PourHistory(committed: visualCanvas,
                                   target: engine.level.target,
-                                  pours: engine.displayedPours)
+                                  pours: engine.displayedPours,
+                                  par: engine.par, pourLimit: engine.pourLimit,
+                                  hintsUsed: engine.hintsUsed)
         let strip = SKNode()
         let layout = self.layout
         // A1.6 — the strip fonts scale with the layout (floored at 9pt).
@@ -401,6 +403,26 @@ final class PaintScene: SKScene {
         status.verticalAlignmentMode = .center
         status.position = layout.historyStatusPoint
         strip.addChild(status)
+        // A1.4 — the 3-star projection, visible during play: filled gold
+        // stars for the tier the player is on track for, hollow for the
+        // rest. Grouped immediately LEFT of the status text (the strip's
+        // right side), sized from the status label's own left edge so it
+        // never overlaps the status or the slot chips.
+        let starSize = max(9, 10 * layout.scale)
+        let statusLeft = layout.historyStatusPoint.x - status.frame.width
+        for i in 0..<3 {
+            let star = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            star.text = i < history.projectedStars ? "★" : "☆"
+            star.fontSize = starSize
+            star.fontColor = i < history.projectedStars
+                ? UIColor(hex: 0xFFD60A) : UIColor(white: 1, alpha: 0.35)
+            star.horizontalAlignmentMode = .center
+            star.verticalAlignmentMode = .center
+            star.position = CGPoint(x: statusLeft - 6 - starSize / 2
+                                    - CGFloat(2 - i) * (starSize + 2),
+                                    y: layout.historyStatusPoint.y)
+            strip.addChild(star)
+        }
         for (i, slot) in history.slots.enumerated() {
             let frame = layout.historySlot(i)
             if let colorId = slot {

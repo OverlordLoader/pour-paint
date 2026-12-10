@@ -190,12 +190,23 @@ struct PourHistory: Equatable {
     let committed: [Int]
     let target: [Int]
     let pours: Int
+    /// Par (the 3-star line) and the standard-moves budget (the 2-star
+    /// line), for the star projection and the status line. Defaults are
+    /// the target count: a history without a budget is graded as par.
+    let par: Int
+    let pourLimit: Int
+    /// Hints used so far: any hint caps the run at 1 star.
+    let hintsUsed: Int
 
-    init(title: String = "YOUR POURS", committed: [Int], target: [Int], pours: Int) {
+    init(title: String = "YOUR POURS", committed: [Int], target: [Int], pours: Int,
+         par: Int? = nil, pourLimit: Int? = nil, hintsUsed: Int = 0) {
         self.title = title
         self.committed = committed
         self.target = target
         self.pours = pours
+        self.par = par ?? target.count
+        self.pourLimit = pourLimit ?? target.count
+        self.hintsUsed = hintsUsed
     }
 
     /// Slots: one per target band — the committed colors, then empty
@@ -211,7 +222,33 @@ struct PourHistory: Equatable {
     /// but does NOT increase matched bands.
     var bandsMatched: Int { correctPrefixLength(canvas: committed, target: target) }
 
+    /// Standard moves left (the 2-star budget). Reaching zero is a soft
+    /// milestone, never a block.
+    var poursLeft: Int { max(0, pourLimit - pours) }
+
+    /// The star rule, graded on the committed pours: 1 after any hint,
+    /// 3 within par, 2 within the standard-moves budget, 1 beyond it.
+    /// (D5 grades total taps including undone ones — commit 10 swaps
+    /// the input from `pours` to total taps; the rule shape is the same.)
+    private func starsFor(pours: Int) -> Int {
+        if hintsUsed > 0 { return 1 }
+        if pours <= par { return 3 }
+        if pours <= pourLimit { return 2 }
+        return 1
+    }
+
+    /// Stars earned if the run ended now, at the committed pour count.
+    var stars: Int { starsFor(pours: pours) }
+
+    /// Stars the player is on track for if they win from here without
+    /// another hint or extra pour: the same grade, shown live in the
+    /// strip so the star tier is visible during play (A1.4).
+    var projectedStars: Int { starsFor(pours: pours) }
+
+    /// The single source of progress (A1.3): bands matched, pours,
+    /// par and pours left. The HUD subtitle and the panel's progress
+    /// row were deleted so this line is the only copy.
     var status: String {
-        "\(bandsMatched)/\(target.count) bands matched · \(pours) \(pours == 1 ? "pour" : "pours")"
+        "\(bandsMatched)/\(target.count) bands matched · \(pours) \(pours == 1 ? "pour" : "pours") · Par \(par) · \(poursLeft) left"
     }
 }
