@@ -48,6 +48,7 @@ SOURCES = [
     ("Game/PackageC.swift", "Game"),
     ("Game/Views/TubeNode.swift", "Views"),
     ("Game/Views/BatchOneNodes.swift", "Views"),
+    ("Game/Views/LiquidNode.swift", "Views"),
     ("Game/Views/PourLayout.swift", "Views"),
     ("Game/Views/PourStream.swift", "Views"),
     ("Game/Views/PaintScene.swift", "Views"),

@@ -568,29 +568,34 @@ func utcDate(_ string: String) -> Date {
         precondition(PourStreamGeometry.outlinePath(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, head: 1, tail: 0, time: 0, unit: 1) != nil)
         precondition(PourStreamGeometry.outlinePath(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, head: 0.5, tail: 0, time: 0, unit: 1) != nil)
         precondition(PourStreamGeometry.outlinePath(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, head: 0, tail: 0, time: 0, unit: 1) == nil)
-        // Measured layout (§2.2-2.3): iPhone SE play area after the
-        // 168pt side panel is 499 × 375 pt.
-        let seLayout = PourLayout.make(for: CGSize(width: 499, height: 375))
-        precondition(seLayout.scale > 0.8 && seLayout.scale < 0.84)
+        // Measured layout (§2.2-2.3, A1.1/A1.2): iPhone SE play area
+        // after the 110pt side panel is 557 × 375 pt. The stage is
+        // fluid (scale = height / 450, stageWidth = width / scale), so
+        // there is no letterbox: the beaker is 0.40 × stageWidth wide
+        // and 300 DU tall, and the rack right-anchors clear of it.
+        let seLayout = PourLayout.make(for: CGSize(width: 557, height: 375))
+        precondition(seLayout.scale > 0.83 && seLayout.scale < 0.84)
         precondition(seLayout.rackTileHitWidth(count: 5) >= 44)
         precondition(seLayout.rackTileHitWidth(count: 6) >= 44)
-        let grid5 = PourLayout.rackGrid(count: 5)
+        let grid5 = seLayout.rackGrid(count: 5)
         precondition(grid5.cols == 3 && grid5.rows == 2 && grid5.tiles.count == 5)
-        let grid6 = PourLayout.rackGrid(count: 6)
+        let grid6 = seLayout.rackGrid(count: 6)
         precondition(grid6.cols == 3 && grid6.rows == 2 && grid6.tiles.count == 6)
-        let grid8 = PourLayout.rackGrid(count: 8)
+        let grid8 = seLayout.rackGrid(count: 8)
         precondition(grid8.cols == 4 && grid8.rows == 2 && grid8.tiles.count == 8)
-        // Visual rebuild: bigger beaker + rack clearance (§4.2). The
-        // beaker is 230x256 DU (was 192x213), and the 7-8-source rack
-        // clears the beaker's right edge (x425). (The row-contiguity
-        // checks live in the scene regression: BatchOneAssets imports
-        // UIKit, so it cannot compile in the macOS swiftc step.)
-        precondition(abs(seLayout.beakerRect.width / seLayout.scale - 230) < 0.01)
-        precondition(abs(seLayout.beakerRect.height / seLayout.scale - 256) < 0.01)
-        precondition((grid8.tiles.map(\.minX).min() ?? 0) >= 425)
+        // Visual rebuild: bigger beaker + rack clearance (§4.2, A1.2).
+        // The beaker is 0.40 × stageWidth DU wide and 300 DU tall
+        // (was 192×213, then 230×256), and the 7-8-source rack clears
+        // the beaker's right edge (0.70 × stageWidth) by 5+ DU.
+        // (The fill-model checks live in the scene regression:
+        // BatchOneAssets imports UIKit, so it cannot compile in the
+        // macOS swiftc step.)
+        precondition(abs(seLayout.beakerRect.width / seLayout.scale - 0.40 * seLayout.stageWidth) < 0.01)
+        precondition(abs(seLayout.beakerRect.height / seLayout.scale - 300) < 0.01)
+        precondition((grid8.tiles.map(\.minX).min() ?? 0) >= 0.70 * seLayout.stageWidth + 5)
         // Beaker inside the stage; nozzle + closed end clear the header
         // band (scene y-up: the header is the top 58pt).
-        precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 499)
+        precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 557)
         precondition(seLayout.nozzleCenter.y < 375 - 58)
         precondition(seLayout.closedEndCenter.y < 375 - 58)
         // Blend fixtures (§6.3): recipes, solver, conservation, undo.

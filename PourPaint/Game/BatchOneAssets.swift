@@ -166,16 +166,6 @@ enum BatchOne {
 
     // MARK: - Geometry (unit coordinates, origin bottom-left, 0...1)
 
-    /// Target-card slots, top -> bottom, measured from the delivered
-    /// 1024x1024 card: six pills, y [135,241] ... [765,886], x [88,936].
-    /// Target band j (bottom -> top) sits in slot (5 - j).
-    static func targetSlotRect(slotFromTop: Int) -> CGRect {
-        let tops: [CGFloat] = [135, 249, 378, 507, 636, 765]
-        let top = tops[slotFromTop % tops.count]
-        return CGRect(x: 88 / 1024, y: (1024 - (top + 107)) / 1024,
-                      width: (936 - 88) / 1024, height: 107 / 1024)
-    }
-
     /// Contiguous target slots (V2 spec §4.2): the same band area
     /// x [88,936], y [135,872] split into six equal rows with NO gaps —
     /// the delivered pills have 7–22px gaps between them, which is the
@@ -191,16 +181,41 @@ enum BatchOne {
                       width: (936 - 88) / 1024, height: row / 1024)
     }
 
-    /// Beaker band area, measured from the delivered 512x768 beaker:
-    /// x [78,434], y [130,662] (image coords, y down). Band j
-    /// (bottom -> top) is row j of six equal rows.
-    static func beakerBandRect(band: Int) -> CGRect {
-        let x: CGFloat = 78 / 512
-        let width: CGFloat = (434 - 78) / 512
-        let bottom: CGFloat = (768 - 662) / 768
-        let rowHeight: CGFloat = ((768 - 130) - (768 - 662)) / 768 / 6
-        return CGRect(x: x, y: bottom + CGFloat(band % 6) * rowHeight,
-                      width: width, height: rowHeight)
+    /// Target-card interior, in card-unit coords (0...1, origin
+    /// bottom-left): x [88,936], y [135,872] of the 1024 card. The
+    /// liquid column (LiquidNode) fills this rect; the six fixed rows
+    /// above are the same area split per band.
+    static func targetInteriorRect() -> CGRect {
+        CGRect(x: 88 / 1024, y: (1024 - 872) / 1024,
+               width: (936 - 88) / 1024, height: (872 - 135) / 1024)
+    }
+
+    /// Beaker interior, in sprite-unit coords (0...1, origin
+    /// bottom-left), measured from the delivered 512x768 beaker:
+    /// x [78,434], y [130,662] (image coords, y down). The liquid
+    /// column (LiquidNode) fills this rect — never the whole node rect,
+    /// because the glass sprite is letterboxed to its true 2:3 aspect
+    /// inside a wider layout box (A2.2).
+    static func beakerInteriorRect() -> CGRect {
+        CGRect(x: 78 / 512, y: (768 - 662) / 768,
+               width: (434 - 78) / 512, height: (662 - 130) / 768)
+    }
+
+    /// Vertical extent of the liquid occupying `units` of `capacity` —
+    /// the decided fill model (Claude review §B.1 / D6): UNIT-BASED
+    /// with a visible capacity line. Bands are a fixed unit height
+    /// (interior height / capacity); the beaker shows a target line at
+    /// `target.count` units. This keeps target comparison, kills the
+    /// dead space above short targets visually, and is the only model
+    /// that survives Mix Lab's 12-unit canvas — the old
+    /// `beakerBandRect(band:)` hardcoded six equal rows and `band % 6`,
+    /// so a 12-unit canvas wrapped band 6 onto band 0. Returns
+    /// (minY, height) in the same unit space as beakerInteriorRect();
+    /// the fill always starts at the interior floor.
+    static func fillHeight(forUnits units: Int, capacity: Int) -> (minY: CGFloat, height: CGFloat) {
+        let interior = beakerInteriorRect()
+        let unitH = interior.height / CGFloat(max(capacity, 1))
+        return (interior.minY, CGFloat(max(units, 0)) * unitH)
     }
 
     /// Number-badge anchor on a supply tube (the liquid's center).

@@ -279,18 +279,19 @@ final class PaintScene: SKScene {
         let n = engine.level.supplyColors.count
 
         // Supply rack (right): persistent slots, one node per source.
-        // Tiles are 56 DU wide on SE (45.5 pt) — see PourLayout.
+        // Tiles are 56 DU wide on SE (46.7 pt) — see PourLayout.
         // The rack sits on a shared panel background (Studio panel),
         // so the tubes read as one rack, not loose bottles. The panel
-        // starts at the rack's left edge (x428) so it clears the
-        // enlarged beaker's right edge (x425).
-        let rackPanel = SKShapeNode(rect: layout.rect(x: 428, 156, 186, 180), cornerRadius: 14)
+        // is right-anchored (186 DU wide, ending 4 DU from the stage's
+        // right edge), so it clears the enlarged beaker whatever the
+        // stage width is.
+        let rackPanel = SKShapeNode(rect: layout.rect(x: layout.stageWidth - 190, 156, 186, 180), cornerRadius: 14)
         rackPanel.fillColor = UIColor(hex: Studio.panel).withAlphaComponent(0.85)
         rackPanel.strokeColor = UIColor(white: 1, alpha: 0.06)
         rackPanel.lineWidth = 1
         rackPanel.zPosition = 28
         addChild(rackPanel)
-        let grid = PourLayout.rackGrid(count: n)
+        let grid = layout.rackGrid(count: n)
         for (i, tile) in grid.tiles.enumerated() {
             guard i < n else { break }
             let rect = layout.rect(x: tile.minX, tile.minY, tile.width, tile.height)
@@ -299,7 +300,7 @@ final class PaintScene: SKScene {
             let color = engine.level.supplyColors[i]
             let node = SupplyTubeNode(index: i, colorId: color,
                                       imageSize: imageSize, pillH: max(pillH, 8),
-                                      finish: paintFinish)
+                                      finish: paintFinish, scale: layout.scale)
             node.homePosition = CGPoint(x: rect.midX, y: rect.minY)
             node.zPosition = 35
             addChild(node)
@@ -315,7 +316,7 @@ final class PaintScene: SKScene {
         // over the strip. The surface is a low ground-violet band
         // behind the beaker's base and the rack's bottom, ending above
         // the history strip title (y369).
-        let surface = SKShapeNode(rect: layout.rect(x: 12, 342, 590, 24), cornerRadius: 12)
+        let surface = SKShapeNode(rect: layout.rect(x: 12, 342, layout.stageWidth - 24, 24), cornerRadius: 12)
         surface.fillColor = UIColor(hex: Studio.groundViolet).withAlphaComponent(0.55)
         surface.strokeColor = .clear
         surface.zPosition = -7
@@ -324,7 +325,7 @@ final class PaintScene: SKScene {
                                 size: layout.size(340, 340))
         pool.colorBlendFactor = 1
         pool.alpha = 0.30
-        pool.position = layout.point(x: 310, 223)
+        pool.position = layout.point(x: layout.stageWidth / 2, 213)
         pool.zPosition = -7
         addChild(pool)
 
@@ -348,15 +349,20 @@ final class PaintScene: SKScene {
         addChild(targetNode)
         addLabel("TARGET", at: layout.targetLabelCenter)
 
-        // Player canvas beaker (center, the hero).
+        // Player canvas beaker (center, the hero). The capacity line
+        // sits at the target's unit count, so the fill target is
+        // visible from the first paint.
         canvasNode = BeakerNode(width: beakerRect.width, height: beakerRect.height,
-                                finish: paintFinish)
+                                finish: paintFinish, scale: layout.scale)
+        (canvasNode as? BeakerNode)?.capacityLineUnits = engine.level.target.count
         canvasNode.homePosition = CGPoint(x: beakerRect.midX, y: beakerRect.minY)
         canvasNode.zPosition = 20
         addChild(canvasNode)
-        // Canvas label sits LEFT of the pouring bay (DU 205–345, y68–88)
-        // and is never overlapped by the tube (§2.2).
-        addLabel("YOUR CANVAS", at: layout.canvasLabelCenter)
+        // No "YOUR CANVAS" scene label: the taller beaker (top y63)
+        // leaves no room above it outside the header band, and the
+        // beaker is self-evident as the hero — the HUD title names the
+        // level, and the first-time "Tap paint to start" caption lives
+        // inside the glass.
     }
 
     /// V3 §4 — history-only strip ("YOUR POURS"): a record of actions
@@ -377,9 +383,11 @@ final class PaintScene: SKScene {
                                   pours: engine.displayedPours)
         let strip = SKNode()
         let layout = self.layout
+        // A1.6 — the strip fonts scale with the layout (floored at 9pt).
+        let stripFont = max(9, 10 * layout.scale)
         let title = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
         title.text = history.title
-        title.fontSize = 10
+        title.fontSize = stripFont
         title.fontColor = UIColor(white: 1, alpha: 0.6)
         title.horizontalAlignmentMode = .left
         title.verticalAlignmentMode = .center
@@ -387,7 +395,7 @@ final class PaintScene: SKScene {
         strip.addChild(title)
         let status = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
         status.text = history.status
-        status.fontSize = 10
+        status.fontSize = stripFont
         status.fontColor = UIColor(white: 1, alpha: 0.6)
         status.horizontalAlignmentMode = .right
         status.verticalAlignmentMode = .center
@@ -404,7 +412,7 @@ final class PaintScene: SKScene {
                 let mark = SKLabelNode(fontNamed: "AvenirNext-Bold")
                 mark.text = ProgressStore.shared.colorIDsEnabled
                     ? String(colorId + 1) : Palette.color(id: colorId).symbol
-                mark.fontSize = 9
+                mark.fontSize = max(9, 9 * layout.scale)
                 mark.fontColor = BatchOneNodes.luminanceTextColor(for: palette[colorId % palette.count])
                 mark.verticalAlignmentMode = .center
                 mark.position = CGPoint(x: frame.midX, y: frame.midY)
@@ -483,7 +491,9 @@ final class PaintScene: SKScene {
     private func addLabel(_ text: String, at pos: CGPoint) {
         let label = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
         label.text = text
-        label.fontSize = 14
+        // A1.6 — the label font scales with the layout (floored at 11pt
+        // so it stays readable on the smallest screens).
+        label.fontSize = max(11, 14 * layout.scale)
         label.fontColor = UIColor(white: 1, alpha: 0.65)
         label.position = pos
         label.zPosition = 60
@@ -492,6 +502,11 @@ final class PaintScene: SKScene {
 
     private func renderAll() {
         guard let engine else { return }
+        // A4a — the target card's match checks follow the live canvas:
+        // each slot whose index is under the correct prefix gets a gold
+        // check, so the target and the beaker can be compared at a glance.
+        (targetNode as? TargetCardNode)?.matchedPrefix =
+            correctPrefixLength(canvas: visualCanvas, target: engine.level.target)
         targetNode.render(engine.level.target, palette: palette)
         canvasNode.render(visualCanvas, palette: palette)
         for (i, node) in supplyNodes.enumerated() {
@@ -777,7 +792,8 @@ final class PaintScene: SKScene {
         if let beaker = canvasNode as? BeakerNode {
             beaker.render(Array(visualCanvas.dropLast()), palette: palette)
             beaker.landBand(colorId: ctx.color, palette: palette,
-                            bandIndex: visualCanvas.count - 1, duration: ctx.feedDur)
+                            bandIndex: visualCanvas.count - 1, duration: ctx.feedDur,
+                            previousColorID: visualCanvas.dropLast().last)
         } else {
             canvasNode.render(visualCanvas, palette: palette)
             canvasNode.popTop()
@@ -928,14 +944,13 @@ final class PaintScene: SKScene {
 
     /// The fresh paint's landing point: the current liquid surface,
     /// slightly right of center (the spec's default impact point).
+    /// Unit-based (fill model): the surface after `count` units is the
+    /// interior floor plus count unit heights.
     private func surfacePoint(forCount count: Int) -> CGPoint {
         let cx = canvasNode.position.x
         let x = cx + canvasNode.tubeW * 0.12
-        let h = canvasNode.tubeH
-        if canvasNode is BeakerNode {
-            let rect = BatchOne.beakerBandRect(band: max(0, count - 1))
-            let unitY = count == 0 ? rect.minY : rect.maxY
-            return CGPoint(x: x, y: canvasNode.position.y + unitY * h)
+        if let beaker = canvasNode as? BeakerNode {
+            return CGPoint(x: x, y: canvasNode.position.y + beaker.liquidSurfaceY(forUnits: count))
         }
         // Portrait TubeNode fallback: top of the top band.
         let segH = (canvasNode as? TubeNode)?.segH ?? 40
@@ -1201,16 +1216,30 @@ final class PaintScene: SKScene {
         do {
             guard let engine else { throw Failure(message: "Missing engine") }
             engine.restart()
-            // Visual rebuild (§4.2): contiguous liquid geometry — beaker
-            // band rows and target contiguous rows share boundaries
-            // exactly (no gaps, no overlap), and the target rows span
-            // the full card width. (Epsilon, not ==: the row edges come
-            // from divisions, so adjacent edges can differ by 1 ulp; a
-            // real gap is ~0.007+.)
+            // Fill model (§B.1): unit-based fill — the interior height
+            // is capacity unit heights, fills stack from the floor with
+            // no gaps, and runs merge adjacent equal colors. (Epsilon,
+            // not ==: the heights come from divisions, so adjacent
+            // edges can differ by 1 ulp; a real gap is ~0.007+.)
+            let interior = BatchOne.beakerInteriorRect()
+            let unitH = interior.height / 6
+            for j in 0..<6 {
+                let fill = BatchOne.fillHeight(forUnits: j, capacity: 6)
+                try check(abs(fill.height - CGFloat(j) * unitH) < 1e-9,
+                          "Fill height is j unit heights")
+                try check(abs(fill.minY - interior.minY) < 1e-9,
+                          "Fill starts at the interior floor")
+            }
+            try check(abs(BatchOne.fillHeight(forUnits: 6, capacity: 6).height
+                          - interior.height) < 1e-9,
+                      "A full fill reaches the interior top")
+            let merged = LiquidNode.runs(for: [3, 3, 2, 2, 2])
+            try check(merged.count == 2 && merged[0].colorID == 3 && merged[0].units == 2
+                      && merged[1].colorID == 2 && merged[1].units == 3,
+                      "Adjacent equal colors merge into one run")
+            try check(LiquidNode.runs(for: [0, 1, 0]).count == 3,
+                      "Alternating colors stay separate runs")
             for j in 0..<5 {
-                try check(abs(BatchOne.beakerBandRect(band: j).maxY
-                              - BatchOne.beakerBandRect(band: j + 1).minY) < 1e-9,
-                          "Beaker band rows share boundaries")
                 try check(abs(BatchOne.targetContiguousRect(band: j).maxY
                               - BatchOne.targetContiguousRect(band: j + 1).minY) < 1e-9,
                           "Target rows share boundaries")
