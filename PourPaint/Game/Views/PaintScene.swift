@@ -1405,9 +1405,11 @@ final class PaintScene: SKScene {
         var report: [String: Any] = [:]
         var liquidProbe: [String: Any] = [:]
         // DEBUG probe (liquid render diagnosis): describe a node subtree
-        // (type, position, alpha, hidden, z, scale, shape fill + path
-        // bounds, label text) three levels deep, so a missing liquid
-        // can be distinguished from a misplaced or transparent one.
+        // (type, position, alpha, hidden, z, scale, shape fill + frame,
+        // label text) three levels deep, so a missing liquid can be
+        // distinguished from a misplaced or transparent one. Deliberately
+        // avoids IUO access and exotic CGPath APIs: a probe must never
+        // be the thing that kills the regression it is diagnosing.
         func describe(_ node: SKNode, depth: Int) -> [String: Any] {
             var d: [String: Any] = [
                 "type": String(describing: type(of: node)),
@@ -1420,11 +1422,8 @@ final class PaintScene: SKScene {
             ]
             if let shape = node as? SKShapeNode {
                 d["fill"] = shape.fillColor.description
-                if let bb = shape.path?.boundingBoxOfPath {
-                    d["pathBBox"] = [bb.minX, bb.minY, bb.width, bb.height]
-                } else {
-                    d["pathBBox"] = "nil"
-                }
+                let f = shape.frame
+                d["frame"] = [f.minX, f.minY, f.width, f.height]
             }
             if let label = node as? SKLabelNode { d["text"] = label.text ?? "" }
             if depth < 3 { d["kids"] = node.children.map { describe($0, depth: depth + 1) } }
@@ -1436,11 +1435,15 @@ final class PaintScene: SKScene {
                 "engineCanvas": engine?.canvasColors ?? [],
                 "target": engine?.level.target ?? [],
             ]
-            if let t = targetNode as? TargetCardNode {
+            // Capture the IUO board nodes into plain optionals first:
+            // touching a nil IUO traps, and a probe must not trap.
+            let tNode: BoardTubeNode? = targetNode
+            let cNode: BoardTubeNode? = canvasNode
+            if let t = tNode as? TargetCardNode {
                 out["targetNode"] = describe(t, depth: 0)
                 out["targetBandLayer"] = describe(t.debugBandLayer(), depth: 0)
             }
-            if let b = canvasNode as? BeakerNode {
+            if let b = cNode as? BeakerNode {
                 out["beakerNode"] = describe(b, depth: 0)
                 out["beakerBandLayer"] = describe(b.debugBandLayer(), depth: 0)
                 out["emptyTintHidden"] = b.debugEmptyTintHidden()
@@ -1492,6 +1495,15 @@ final class PaintScene: SKScene {
             try await settle()
             try check(visualCanvas == engine.canvasColors, "Animated canvas matches rules")
             liquidProbe = dumpLiquid()
+            // Persist the probe on its own file immediately: if anything
+            // later in the regression (or the final report's JSON write)
+            // fails, the probe is still on disk for the smoke script to
+            // collect, instead of vanishing with the whole run.
+            if let probeData = try? JSONSerialization.data(withJSONObject: liquidProbe, options: .prettyPrinted) {
+                let probeURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent("liquid-probe.json")
+                try? probeData.write(to: probeURL, options: .atomic)
+            }
             engine.undo()
             try await settle()
             try check(visualCanvas.isEmpty && engine.canUndo == false, "Undo redraws empty canvas")
@@ -1536,8 +1548,17 @@ final class PaintScene: SKScene {
         }
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("scene-regression.json")
+        // Fallback: if the full report (with the probe) will not
+        // serialize, write it without the probe rather than writing
+        // nothing — a missing file fails the whole CI run.
         if let data = try? JSONSerialization.data(withJSONObject: report, options: .prettyPrinted) {
             try? data.write(to: url, options: .atomic)
+        } else {
+            var slim = report
+            slim.removeValue(forKey: "liquidProbe")
+            if let data = try? JSONSerialization.data(withJSONObject: slim, options: .prettyPrinted) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
     }
     #endif

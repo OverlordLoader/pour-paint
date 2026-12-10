@@ -275,6 +275,12 @@ def main():
             time.sleep(1)
         result = json.loads(result_file.read_text())
         (OUTPUT / "scene-regression.json").write_text(json.dumps(result, indent=2))
+        # The liquid probe is also written on its own file right after the
+        # first pour settles, so it survives even if the final report's
+        # JSON write fails — copy it best-effort, never fail the run here.
+        probe_file = container / "Documents/liquid-probe.json"
+        if probe_file.exists():
+            (OUTPUT / "liquid-probe.json").write_text(probe_file.read_text())
         capture(device_id, OUTPUT / "win.png")
         proof["scene_integration"] = result
         proof.update(status="scene_integration_passed", bundle_id=bundle, simulator=device["name"])
