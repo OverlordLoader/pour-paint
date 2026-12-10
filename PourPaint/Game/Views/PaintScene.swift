@@ -1497,12 +1497,14 @@ final class PaintScene: SKScene {
             // Absolute non-degeneracy: the integer-division bug zeroed
             // both interior rects while every relative check above still
             // passed (0 == 0). These pin the real fractions, so a
-            // zeroed rect can never pass again.
+            // zeroed rect can never pass again. The beaker values follow
+            // the delivered 1122x1402 hero beaker (measured Dec 10):
+            // interior x [95,1027], y [360,1075] in image coords.
             let beakerInterior = BatchOne.beakerInteriorRect()
             try check(beakerInterior.width > 0.5 && beakerInterior.height > 0.5,
                       "Beaker interior is non-degenerate")
-            try check(abs(beakerInterior.minX - 78.0 / 512.0) < 1e-9
-                      && abs(beakerInterior.minY - (768.0 - 662.0) / 768.0) < 1e-9,
+            try check(abs(beakerInterior.minX - 95.0 / 1122.0) < 1e-9
+                      && abs(beakerInterior.minY - (1402.0 - 1075.0) / 1402.0) < 1e-9,
                       "Beaker interior sits at the measured offset")
             let targetInterior = BatchOne.targetInteriorRect()
             try check(targetInterior.width > 0.5 && targetInterior.height > 0.5,
