@@ -128,7 +128,9 @@ final class BeakerNode: BoardTubeNode {
         }
         if captionLabel == nil {
             let label = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
-            label.fontSize = 13
+            // A1.6 — the caption font scales with the layout (floored
+            // at 10pt so it stays readable on the smallest screens).
+            label.fontSize = max(10, 13 * scale)
             label.fontColor = UIColor(white: 1, alpha: 0.75)
             label.horizontalAlignmentMode = .center
             label.verticalAlignmentMode = .center
