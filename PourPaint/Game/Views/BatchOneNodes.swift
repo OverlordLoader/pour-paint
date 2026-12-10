@@ -82,6 +82,13 @@ final class TargetCardNode: BoardTubeNode {
         pop.timingMode = .easeInEaseOut
         bandLayer.run(pop, withKey: "pop")
     }
+
+    #if DEBUG
+    /// DEBUG probe (scene regression): the liquid subtree for
+    /// diagnosis — the band layer's children, so the regression can
+    /// prove the liquid nodes exist in the tree, not just in the model.
+    func debugBandLayer() -> SKNode { bandLayer }
+    #endif
 }
 
 /// The player's canvas: the glass beaker, with landed bands stacked
@@ -298,6 +305,19 @@ final class BeakerNode: BoardTubeNode {
         pop.timingMode = .easeInEaseOut
         bandLayer.run(pop, withKey: "pop")
     }
+
+    #if DEBUG
+    /// DEBUG probe (scene regression): the liquid subtree for
+    /// diagnosis — the band layer's children, so the regression can
+    /// prove the liquid nodes exist in the tree, not just in the model.
+    func debugBandLayer() -> SKNode { bandLayer }
+    /// DEBUG probe: whether the empty-glass tint is hidden (it must be
+    /// once any band has landed — if it is visible after a pour, the
+    /// beaker was last rendered empty).
+    func debugEmptyTintHidden() -> Bool { emptyTint.isHidden }
+    /// DEBUG probe: the liquid interior frame in node coords.
+    func debugLiquidFrame() -> CGRect { liquidFrame }
+    #endif
 }
 
 /// One corked supply tube, full of paint (the supply is bottomless).

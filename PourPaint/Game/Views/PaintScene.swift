@@ -1403,6 +1403,52 @@ final class PaintScene: SKScene {
             throw Failure(message: "Animation queue did not settle")
         }
         var report: [String: Any] = [:]
+        var liquidProbe: [String: Any] = [:]
+        // DEBUG probe (liquid render diagnosis): describe a node subtree
+        // (type, position, alpha, hidden, z, scale, shape fill + path
+        // bounds, label text) three levels deep, so a missing liquid
+        // can be distinguished from a misplaced or transparent one.
+        func describe(_ node: SKNode, depth: Int) -> [String: Any] {
+            var d: [String: Any] = [
+                "type": String(describing: type(of: node)),
+                "name": node.name ?? "",
+                "pos": [node.position.x, node.position.y],
+                "alpha": node.alpha, "hidden": node.isHidden,
+                "z": node.zPosition,
+                "xScale": node.xScale, "yScale": node.yScale,
+                "children": node.children.count,
+            ]
+            if let shape = node as? SKShapeNode {
+                d["fill"] = shape.fillColor.description
+                if let bb = shape.path?.boundingBoxOfPath {
+                    d["pathBBox"] = [bb.minX, bb.minY, bb.width, bb.height]
+                } else {
+                    d["pathBBox"] = "nil"
+                }
+            }
+            if let label = node as? SKLabelNode { d["text"] = label.text ?? "" }
+            if depth < 3 { d["kids"] = node.children.map { describe($0, depth: depth + 1) } }
+            return d
+        }
+        func dumpLiquid() -> [String: Any] {
+            var out: [String: Any] = [
+                "visualCanvas": visualCanvas,
+                "engineCanvas": engine?.canvasColors ?? [],
+                "target": engine?.level.target ?? [],
+            ]
+            if let t = targetNode as? TargetCardNode {
+                out["targetNode"] = describe(t, depth: 0)
+                out["targetBandLayer"] = describe(t.debugBandLayer(), depth: 0)
+            }
+            if let b = canvasNode as? BeakerNode {
+                out["beakerNode"] = describe(b, depth: 0)
+                out["beakerBandLayer"] = describe(b.debugBandLayer(), depth: 0)
+                out["emptyTintHidden"] = b.debugEmptyTintHidden()
+                let lf = b.debugLiquidFrame()
+                out["liquidFrame"] = [lf.minX, lf.minY, lf.width, lf.height]
+            }
+            return out
+        }
         do {
             guard let engine else { throw Failure(message: "Missing engine") }
             engine.restart()
@@ -1445,6 +1491,7 @@ final class PaintScene: SKScene {
             try check(engine.canvasUnitCount == 1, "Rapid second tap does not pour")
             try await settle()
             try check(visualCanvas == engine.canvasColors, "Animated canvas matches rules")
+            liquidProbe = dumpLiquid()
             engine.undo()
             try await settle()
             try check(visualCanvas.isEmpty && engine.canUndo == false, "Undo redraws empty canvas")
@@ -1476,10 +1523,11 @@ final class PaintScene: SKScene {
             }
             try check(engine.won && engine.showWinOverlay && !engine.busy,
                       "Reduced-motion solution finishes without animation lock")
-            report = ["status": "passed", "checks": checks,
+            report = ["status": "passed", "checks": checks, "liquidProbe": liquidProbe,
                       "scope": "production engine and SpriteKit integration; not UI taps or live commerce"]
         } catch {
             report = ["status": "failed", "checks": checks, "error": String(describing: error),
+                      "liquidProbe": liquidProbe,
                       "scenePaused": isPaused, "viewPaused": view?.isPaused ?? true,
                       "applicationState": UIApplication.shared.applicationState.rawValue,
                       "hasWindow": view?.window != nil, "children": children.count,
