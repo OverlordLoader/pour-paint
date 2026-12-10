@@ -37,12 +37,16 @@ struct PlaySidePanel: View {
 
     private var questCard: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 4) {
+            // Header: eyebrow + mode stacked — the 110pt panel is too
+            // narrow for "ACTIVE QUEST" and "Layer artwork" on one row
+            // (they truncated to "Layer..."). The mode label stays in
+            // the quest area (V2 §6.2), on its own line.
+            VStack(alignment: .leading, spacing: 1) {
                 Text(questEyebrow)
                     .font(.caption2.bold())
                     .foregroundColor(Color(hex: 0xFFD60A))
-                Spacer()
-                // V2 spec §6.2 — the mode label lives in the quest area.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(engine.modeLabel)
                     .font(.caption2.bold())
                     .foregroundColor(Color(hex: 0x3AB6FF))
@@ -57,7 +61,7 @@ struct PlaySidePanel: View {
             Text(nextUnlockText)
                 .font(.subheadline.bold())
                 .foregroundColor(.white)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.8)
             // V2 spec §6.4 — mastery rank and the next milestone stay
             // visible during play (unique completed artworks only;
@@ -65,7 +69,7 @@ struct PlaySidePanel: View {
             Text(PaletteRank.line(forCompleted: completedCount))
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.75))
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.7)
             // The "N/6 bands · N pours · Par N" line is NOT repeated
             // here: the history strip's status line is the single
@@ -164,11 +168,11 @@ struct PlaySidePanel: View {
         switch engine.mode {
         case .ladder(let index):
             if index + 1 < PaintLevelGenerator.totalLevels {
-                return "Win to unlock Level \(index + 2)"
+                return "Unlock Level \(index + 2)"
             }
-            return "Unlock Endless Paint"
+            return "Unlock Endless"
         case .daily:
-            return "Tomorrow's painting"
+            return "Tomorrow"
         case .endless(let number):
             return "Endless #\(number + 1)"
         }
@@ -187,11 +191,9 @@ struct PlaySidePanel: View {
                 BlobbiFace(mood: mood, size: 28, anticipating: engine.busy,
                            matchedBands: correctPrefixLength(canvas: engine.canvas,
                                                            target: engine.level.target))
-                Text("Blobbi")
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                // No "Blobbi" word label: face + mood is the row, and the
+                // 110pt panel truncated "Cheering!" to "Che...". The
+                // sheet is titled Blobbi.
                 Spacer()
                 Text(mood.statusText)
                     .font(.caption2)
@@ -230,7 +232,7 @@ struct PlayBottomStrip: View {
     var onRestart: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             stripButton(icon: "arrow.uturn.backward", label: "Undo",
                         disabled: !engine.canUndo, action: onUndo)
             stripButton(icon: "lightbulb.fill", label: "Hint",
@@ -268,10 +270,9 @@ struct PlayBottomStrip: View {
                     Text("Gallery")
                         .font(.caption.bold()).foregroundColor(.white)
                         .lineLimit(1).minimumScaleFactor(0.85)
-                    Text("\(completedCount)/\(PaintLevelGenerator.totalLevels)")
-                        .font(.caption2)
-                        .foregroundColor(.white.opacity(0.6))
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                    // No "N/50" count here: it pushed the price line
+                    // ("Hint FREE ×3 · +2 FREE ×2") into truncation.
+                    // The count lives in the Gallery sheet title.
                 }
             }
             .accessibilityIdentifier("side-gallery")
@@ -316,7 +317,7 @@ struct PlayBottomStrip: View {
                         .minimumScaleFactor(0.6)
                 }
                 .foregroundColor(.white)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 6)
                 .frame(height: 30)
                 .background(Color.white.opacity(disabled ? 0.06 : 0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
