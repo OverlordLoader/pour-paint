@@ -451,7 +451,8 @@ final class PaintScene: SKScene {
                                   target: engine.level.target,
                                   pours: engine.displayedPours,
                                   par: engine.par, pourLimit: engine.pourLimit,
-                                  hintsUsed: engine.hintsUsed)
+                                  hintsUsed: engine.hintsUsed,
+                                  totalPours: engine.totalPours)
         let strip = SKNode()
         let layout = self.layout
         // A1.6 — the strip fonts scale with the layout (floored at 9pt).

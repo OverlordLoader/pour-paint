@@ -21,6 +21,10 @@ final class PaintEngine: ObservableObject {
     var canvasColors: [Int] { canvas.expanded }
     var canvasUnitCount: Int { canvas.unitCount }
     @Published private(set) var poursUsed = 0
+    /// D5(ii) — total taps including undone ones. Undo restores the
+    /// canvas and poursUsed but NEVER decrements this: it is the honest
+    /// "mastery" count the star grade is scored on. Restart resets it.
+    @Published private(set) var totalPours = 0
     @Published private(set) var pourLimit: Int
     @Published private(set) var hintsUsed = 0
     @Published private(set) var usedExtraHelp = false
@@ -198,6 +202,7 @@ final class PaintEngine: ObservableObject {
            saved.isValid(for: level), !canvasMatches(saved.canvas, target: level.target) {
             canvas = saved.canvas
             poursUsed = saved.poursUsed
+            totalPours = saved.totalPours
             pourLimit = saved.pourLimit
             hintsUsed = saved.hintsUsed
             usedExtraHelp = saved.usedExtraHelp
@@ -245,6 +250,7 @@ final class PaintEngine: ObservableObject {
         history.append(PaintTurn(canvas: canvas, poursUsed: poursUsed))
         applyCanvasPour(canvas: &canvas, color: color)
         poursUsed += 1
+        totalPours += 1
         hintText = ""
         saveRun()
         // V3 §2 — the pour committed, so the active lesson's model
@@ -323,6 +329,7 @@ final class PaintEngine: ObservableObject {
         activeLessonID = nil
         canvas = []
         poursUsed = 0
+        totalPours = 0
         pourLimit = level.pourLimit
         hintsUsed = 0
         usedExtraHelp = false
@@ -411,7 +418,8 @@ final class PaintEngine: ObservableObject {
     private func saveRun() {
         let saved = PaintRun(target: level.target, canvas: canvas, poursUsed: poursUsed,
                              pourLimit: pourLimit, hintsUsed: hintsUsed,
-                             usedExtraHelp: usedExtraHelp, history: history)
+                             usedExtraHelp: usedExtraHelp, history: history,
+                             totalPours: totalPours)
         if let data = try? JSONEncoder().encode(saved) {
             defaults.set(data, forKey: saveKey)
         }
@@ -422,13 +430,16 @@ final class PaintEngine: ObservableObject {
     /// Par is the mastery line: 3 stars within par, 2 within the
     /// standard-moves budget, 1 beyond it — or 1 after any hint. Extra
     /// pours (+2) extend the budget and never cap stars by themselves.
-    /// Note: poursUsed == canvas.count always (free undo restores both),
-    /// so at a win poursUsed == par and a clean win is 3 stars; the
-    /// 2-star line is the budget's safety net.
+    /// D5(ii) — the grade is scored on TOTAL taps including undone
+    /// ones, not on the committed canvas: a clean win is 3 stars, a win
+    /// with one corrected mistake is 2, and a win after many corrections
+    /// is 1. That makes par a real goal instead of an identity
+    /// (poursUsed == canvas.count always, so grading poursUsed made
+    /// every clean win 3 stars and the 2-star tier dead code).
     private func earnedStars() -> Int {
         if hintsUsed > 0 { return 1 }
-        if poursUsed <= par { return 3 }
-        if poursUsed <= pourLimit { return 2 }
+        if totalPours <= par { return 3 }
+        if totalPours <= pourLimit { return 2 }
         return 1
     }
 }

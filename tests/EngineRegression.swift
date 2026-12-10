@@ -124,8 +124,12 @@ func utcDate(_ string: String) -> Date {
         // the budget, so the cap could never bind.)
         precondition(legalCanvasPour(canvas: [0, 1]))
         precondition(!legalCanvasPour(canvas: [0, 0, 0, 0, 0, 0]))
-        // Extra moves past par (via free undo/redo) never block a 3-star
-        // win, and +2 pours no longer caps stars by itself.
+        // D5(ii) — extra moves past par (via free undo/redo) now cost
+        // stars: the grade is scored on TOTAL taps including undone
+        // ones. Level 0: par 3, budget 6, +2 lifts it to 8. Over: 3
+        // wrong + undo + 3 wrong + undo + clean solve = 9 total taps
+        // > 8, so the win is 1 star. The level still completes — the
+        // budget is a mastery line, never a block.
         let over = engine(0)
         let overWrong = over.level.supplyColors.first { $0 != over.level.target[0] }!
         for _ in 0..<3 { over.tapSupply(over.level.supplyColors.firstIndex(of: overWrong)!) }
@@ -134,10 +138,11 @@ func utcDate(_ string: String) -> Date {
         for _ in 0..<3 { over.undo() }
         precondition(over.addPours(2) && over.pourLimit == over.level.pourLimit + 2)
         solve(over)
-        precondition(over.won && over.lastStars == 3)
+        precondition(over.won && over.totalPours == 9 && over.lastStars == 1)
         // A full wrong canvas is recoverable by free undo — never a loss.
         // Level 0's budget is 6, so a full canvas is also out of standard
-        // moves; undoing and solving still earns 3 stars.
+        // moves; undoing and solving still wins, at 1 star (6 wrong + 6
+        // undone + 3 solve = 9 total taps > 6).
         let stuck = engine(0)
         let stuckWrong = stuck.level.supplyColors.first { $0 != stuck.level.target[0] }!
         for _ in 0..<canvasCapacity { stuck.tapSupply(stuck.level.supplyColors.firstIndex(of: stuckWrong)!) }
@@ -145,7 +150,18 @@ func utcDate(_ string: String) -> Date {
         for _ in 0..<canvasCapacity { stuck.undo() }
         precondition(stuck.canvas.isEmpty && stuck.poursUsed == 0)
         solve(stuck)
-        precondition(stuck.won && stuck.lastStars == 3)
+        precondition(stuck.won && stuck.totalPours == 9 && stuck.lastStars == 1)
+        // D5(ii) — 2 stars is achievable: one corrected mistake. Level
+        // 0: 1 wrong pour + undo + clean solve = 4 total taps; par 3,
+        // budget 6, so 4 <= 6 is 2 stars. The committed canvas is still
+        // the clean 3-band solve (poursUsed == 3).
+        let twoStar = engine(0)
+        let twoWrong = twoStar.level.supplyColors.first { $0 != twoStar.level.target[0] }!
+        twoStar.tapSupply(twoStar.level.supplyColors.firstIndex(of: twoWrong)!)
+        twoStar.undo()
+        solve(twoStar)
+        precondition(twoStar.won && twoStar.totalPours == 4 && twoStar.poursUsed == 3)
+        precondition(twoStar.lastStars == 2)
         let locked = engine(0)
         locked.setBusy(true)
         locked.tapSupply(0)

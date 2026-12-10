@@ -136,7 +136,7 @@ struct GameView: View {
                     engine.onWin = { [weak winSettlement, weak engine, mode] stars in
                         guard let winSettlement, let engine else { return }
                         let outcome = RetentionStore.shared.settleWin(
-                            mode: mode, stars: stars, poursUsed: engine.poursUsed)
+                            mode: mode, stars: stars, poursUsed: engine.totalPours)
                         winSettlement.lines = outcome.lines
                     }
                     // MATCH 7 — a challenge fail costs 1 heart and breaks
@@ -508,7 +508,10 @@ struct GameView: View {
                             .foregroundColor(.yellow)
                     }
                 }
-                Text("Pours: \(engine.poursUsed) · Par: \(engine.par)")
+                // D5(ii) — the win overlay shows total taps including
+                // undone ones: that is the number the stars were graded
+                // on, so "Pours N · Par N" stays truthful under the rule.
+                Text("Pours: \(engine.totalPours) · Par: \(engine.par)")
                     .foregroundColor(.white.opacity(0.8))
                 // V3 §2/§6 — the completion screen teaches what was
                 // earned and what's next: Gallery count, palette rank,

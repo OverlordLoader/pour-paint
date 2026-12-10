@@ -234,6 +234,23 @@ struct PaintRun: Codable {
     let hintsUsed: Int
     let usedExtraHelp: Bool
     let history: [PaintTurn]
+    /// D5(ii) — total taps including undone ones, for the star grade.
+    /// Defaults to 0 so runs saved before this field existed still
+    /// decode (their grade is lenient on the first restore only; a won
+    /// run is never restored — it is deleted on win).
+    let totalPours: Int
+
+    init(target: [Int], canvas: [PaintCanvasRun], poursUsed: Int, pourLimit: Int,
+         hintsUsed: Int, usedExtraHelp: Bool, history: [PaintTurn], totalPours: Int = 0) {
+        self.target = target
+        self.canvas = canvas
+        self.poursUsed = poursUsed
+        self.pourLimit = pourLimit
+        self.hintsUsed = hintsUsed
+        self.usedExtraHelp = usedExtraHelp
+        self.history = history
+        self.totalPours = totalPours
+    }
 
     func isValid(for level: PaintLevel) -> Bool {
         target == level.target && canvas.unitCount <= canvasCapacity &&
