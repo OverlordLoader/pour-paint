@@ -283,6 +283,15 @@ final class BeakerNode: BoardTubeNode {
         // stack, in the main stage and wherever BeakerNode is used.
         // The magnitudes are the Dec 10 magnitude pass: the old 6%
         // taper / 3% dip / 2% rise measured invisible at normal size.
+        // The sides are quad curves, not straight lines: the control
+        // sits at 0.75×topInset, so the inset at mid-height is
+        // 0.625×topInset (a straight side gives 0.5×). A linear side
+        // tapers the visible column only ~3% at half-fill — the
+        // concept's bands taper ~6% — while the full-fill taper stays
+        // 10% total, so the top corners never pull further from the
+        // glass than the linear mask already did. The Mix Lab clip
+        // keeps straight sides: it already measures ~6.6% at its
+        // fill, so both stages read the same visible taper.
         let maskPath = CGMutablePath()
         let f = liquidFrame
         let topInset = f.width * LiquidNode.taperFraction
@@ -291,9 +300,12 @@ final class BeakerNode: BoardTubeNode {
         maskPath.move(to: CGPoint(x: f.minX, y: f.minY))
         maskPath.addQuadCurve(to: CGPoint(x: f.maxX, y: f.minY),
                               control: CGPoint(x: f.midX, y: f.minY - 2 * dip))
-        maskPath.addLine(to: CGPoint(x: f.maxX - topInset, y: f.maxY + rise))
+        maskPath.addQuadCurve(to: CGPoint(x: f.maxX - topInset, y: f.maxY + rise),
+                              control: CGPoint(x: f.maxX - topInset * 0.75, y: f.midY))
         maskPath.addQuadCurve(to: CGPoint(x: f.minX + topInset, y: f.maxY + rise),
                               control: CGPoint(x: f.midX, y: f.maxY - rise))
+        maskPath.addQuadCurve(to: CGPoint(x: f.minX, y: f.minY),
+                              control: CGPoint(x: f.minX + topInset * 0.75, y: f.midY))
         maskPath.closeSubpath()
         let mask = SKShapeNode(path: maskPath)
         mask.fillColor = .white
