@@ -382,7 +382,14 @@ struct BlendLabView: View {
     // MARK: - Target + history
 
     private var targetColumn: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // Spacing 6, not 8: in the settled win state the column holds
+        // header + 150pt stack + Par + stars + message + 3 history
+        // lines, and the third record wraps to a second line — at
+        // spacing 8 that wrapped line ("the beaker") sat half below
+        // the 375pt fold (ci-48564534657 pixels). Five gaps above the
+        // history × 2pt reclaimed = 10pt, which puts the wrapped
+        // line's bottom ~7pt above the fold at first paint.
+        VStack(alignment: .leading, spacing: 6) {
             Text("TARGET · \(session.fixture.modeLabel.uppercased())")
                 .font(.caption2.bold())
                 .foregroundColor(Color(hex: 0xFFD60A))
@@ -443,9 +450,12 @@ struct BlendLabView: View {
                         // The record reads in full, never ellipsized:
                         // "Swirled → Lime ×2 in the beaker" wraps to a
                         // second line in this 150pt column instead of
-                        // tailing off as "in the b…". The Spacer below
-                        // absorbs the extra line; the ScrollView covers
-                        // the rest.
+                        // tailing off as "in the b…". The wrap adds a
+                        // line, so the column spacing above (6pt) is
+                        // what keeps the wrapped second line above the
+                        // 375pt fold at first paint — the ScrollView
+                        // only covers it by scrolling, which is not
+                        // "reads in full" (ci-48564534657 pixels).
                         Text(line)
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.75))
