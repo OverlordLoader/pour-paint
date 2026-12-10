@@ -276,7 +276,7 @@ final class BeakerNode: BoardTubeNode {
             seam.zPosition = 2
             bandLayer.addChild(seam)
         }
-        let band = LiquidNode.runNode(frame: frame, colorId: colorId, palette: palette,
+        let band = LiquidNode.runNode(frame: frame, colorID: colorId, palette: palette,
                                       finishID: finish.id, isTop: true, scale: scale)
         band.yScale = 0.15
         bandLayer.addChild(band)

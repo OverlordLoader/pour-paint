@@ -1287,7 +1287,7 @@ final class PaintScene: SKScene {
         // 0 → 0.7 → 0 over 0.9s, plus a pop on the target. The glow
         // lands before the confetti, so the artwork — not the particles
         // — is what lights up first.
-        for node in [targetNode, canvasNode] {
+        for node in [targetNode, canvasNode] as [BoardTubeNode] {
             let glow = SKSpriteNode(texture: NodeTextures.glow, color: UIColor(hex: 0xFFD60A),
                                     size: CGSize(width: node.tubeW * 1.4, height: node.tubeH * 1.4))
             glow.colorBlendFactor = 1
