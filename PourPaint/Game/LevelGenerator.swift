@@ -26,8 +26,11 @@ struct SeededRNG: RandomNumberGenerator {
 enum PaintLevelGenerator {
     static let totalLevels = 50
 
-    /// Difficulty ramp: more bands (3->6), bigger color pool (3->8), and the
-    /// pour slack tightens (3->2->1) as levels progress.
+    /// Difficulty ramp: more bands (3->6), bigger color pool (3->10), and the
+    /// pour slack tightens (3->2->1) as levels progress. The pool reaches
+    /// all 10 palette colors at index >= 40 (A2.5): ids 8 (Bubblegum) and
+    /// 9 (Lagoon) can appear in late levels, so the full Pigment Codex
+    /// is completable in real play.
     static func config(for index: Int) -> (bands: Int, colors: Int, slack: Int) {
         let bands: Int
         let colors: Int
@@ -36,7 +39,7 @@ enum PaintLevelGenerator {
         case 10..<20: bands = 4; colors = 4
         case 20..<30: bands = 4; colors = 5
         case 30..<40: bands = 5; colors = 6
-        default:      bands = 6; colors = 8
+        default:      bands = 6; colors = 10
         }
         let slack: Int
         switch index {
@@ -59,7 +62,7 @@ enum PaintLevelGenerator {
     /// MATCH 1 — the Daily Painting: same UTC date -> same level, on every
     /// device. The date seed drives the salt, so the level is deterministic
     /// per date and independent of the ladder. Difficulty cycles across the
-    /// month (pseudo-index 20..<50 -> 4-6 bands, 5-8 colors, slack 1-2).
+    /// month (pseudo-index 20..<50 -> 4-6 bands, 5-10 colors, slack 1-2).
     /// Certified solvable through the same `attempt` path as the ladder.
     static func generateDaily(date: Date) -> PaintLevel {
         let seed = DailyPuzzle.dailySeed(for: date)
@@ -74,7 +77,7 @@ enum PaintLevelGenerator {
 
     /// MATCH 6 — endless levels after level 50. Number is 1-based: endless
     /// #1 is the first level past the ladder. Hardest ladder config
-    /// (6 bands, 8 colors, slack 1), seeded by the endless number so level
+    /// (6 bands, 10 colors, slack 1), seeded by the endless number so level
     /// N is identical on every device. Certified solvable by construction —
     /// the same solution-first + replay-certify path as the ladder.
     static func generateEndless(number: Int) -> PaintLevel {
@@ -108,10 +111,25 @@ enum PaintLevelGenerator {
         }
         let target = solution
 
-        // The supply rack holds exactly the colors the target needs, shuffled
-        // so tube position carries no information.
+        // The supply rack holds the colors the target needs, shuffled
+        // so tube position carries no information. A1.7 — decoy supplies
+        // (index >= 30): append unused colors from the level's pool
+        // until the rack holds 8 tubes (the rack's 4x2 grid cap), then
+        // re-shuffle. The rack stops being the answer key: a tube on the
+        // rack no longer proves its color is in the artwork. The target
+        // — and its certified solution, generated above — are unchanged:
+        // decoys are never poured by the solution, so the 50
+        // deterministic solutions still exist.
         var supply = Array(Set(target)).sorted()
         supply.shuffle(using: &rng)
+        if index >= 30 {
+            let decoys = Array(0..<colorCount).filter { !supply.contains($0) }
+                .shuffled(using: &rng)
+            for color in decoys where supply.count < 8 {
+                supply.append(color)
+            }
+            supply.shuffle(using: &rng)
+        }
 
         let par = target.count
         let pourLimit = par + slack

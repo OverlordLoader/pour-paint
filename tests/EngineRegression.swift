@@ -63,7 +63,17 @@ func utcDate(_ string: String) -> Date {
             let e = engine(index)
             let level = e.level
             precondition(level.target.count <= canvasCapacity)
-            precondition(Set(level.supplyColors) == Set(level.target))
+            // A1.7 — decoys (index >= 30): the rack is a SUPERSET of the
+            // target, capped at 8 tubes; below 30 it is exactly the
+            // target's colors. Either way every target color is on the
+            // rack and no tube is duplicated.
+            if index < 30 {
+                precondition(Set(level.supplyColors) == Set(level.target))
+            } else {
+                precondition(Set(level.target).isSubset(of: Set(level.supplyColors)))
+                precondition(level.supplyColors.count <= 8)
+                precondition(Set(level.supplyColors).count == level.supplyColors.count)
+            }
             e.tapSupply(-1)
             precondition(e.canvas.isEmpty)
             e.tapSupply(level.supplyColors.firstIndex(of: level.target[0])!)
@@ -210,7 +220,13 @@ func utcDate(_ string: String) -> Date {
         precondition(DailyPuzzle.dailySeed(for: dec8) == 20261208)
         precondition(DailyPuzzle.dailySeed(for: dec8) != DailyPuzzle.dailySeed(for: utcDate("2026-12-09")))
         precondition((4...6).contains(dailyA.target.count))
-        precondition(Set(dailyA.supplyColors) == Set(dailyA.target))
+        // A1.7 — the daily pseudo-index (20..<50) can be >= 30, so a
+        // daily rack may carry decoys too: target ⊆ supply, never the
+        // reverse assumption. (Dec 8, 2026's pseudo-index is 28, so
+        // this daily happens to be exact — the subset check covers
+        // both cases.)
+        precondition(Set(dailyA.target).isSubset(of: Set(dailyA.supplyColors)))
+        precondition(dailyA.supplyColors.count <= 8)
         precondition(dailyA.pourLimit == dailyA.par + 1 || dailyA.pourLimit == dailyA.par + 2)
         // A daily win never touches the ladder's stars or unlocks.
         let dailyEngine = retentionEngine(mode: .daily(date: dec8))
@@ -841,6 +857,15 @@ func utcDate(_ string: String) -> Date {
         }
         let storeXReloaded = RetentionStore(fileURL: storeXURL)
         precondition(storeXReloaded.codexFoundCount == storeX.codexFoundCount)
+
+        // A2.5 — the full Codex is completable in real play: the union
+        // of all 50 ladder targets covers all 10 palette ids (0–9).
+        // Late levels draw from a 10-color pool (config colors = 10 for
+        // index >= 40), so Bubblegum (8) and Lagoon (9) can appear; the
+        // union check proves they do, not just that they could.
+        let allLadderColors = (0..<50).flatMap { PaintLevelGenerator.generate(index: $0).target }
+        precondition(Set(allLadderColors) == Set(0..<10))
+        precondition(allLadderColors.contains(8) && allLadderColors.contains(9))
 
         // Themed sets (MATCH 15): Sunset 1-17, Ocean 18-34, Galaxy 35-50.
         precondition(ThemedSet.set(for: 0) == 0 && ThemedSet.set(for: 16) == 0)
