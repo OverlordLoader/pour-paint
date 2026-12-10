@@ -310,9 +310,21 @@ struct BlendLabView: View {
 
     var body: some View {
         ZStack {
-            // Skinned with the main-stage material system: the equipped
-            // background, not the flat dark Mix Lab fill.
-            RetentionBackground(background: retention.equippedBackground)
+            // The Mix Lab is the same game, not a dark flat screen:
+            // the delivered studio backdrop (same art as the main
+            // stage), with a mild scrim so small white text stays
+            // legible over the light pool. Falls back to the equipped
+            // background if the art is missing.
+            if UIImage(named: "backdrop-studio") != nil {
+                Image("backdrop-studio")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                Color.black.opacity(0.18)
+                    .ignoresSafeArea()
+            } else {
+                RetentionBackground(background: retention.equippedBackground)
+            }
             // ScrollView is a safety net, not the layout: the compressed
             // columns fit the 375pt landscape height at first paint, and
             // the win state's taller target column still reaches its
@@ -485,15 +497,24 @@ struct BlendLabView: View {
         let width: CGFloat
         let height: CGFloat
         var showSurface: Bool = true
-        var colorForID: (Int) -> Color = { Palette.color(id: $0).swiftUIColor }
+        /// Wet-paint ramp per run id (highlight/body/shadow), so the
+        /// settled bands read as lit liquid, not flat swatches.
+        /// Defaults to the authored palette triple; custom blends (-1)
+        /// pass their mixed ramp.
+        var rampForID: (Int) -> (highlight: Color, body: Color, shadow: Color) = {
+            let c = Palette.color(id: $0)
+            return (Color(hex: c.highlightHex), Color(hex: c.hex), Color(hex: c.shadowHex))
+        }
 
         var body: some View {
             let filledH = unitHeight * CGFloat(runs.unitCount)
             return ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
                     ForEach(Array(runs.enumerated().reversed()), id: \.offset) { _, run in
+                        let ramp = rampForID(run.colorID)
                         Rectangle()
-                            .fill(colorForID(run.colorID))
+                            .fill(LinearGradient(colors: [ramp.highlight, ramp.body, ramp.shadow],
+                                                 startPoint: .top, endPoint: .bottom))
                             .frame(height: unitHeight * CGFloat(run.units))
                     }
                     if filledH < height {
@@ -585,7 +606,12 @@ struct BlendLabView: View {
         let dispW = min(width, height * artSize.width / artSize.height)
         let dispH = min(height, width * artSize.height / artSize.width)
         let liquidW = useGlass ? dispW * interior.width : width
-        let liquidH = useGlass ? dispH * interior.height : height
+        // The glass rim is an ellipse: its front edge sits below the
+        // interior top (measured at the rim's centre). Inset the
+        // liquid's top by the rim drop + margin, so a full beaker never
+        // pokes its square corners above the rim curve.
+        let topInset = useGlass ? dispH * 0.03 : 0
+        let liquidH = (useGlass ? dispH * interior.height : height) - topInset
         let bottomPad = useGlass ? (height - dispH) / 2 + dispH * interior.minY : 0
         let unitH = liquidH / CGFloat(max(capacity, 1))
         let mixtureUnits = mixture.reduce(0) { $0 + $1.units }
@@ -618,10 +644,14 @@ struct BlendLabView: View {
                         mixtureLobes(mixture: mixture, unitH: unitH, width: liquidW)
                             .frame(height: unitH * CGFloat(mixtureUnits))
                     }
-                    // Blended cup result: uniform fill.
+                    // Blended cup result: a uniform fill of the blend
+                    // color — but as wet paint (the pigment ramp), not a
+                    // flat swatch.
                     if let blended {
+                        let ramp = pigmentRamp(for: blended.colorID)
                         Rectangle()
-                            .fill(blended.colorID == -1 ? customBlendColor() : Palette.color(id: blended.colorID).swiftUIColor)
+                            .fill(LinearGradient(colors: [ramp.highlight, ramp.body, ramp.shadow],
+                                                 startPoint: .top, endPoint: .bottom))
                             .frame(height: unitH * CGFloat(blended.units))
                     }
                     // Settled bands: the shared run column (one fill per
@@ -631,8 +661,7 @@ struct BlendLabView: View {
                     RunLiquidColumnView(runs: settled, unitHeight: unitH, width: liquidW,
                                         height: unitH * CGFloat(settled.unitCount),
                                         showSurface: false,
-                                        colorForID: { $0 == -1 ? customBlendColor()
-                                            : Palette.color(id: $0).swiftUIColor })
+                                        rampForID: { pigmentRamp(for: $0) })
                 }
                 // One free top meniscus + one column gloss stripe over
                 // the liquid, at the real column top. The stripe is a
@@ -653,7 +682,7 @@ struct BlendLabView: View {
             }
             .frame(width: liquidW, height: liquidH)
             .padding(.bottom, bottomPad)
-            .clipShape(RoundedRectangle(cornerRadius: useGlass ? 8 : 12))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
             // Fallback vessel only: the procedural foreground glass —
             // mouth rim, left highlight, curved floor, warm bottom
             // reflection, unit ticks. The delivered glass bakes all of
@@ -789,6 +818,27 @@ struct BlendLabView: View {
         }
         guard total > 0 else { return .gray }
         return Color(red: r / total / 255, green: g / total / 255, blue: b / total / 255)
+    }
+
+    /// Pigment ramp for a color id: the authored highlight/body/shadow
+    /// triple for a palette color; a custom blend (-1) derives the same
+    /// ramp from its mixed hex, so blended paint is wet paint too.
+    private func pigmentRamp(for colorID: Int) -> (highlight: Color, body: Color, shadow: Color) {
+        if colorID == -1 {
+            let ramp = Palette.rampHexes(bodyHex: customBlendHex())
+            return (Color(hex: ramp.highlight), Color(hex: ramp.body), Color(hex: ramp.shadow))
+        }
+        let c = Palette.color(id: colorID)
+        return (Color(hex: c.highlightHex), Color(hex: c.hex), Color(hex: c.shadowHex))
+    }
+
+    /// Unit-weighted mean hex of the custom blend's ingredients — the
+    /// same bag customBlendColor() averages, as a hex for the ramp.
+    private func customBlendHex() -> UInt32 {
+        let ingredients = session.customIngredients.isEmpty
+            ? (session.state.cup.isEmpty ? session.state.canvasMixture : session.state.cup)
+            : session.customIngredients
+        return meanHex(of: ingredients) ?? 0x808080
     }
 
     // MARK: - Supplies + controls

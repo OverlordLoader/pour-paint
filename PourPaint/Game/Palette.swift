@@ -102,6 +102,20 @@ enum Palette {
     static func symbol(id: Int) -> String {
         color(id: id).symbol
     }
+
+    /// Pigment ramp for an arbitrary body hex (custom blends): the same
+    /// additive lightened (+0.38) / darkened (-0.30) the authored
+    /// triples use, per channel, clamped and rounded.
+    static func rampHexes(bodyHex: UInt32) -> (highlight: UInt32, body: UInt32, shadow: UInt32) {
+        func shifted(_ channel: UInt32, _ amount: Double) -> UInt32 {
+            let v = min(max(Double(channel) / 255.0 + amount, 0), 1) * 255.0
+            return UInt32(v.rounded())
+        }
+        let r = (bodyHex >> 16) & 0xFF, g = (bodyHex >> 8) & 0xFF, b = bodyHex & 0xFF
+        let hi = (shifted(r, 0.38) << 16) | (shifted(g, 0.38) << 8) | shifted(b, 0.38)
+        let lo = (shifted(r, -0.30) << 16) | (shifted(g, -0.30) << 8) | shifted(b, -0.30)
+        return (hi, bodyHex, lo)
+    }
 }
 
 // MARK: - Studio tokens (V2 spec §2.1)
