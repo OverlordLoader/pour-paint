@@ -177,8 +177,15 @@ enum BatchOne {
         let row = total / 6
         // Band j (0 = bottom) starts row (5 - j) from the top.
         let bandTop = top + CGFloat(5 - (band % 6)) * row
-        return CGRect(x: 88 / 1024, y: (1024 - (bandTop + row)) / 1024,
-                      width: (936 - 88) / 1024, height: row / 1024)
+        // NOTE: the x/width divisions MUST be floating-point literals
+        // (88.0 / 1024.0): bare `88 / 1024` is integer division in Swift
+        // and evaluates to 0, which zeroed the whole liquid column —
+        // the target card and beaker rendered empty while every
+        // self-consistent regression check still passed (they compared
+        // the same zero against itself). The y/height terms are safe
+        // because bandTop/row are already CGFloat.
+        return CGRect(x: 88.0 / 1024.0, y: (1024.0 - (bandTop + row)) / 1024.0,
+                      width: (936.0 - 88.0) / 1024.0, height: row / 1024.0)
     }
 
     /// Target-card interior, in card-unit coords (0...1, origin
@@ -186,8 +193,10 @@ enum BatchOne {
     /// liquid column (LiquidNode) fills this rect; the six fixed rows
     /// above are the same area split per band.
     static func targetInteriorRect() -> CGRect {
-        CGRect(x: 88 / 1024, y: (1024 - 872) / 1024,
-               width: (936 - 88) / 1024, height: (872 - 135) / 1024)
+        // Floating-point literals throughout: bare `88 / 1024` is
+        // integer division (= 0) and zeroed the liquid column.
+        CGRect(x: 88.0 / 1024.0, y: (1024.0 - 872.0) / 1024.0,
+               width: (936.0 - 88.0) / 1024.0, height: (872.0 - 135.0) / 1024.0)
     }
 
     /// Beaker interior, in sprite-unit coords (0...1, origin
@@ -197,8 +206,10 @@ enum BatchOne {
     /// because the glass sprite is letterboxed to its true 2:3 aspect
     /// inside a wider layout box (A2.2).
     static func beakerInteriorRect() -> CGRect {
-        CGRect(x: 78 / 512, y: (768 - 662) / 768,
-               width: (434 - 78) / 512, height: (662 - 130) / 768)
+        // Floating-point literals throughout: bare `78 / 512` is
+        // integer division (= 0) and zeroed the liquid column.
+        CGRect(x: 78.0 / 512.0, y: (768.0 - 662.0) / 768.0,
+               width: (434.0 - 78.0) / 512.0, height: (662.0 - 130.0) / 768.0)
     }
 
     /// Vertical extent of the liquid occupying `units` of `capacity` —

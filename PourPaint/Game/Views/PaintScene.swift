@@ -1483,10 +1483,26 @@ final class PaintScene: SKScene {
                               - BatchOne.targetContiguousRect(band: j + 1).minY) < 1e-9,
                           "Target rows share boundaries")
             }
-            try check(abs(BatchOne.targetContiguousRect(band: 0).minX - 88 / 1024) < 1e-9,
+            try check(abs(BatchOne.targetContiguousRect(band: 0).minX - 88.0 / 1024.0) < 1e-9,
                       "Target rows span the full card width")
-            try check(abs(BatchOne.targetContiguousRect(band: 0).width - (936 - 88) / 1024) < 1e-9,
+            try check(abs(BatchOne.targetContiguousRect(band: 0).width - (936.0 - 88.0) / 1024.0) < 1e-9,
                       "Target rows span the full card width")
+            // Absolute non-degeneracy: the integer-division bug zeroed
+            // both interior rects while every relative check above still
+            // passed (0 == 0). These pin the real fractions, so a
+            // zeroed rect can never pass again.
+            let beakerInterior = BatchOne.beakerInteriorRect()
+            try check(beakerInterior.width > 0.5 && beakerInterior.height > 0.5,
+                      "Beaker interior is non-degenerate")
+            try check(abs(beakerInterior.minX - 78.0 / 512.0) < 1e-9
+                      && abs(beakerInterior.minY - (768.0 - 662.0) / 768.0) < 1e-9,
+                      "Beaker interior sits at the measured offset")
+            let targetInterior = BatchOne.targetInteriorRect()
+            try check(targetInterior.width > 0.5 && targetInterior.height > 0.5,
+                      "Target interior is non-degenerate")
+            try check(abs(targetInterior.minX - 88.0 / 1024.0) < 1e-9
+                      && abs(targetInterior.minY - (1024.0 - 872.0) / 1024.0) < 1e-9,
+                      "Target interior sits at the measured offset")
             let first = engine.level.target[0]
             engine.tapSupply(engine.level.supplyColors.firstIndex(of: first)!)
             try check(engine.busy, "Pour locks input during animation")
