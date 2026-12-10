@@ -18,16 +18,8 @@ import UIKit
 enum LiquidNode {
     /// Collapse adjacent equal colors into runs: [(colorID, units)].
     /// The empty canvas has no runs; a single unit is a run of one.
-    static func runs(for bands: [Int]) -> [(colorID: Int, units: Int)] {
-        var out: [(colorID: Int, units: Int)] = []
-        for color in bands {
-            if let last = out.last, last.colorID == color {
-                out[out.count - 1].units += 1
-            } else {
-                out.append((colorID: color, units: 1))
-            }
-        }
-        return out
+    static func runs(for bands: [Int]) -> [PaintCanvasRun] {
+        canvasRuns(for: bands)
     }
 
     /// Build a whole static column: run rects + seams + meniscus +

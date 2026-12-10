@@ -122,6 +122,71 @@ func correctPrefixLength(canvas: [Int], target: [Int]) -> Int {
     return n
 }
 
+// MARK: - Run-length canvas (D6: one shared canvas type)
+//
+// The ladder engine and the Mix Lab puzzle both hold a canvas of settled
+// units, bottom -> top — but the ladder kept them expanded ([Int]) while
+// Mix Lab's 12-unit canvas wraps a 6-row band rect (`band % 6`). The
+// run-length form is the shared type: one run per contiguous colour,
+// so a 2-unit band is one run of 2, and the renderers (SpriteKit
+// LiquidNode and the SwiftUI run column) draw one fill per run instead
+// of one pill per unit. The [Int] overloads above stay for the level
+// generator's certify path, which enumerates expanded solutions.
+
+/// One contiguous run of settled units: `units` of `colorID`, bottom ->
+/// top. `colorID` -1 is the Mix Lab Custom blend marker (never matches
+/// a target).
+struct PaintCanvasRun: Equatable, Codable {
+    var colorID: Int
+    var units: Int
+
+    var expanded: [Int] { Array(repeating: colorID, count: units) }
+}
+
+extension Array where Element == PaintCanvasRun {
+    /// The expanded unit sequence, bottom -> top.
+    var expanded: [Int] { flatMap { $0.expanded } }
+    /// Total settled units (runs, not runs count).
+    var unitCount: Int { reduce(0) { $0 + $1.units } }
+}
+
+/// Collapse an expanded unit sequence into runs: adjacent equal colors
+/// merge into one run. The inverse of `expanded`.
+func canvasRuns(for colors: [Int]) -> [PaintCanvasRun] {
+    var runs: [PaintCanvasRun] = []
+    for color in colors {
+        if runs.last?.colorID == color {
+            runs[runs.count - 1].units += 1
+        } else {
+            runs.append(PaintCanvasRun(colorID: color, units: 1))
+        }
+    }
+    return runs
+}
+
+/// Run-length overloads: same rules as the [Int] versions, evaluated on
+/// the expanded units so there is exactly one rule, not two.
+func legalCanvasPour(canvas: [PaintCanvasRun]) -> Bool {
+    canvas.unitCount < canvasCapacity
+}
+
+func applyCanvasPour(canvas: inout [PaintCanvasRun], color: Int, units: Int = 1) {
+    guard units > 0 else { return }
+    if canvas.last?.colorID == color {
+        canvas[canvas.count - 1].units += units
+    } else {
+        canvas.append(PaintCanvasRun(colorID: color, units: units))
+    }
+}
+
+func canvasMatches(_ canvas: [PaintCanvasRun], target: [Int]) -> Bool {
+    canvas.expanded == target
+}
+
+func correctPrefixLength(canvas: [PaintCanvasRun], target: [Int]) -> Int {
+    correctPrefixLength(canvas: canvas.expanded, target: target)
+}
+
 /// One encoded record keeps inventory and delivery IDs consistent on relaunch.
 struct PaintPurchaseLedger: Codable {
     var refills = 0
@@ -157,13 +222,13 @@ struct PaintPurchaseLedger: Codable {
 }
 
 struct PaintTurn: Codable {
-    let canvas: [Int]
+    let canvas: [PaintCanvasRun]
     let poursUsed: Int
 }
 
 struct PaintRun: Codable {
     let target: [Int]
-    let canvas: [Int]
+    let canvas: [PaintCanvasRun]
     let poursUsed: Int
     let pourLimit: Int
     let hintsUsed: Int
@@ -171,13 +236,13 @@ struct PaintRun: Codable {
     let history: [PaintTurn]
 
     func isValid(for level: PaintLevel) -> Bool {
-        target == level.target && canvas.count <= canvasCapacity &&
-        canvas.allSatisfy { level.supplyColors.contains($0) } &&
-        poursUsed == canvas.count && pourLimit >= level.pourLimit &&
+        target == level.target && canvas.unitCount <= canvasCapacity &&
+        canvas.expanded.allSatisfy { level.supplyColors.contains($0) } &&
+        poursUsed == canvas.unitCount && pourLimit >= level.pourLimit &&
         hintsUsed >= 0 &&
         (pourLimit == level.pourLimit || usedExtraHelp) &&
-        history.count == canvas.count && history.enumerated().allSatisfy { i, turn in
-            turn.canvas == Array(canvas.prefix(i)) && turn.poursUsed == i
+        history.count == canvas.unitCount && history.enumerated().allSatisfy { i, turn in
+            turn.canvas.expanded == Array(canvas.expanded.prefix(i)) && turn.poursUsed == i
         }
     }
 }

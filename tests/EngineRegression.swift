@@ -55,7 +55,7 @@ func utcDate(_ string: String) -> Date {
             return e
         }
         func solve(_ e: PaintEngine) {
-            for color in e.level.target.dropFirst(e.canvas.count) {
+            for color in e.level.target.dropFirst(e.canvasUnitCount) {
                 e.tapSupply(e.level.supplyColors.firstIndex(of: color)!)
             }
         }
@@ -93,7 +93,7 @@ func utcDate(_ string: String) -> Date {
         let full = engine(49)
         let wrong = full.level.supplyColors.first { $0 != full.level.target[0] }!
         for _ in 0..<canvasCapacity { full.tapSupply(full.level.supplyColors.firstIndex(of: wrong)!) }
-        precondition(!full.won && full.canvas.count == canvasCapacity)
+        precondition(!full.won && full.canvasUnitCount == canvasCapacity)
         let before = full.poursUsed
         full.tapSupply(0)
         precondition(full.poursUsed == before)
@@ -131,7 +131,7 @@ func utcDate(_ string: String) -> Date {
         let stuck = engine(0)
         let stuckWrong = stuck.level.supplyColors.first { $0 != stuck.level.target[0] }!
         for _ in 0..<canvasCapacity { stuck.tapSupply(stuck.level.supplyColors.firstIndex(of: stuckWrong)!) }
-        precondition(!stuck.won && stuck.canvas.count == canvasCapacity && stuck.outOfPours)
+        precondition(!stuck.won && stuck.canvasUnitCount == canvasCapacity && stuck.outOfPours)
         for _ in 0..<canvasCapacity { stuck.undo() }
         precondition(stuck.canvas.isEmpty && stuck.poursUsed == 0)
         solve(stuck)
@@ -359,7 +359,7 @@ func utcDate(_ string: String) -> Date {
             challenge.tapSupply(challenge.level.supplyColors.firstIndex(of: wrong14)!)
         }
         precondition(challenge.challengeFailed && !challenge.won)
-        precondition(challenge.canvas.count == canvasCapacity)
+        precondition(challenge.canvasUnitCount == canvasCapacity)
         let failedPours = challenge.poursUsed
         challenge.tapSupply(0)
         precondition(challenge.poursUsed == failedPours)
@@ -507,7 +507,7 @@ func utcDate(_ string: String) -> Date {
         for _ in 0..<(canvasCapacity - 2) {
             stuckE.tapSupply(stuckE.level.supplyColors.firstIndex(of: sWrong2)!)
         }
-        precondition(stuckE.canvas.count == canvasCapacity)
+        precondition(stuckE.canvasUnitCount == canvasCapacity)
         precondition(stuckE.stuckReason == "This layer differs from the target. Undo or keep exploring.")
 
         // MATCH 12 — per-attempt booster allowances: 2 hints, 1 +2;
@@ -715,9 +715,9 @@ func utcDate(_ string: String) -> Date {
         precondition(routeB.pourSupply(1, dose: 2, toCup: true))
         precondition(routeB.pourSupply(0, dose: 2, toCup: true))
         precondition(routeA.state.key() == routeB.state.key())
-        let histA = PourHistory(committed: routeA.state.canvas,
+        let histA = PourHistory(committed: routeA.state.canvas.expanded,
                                 target: routeA.fixture.target, pours: routeA.state.actions)
-        let histB = PourHistory(committed: routeB.state.canvas,
+        let histB = PourHistory(committed: routeB.state.canvas.expanded,
                                 target: routeB.fixture.target, pours: routeB.state.actions)
         precondition(histA == histB)
         // The solver is pure: enumerating successors never mutates the

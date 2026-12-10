@@ -135,7 +135,7 @@ struct BlendPuzzleState: Equatable {
     var supplies: [Ingredient] // remaining, same order as fixture.supplies
     var cup: [Ingredient] = [] // unswirled ingredients in the mixing cup
     var cupBlended: Ingredient? // swirled result waiting in the cup
-    var canvas: [Int] = [] // settled units, bottom -> top
+    var canvas: [PaintCanvasRun] = [] // settled runs, bottom -> top
     var canvasMixture: [Ingredient] = [] // unswirled ingredients in the working beaker
     var customBlend: Bool = false // last swirl made an unsupported Custom blend
     var actions: Int = 0
@@ -146,7 +146,7 @@ struct BlendPuzzleState: Equatable {
         supplies.reduce(0) { $0 + $1.units }
             + cup.reduce(0) { $0 + $1.units }
             + (cupBlended?.units ?? 0)
-            + canvas.count
+            + canvas.unitCount
             + canvasMixture.reduce(0) { $0 + $1.units }
     }
 
@@ -165,7 +165,7 @@ struct BlendPuzzleState: Equatable {
         let blend = cupBlended.map { "\($0.colorID):\($0.units)" } ?? "-"
         let mix = canvasMixture.sorted { $0.colorID < $1.colorID }
             .map { "\($0.colorID):\($0.units)" }.joined(separator: ",")
-        return "\(sup)|\(cupKey)|\(blend)|\(canvas.map { String($0) }.joined())|\(mix)"
+        return "\(sup)|\(cupKey)|\(blend)|\(canvas.expanded.map { String($0) }.joined())|\(mix)"
     }
 }
 
@@ -188,7 +188,7 @@ struct BlendPuzzle {
         self.state = BlendPuzzleState(supplies: fixture.supplies)
     }
 
-    var won: Bool { state.canvas == fixture.target }
+    var won: Bool { state.canvas.expanded == fixture.target }
     var canUndo: Bool { !history.isEmpty }
 
     // MARK: - Actions (each counts as one action, regardless of dose)
@@ -211,15 +211,15 @@ struct BlendPuzzle {
             state.supplies[index].units -= dose
             addIngredient(&state.cup, colorID: colorID, units: dose)
         } else if fixture.mode == .blend {
-            guard state.canvas.count + state.mixtureUnits + dose <= fixture.canvasCapacity else { return false }
+            guard state.canvas.unitCount + state.mixtureUnits + dose <= fixture.canvasCapacity else { return false }
             snapshot()
             state.supplies[index].units -= dose
             addIngredient(&state.canvasMixture, colorID: colorID, units: dose)
         } else {
-            guard state.canvas.count + dose <= fixture.canvasCapacity else { return false }
+            guard state.canvas.unitCount + dose <= fixture.canvasCapacity else { return false }
             snapshot()
             state.supplies[index].units -= dose
-            for _ in 0..<dose { state.canvas.append(colorID) }
+            applyCanvasPour(canvas: &state.canvas, color: colorID, units: dose)
         }
         state.actions += 1
         return true
@@ -231,10 +231,10 @@ struct BlendPuzzle {
     mutating func pourCupToCanvas(dose: Int) -> Bool {
         guard let blended = state.cupBlended, dose > 0,
               fixture.doses.contains(dose) || dose == blended.units,
-              state.canvas.count + dose <= fixture.canvasCapacity,
+              state.canvas.unitCount + dose <= fixture.canvasCapacity,
               dose <= blended.units else { return false }
         snapshot()
-        for _ in 0..<dose { state.canvas.append(blended.colorID) }
+        applyCanvasPour(canvas: &state.canvas, color: blended.colorID, units: dose)
         if dose == blended.units {
             state.cupBlended = nil
         } else {
@@ -275,9 +275,9 @@ struct BlendPuzzle {
         let result = resolveSwirl(ingredients: state.canvasMixture)
         switch result {
         case .blended(let colorID, let units):
-            for _ in 0..<units { state.canvas.append(colorID) }
+            applyCanvasPour(canvas: &state.canvas, color: colorID, units: units)
         case .custom(let units):
-            for _ in 0..<units { state.canvas.append(-1) }
+            applyCanvasPour(canvas: &state.canvas, color: -1, units: units)
             state.customBlend = true
         case .nothing:
             break
@@ -382,8 +382,8 @@ enum BlendSolver {
         // recipe ingredient into the working-beaker mixture (blend mode).
         for (i, _) in fixture.supplies.enumerated() where state.supplies[i].units > 0 {
             let colorID = fixture.supplies[i].colorID
-            let isNextTarget = state.canvas.count < fixture.target.count
-                && fixture.target[state.canvas.count] == colorID
+            let isNextTarget = state.canvas.unitCount < fixture.target.count
+                && fixture.target[state.canvas.unitCount] == colorID
             let isBlendIngredient = fixture.mode == .blend
                 && BlendRecipes.table.contains(where: { recipe in
                     recipe.inputs.contains { $0.colorID == colorID }

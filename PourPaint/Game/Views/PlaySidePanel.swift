@@ -126,7 +126,7 @@ struct PlaySidePanel: View {
                 Text("Standard pours used — keep pouring, or Undo.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.75))
-            } else if engine.canvas.count == canvasCapacity {
+            } else if engine.canvasUnitCount == canvasCapacity {
                 Text("Canvas full — Undo to correct a band.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.75))
@@ -536,7 +536,7 @@ enum BlobbiMood {
 func blobbiMood(for engine: PaintEngine) -> BlobbiMood {
     if engine.won { return .celebrating }
     let matched = correctPrefixLength(canvas: engine.canvas, target: engine.level.target)
-    if matched < engine.canvas.count { return .confused }
+    if matched < engine.canvasUnitCount { return .confused }
     if engine.busy { return .curious }
     if engine.poursLeft <= 1 { return .nervous }
     return .cheering
@@ -662,7 +662,7 @@ struct BlobbiSheet: View {
         switch mood {
         case .celebrating: return "You did it! Blobbi is doing a little happy dance."
         case .nervous: return "Almost out of standard pours — Blobbi is holding its breath. Keep pouring, or Undo."
-        case .cheering: return "Blobbi is cheering you on — \(engine.canvas.count) of \(engine.level.target.count) bands in."
+        case .cheering: return "Blobbi is cheering you on — \(engine.canvasUnitCount) of \(engine.level.target.count) bands in."
         case .curious: return "Blobbi is watching the pour — what color comes next?"
         case .confused: return "That band doesn't match the target — Undo to fix it, or keep going."
         }
@@ -680,7 +680,7 @@ struct BlobbiSheet: View {
                         .font(.headline)
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
-                    Text("\(engine.displayTitle) · \(engine.canvas.count)/\(engine.level.target.count) bands · \(engine.poursUsed) pours · Par \(engine.par)")
+                    Text("\(engine.displayTitle) · \(engine.canvasUnitCount)/\(engine.level.target.count) bands · \(engine.poursUsed) pours · Par \(engine.par)")
                         .font(.subheadline)
                         .foregroundColor(.white.opacity(0.75))
                         .multilineTextAlignment(.center)

@@ -129,7 +129,7 @@ final class PaintScene: SKScene {
         guard let engine, smokePourStepsRemaining > 0, !engine.won, !engine.busy else { return }
         smokePourStepsRemaining -= 1
         if smokePourStepsRemaining == 0, smokeHoldPour { holdNextPour = true }
-        let next = engine.level.target[min(engine.canvas.count, engine.level.target.count - 1)]
+        let next = engine.level.target[min(engine.canvasUnitCount, engine.level.target.count - 1)]
         if let i = engine.level.supplyColors.firstIndex(of: next) {
             engine.tapSupply(i)
         }
@@ -155,7 +155,7 @@ final class PaintScene: SKScene {
         buildBackground()
         buildBoard()
         if let engine {
-            visualCanvas = engine.canvas
+            visualCanvas = engine.canvasColors
             renderAll()
         }
         if !reduceMotion { startAmbientBubbles() }
@@ -591,7 +591,7 @@ final class PaintScene: SKScene {
             case .levelWon: SoundManager.shared.play(.win); Haptics.win()
             default: break
             }
-            if let engine { visualCanvas = engine.canvas }
+            if let engine { visualCanvas = engine.canvasColors }
             renderAll()
             if case .levelWon = event { engine?.celebrationFinished() }
             engine?.setBusy(false)
@@ -612,7 +612,7 @@ final class PaintScene: SKScene {
         case .illegal:
             animateIllegal { self.done() }
         case .stateRestored:
-            if let engine { visualCanvas = engine.canvas }
+            if let engine { visualCanvas = engine.canvasColors }
             renderAll()
             done()
         case .hintRevealed(let color):
@@ -675,7 +675,7 @@ final class PaintScene: SKScene {
         // history is retained during the pour and flips only at the
         // feed-end presentation commit, with the displayed counts.
         let beforeCount = visualCanvas.count
-        let afterCanvas = engine.canvas
+        let afterCanvas = engine.canvasColors
         // The beaker caption is removed as the bottle lifts (V3 §3).
         (canvasNode as? BeakerNode)?.setCaption(nil)
 
@@ -1079,7 +1079,7 @@ final class PaintScene: SKScene {
             .wait(forDuration: 0.16 + 0.36 + 0.14),
             .run { [weak self] in
                 guard let self else { return }
-                self.visualCanvas = engine.canvas
+                self.visualCanvas = engine.canvasColors
                 self.canvasNode.render(self.visualCanvas, palette: self.palette)
                 self.canvasNode.popTop()
                 self.burst(at: end, colors: [colorSK, .white], count: 14,
@@ -1188,7 +1188,7 @@ final class PaintScene: SKScene {
             return [Double(point.x), Double(point.y)]
         }
         let values: [String: Any] = ["level": engine.levelNumber, "target": engine.level.target,
-            "canvas": engine.canvas, "supply": engine.level.supplyColors,
+            "canvas": engine.canvasColors, "supply": engine.level.supplyColors,
             "centers": centers, "busy": engine.busy, "won": engine.won]
         guard let data = try? JSONSerialization.data(withJSONObject: values),
               let result = String(data: data, encoding: .utf8) else { return "{}" }
@@ -1252,9 +1252,9 @@ final class PaintScene: SKScene {
             engine.tapSupply(engine.level.supplyColors.firstIndex(of: first)!)
             try check(engine.busy, "Pour locks input during animation")
             engine.tapSupply(0)
-            try check(engine.canvas.count == 1, "Rapid second tap does not pour")
+            try check(engine.canvasUnitCount == 1, "Rapid second tap does not pour")
             try await settle()
-            try check(visualCanvas == engine.canvas, "Animated canvas matches rules")
+            try check(visualCanvas == engine.canvasColors, "Animated canvas matches rules")
             engine.undo()
             try await settle()
             try check(visualCanvas.isEmpty && engine.canUndo == false, "Undo redraws empty canvas")
@@ -1266,7 +1266,7 @@ final class PaintScene: SKScene {
             try check(engine.hintText.contains("Undo"), "Wrong-band hint explains undo")
             let oldSize = size
             size = CGSize(width: 320, height: 480)
-            try check(engine.canvas == [wrong] && visualCanvas == [wrong], "Resize preserves canvas")
+            try check(engine.canvasColors == [wrong] && visualCanvas == [wrong], "Resize preserves canvas")
             try check(canvasNode.position.y + canvasNode.tubeH + 26 < size.height - 50,
                       "Small-screen board clears header")
             try check(supplyNodes.count == engine.level.supplyColors.count, "Resize does not duplicate tubes")

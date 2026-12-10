@@ -13,7 +13,13 @@ enum PaintEvent {
 }
 
 final class PaintEngine: ObservableObject {
-    @Published private(set) var canvas: [Int] = []
+    /// Settled canvas as run-length runs (D6 shared type): one run per
+    /// contiguous colour. `canvasColors` is the expanded unit sequence
+    /// for the scene, the HUD and the UI probe; `canvasUnitCount` is
+    /// the settled unit count (never the run count).
+    @Published private(set) var canvas: [PaintCanvasRun] = []
+    var canvasColors: [Int] { canvas.expanded }
+    var canvasUnitCount: Int { canvas.unitCount }
     @Published private(set) var poursUsed = 0
     @Published private(set) var pourLimit: Int
     @Published private(set) var hintsUsed = 0
@@ -67,7 +73,7 @@ final class PaintEngine: ObservableObject {
 
     /// Committed bands/pours for display: the in-flight pour is not
     /// counted until it lands.
-    var displayedBands: Int { max(0, canvas.count - (pourInFlight ? 1 : 0)) }
+    var displayedBands: Int { max(0, canvasUnitCount - (pourInFlight ? 1 : 0)) }
     var displayedPours: Int { max(0, poursUsed - (pourInFlight ? 1 : 0)) }
 
     /// V2 spec §6.2 — the mode label shown in the quest area. All 50
@@ -134,13 +140,13 @@ final class PaintEngine: ObservableObject {
     var stuckReason: String? {
         if won || canvas.isEmpty { return nil }
         let prefix = correctPrefixLength(canvas: canvas, target: level.target)
-        if prefix < canvas.count {
+        if prefix < canvasUnitCount {
             // V3 §4 — neutral feedback for a wrong committed pour: what
             // was actually poured stays visible; the message names the
             // recovery, never the expected color.
             return "This layer differs from the target. Undo or keep exploring."
         }
-        if canvas.count == canvasCapacity {
+        if canvasUnitCount == canvasCapacity {
             return "Canvas full — Undo or Restart."
         }
         return nil
@@ -267,7 +273,7 @@ final class PaintEngine: ObservableObject {
             defaults.removeObject(forKey: saveKey)
             onWin?(lastStars)
             onEvent?(.levelWon(stars: lastStars))
-        } else if isChallenge && (poursUsed >= pourLimit || canvas.count == canvasCapacity) {
+        } else if isChallenge && (poursUsed >= pourLimit || canvasUnitCount == canvasCapacity) {
             // Out of pours on a challenge level without winning: the
             // attempt FAILS. Win always takes precedence over fail.
             challengeFailed = true
@@ -281,9 +287,9 @@ final class PaintEngine: ObservableObject {
         // recovery; otherwise the first correct pour teaches order.
         if won {
             activateLesson("complete-first")
-        } else if correctPrefixLength(canvas: canvas, target: level.target) < canvas.count {
+        } else if correctPrefixLength(canvas: canvas, target: level.target) < canvasUnitCount {
             activateLesson("order-undo")
-        } else if canvas.count >= 1 {
+        } else if canvasUnitCount >= 1 {
             activateLesson("layer-order")
         }
     }

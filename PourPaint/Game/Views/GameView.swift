@@ -51,7 +51,7 @@ struct GameView: View {
                             .accessibilityRepresentation {
                                 VStack {
                                     Text("Target, bottom to top: \(bandNames(engine.level.target))")
-                                    Text("Your canvas, bottom to top: \(bandNames(engine.canvas))")
+                                    Text("Your canvas, bottom to top: \(bandNames(engine.canvasColors))")
                                     ForEach(engine.level.supplyColors.indices, id: \.self) { i in
                                         Button("Pour \(Palette.color(id: engine.level.supplyColors[i]).name), color \(engine.level.supplyColors[i] + 1)") {
                                             engine.tapSupply(i)

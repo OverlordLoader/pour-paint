@@ -94,8 +94,8 @@ final class BlendPuzzleSession: ObservableObject {
     /// mode, the unswirled mixture that will become settled bands.
     var canvasRoom: Int {
         fixture.mode == .blend
-            ? max(0, fixture.canvasCapacity - state.canvas.count - state.mixtureUnits)
-            : max(0, fixture.canvasCapacity - state.canvas.count)
+            ? max(0, fixture.canvasCapacity - state.canvas.unitCount - state.mixtureUnits)
+            : max(0, fixture.canvasCapacity - state.canvas.unitCount)
     }
 
     var canPourToCup: Bool { fixture.cupCapacity != nil && cupRoom > 0 }
@@ -430,38 +430,60 @@ struct BlendLabView: View {
 
     /// Contiguous stacked bands (unit heights by capacity), color-first,
     /// with one free top meniscus and a column gloss stripe (V2 §4.2 —
-    /// the same liquid language as the main stage).
+    /// the same liquid language as the main stage). Renders through the
+    /// shared run column, so the target and the settled beaker agree.
     private func targetStack(colors: [Int], capacity: Int) -> some View {
-        let unitH = 150 / CGFloat(max(capacity, 1))
-        let filledH = unitH * CGFloat(colors.count)
-        return ZStack(alignment: .bottom) {
-            VStack(spacing: 0) {
-                ForEach(Array(colors.enumerated().reversed()), id: \.offset) { _, colorID in
-                    Rectangle()
-                        .fill(Palette.color(id: colorID).swiftUIColor)
-                        .frame(height: unitH)
-                }
-                if colors.count < capacity {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.06))
-                        .frame(height: unitH * CGFloat(capacity - colors.count))
-                }
-            }
+        RunLiquidColumnView(runs: canvasRuns(for: colors),
+                            unitHeight: 150 / CGFloat(max(capacity, 1)),
+                            width: 110, height: 150)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.35), lineWidth: 1.5))
-            if !colors.isEmpty {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color.white.opacity(0.07))
-                    .frame(width: 11, height: filledH)
-                    .offset(x: -24, y: -filledH / 2)
-                Ellipse()
-                    .fill(Color.white.opacity(0.45))
-                    .frame(width: 60, height: 5)
-                    .offset(y: -filledH + 2)
+    }
+
+    /// D6 — the shared SwiftUI run-based liquid column: one contiguous
+    /// fill per run (never one pill per unit), with a single top
+    /// meniscus + gloss stripe. The target stack and the Mix Lab beaker
+    /// both render settled liquid through this view, so the two stacks
+    /// agree on the run-length model. `height` is the frame height;
+    /// empty space above the fill reads as glass when it is taller
+    /// than the fill (target stack); inside the beaker the caller
+    /// passes exactly the fill height and draws the surface itself.
+    private struct RunLiquidColumnView: View {
+        let runs: [PaintCanvasRun]
+        let unitHeight: CGFloat
+        let width: CGFloat
+        let height: CGFloat
+        var showSurface: Bool = true
+        var colorForID: (Int) -> Color = { Palette.color(id: $0).swiftUIColor }
+
+        var body: some View {
+            let filledH = unitHeight * CGFloat(runs.unitCount)
+            return ZStack(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    ForEach(Array(runs.enumerated().reversed()), id: \.offset) { _, run in
+                        Rectangle()
+                            .fill(colorForID(run.colorID))
+                            .frame(height: unitHeight * CGFloat(run.units))
+                    }
+                    if filledH < height {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.06))
+                            .frame(height: height - filledH)
+                    }
+                }
+                if showSurface, !runs.isEmpty {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.white.opacity(0.07))
+                        .frame(width: width * 0.10, height: filledH)
+                        .offset(x: -width * 0.22, y: -filledH / 2)
+                    Ellipse()
+                        .fill(Color.white.opacity(0.45))
+                        .frame(width: width * 0.55, height: 5)
+                        .offset(y: -filledH + 2)
+                }
             }
+            .frame(width: width, height: height)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .frame(width: 110, height: 150)
     }
 
     // MARK: - Canvas + cup
@@ -516,12 +538,12 @@ struct BlendLabView: View {
     /// the main stage: studio-panel glass, left highlight, curved
     /// floor, warm bottom reflection, one free top meniscus and one
     /// column gloss stripe over the liquid (V2 §4.2).
-    private func beakerView(settled: [Int], mixture: [Ingredient],
+    private func beakerView(settled: [PaintCanvasRun], mixture: [Ingredient],
                             blended: Ingredient?, capacity: Int,
                             width: CGFloat, height: CGFloat) -> some View {
         let unitH = height / CGFloat(max(capacity, 1))
         let mixtureUnits = mixture.reduce(0) { $0 + $1.units }
-        let columnTop = unitH * CGFloat(settled.count + mixtureUnits + (blended?.units ?? 0))
+        let columnTop = unitH * CGFloat(settled.unitCount + mixtureUnits + (blended?.units ?? 0))
         return ZStack(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 14)
                 .fill(Color(hex: Studio.panel).opacity(0.55))
@@ -546,13 +568,15 @@ struct BlendLabView: View {
                         .fill(blended.colorID == -1 ? customBlendColor() : Palette.color(id: blended.colorID).swiftUIColor)
                         .frame(height: unitH * CGFloat(blended.units))
                 }
-                // Settled bands: reversed, so the bottom band (index 0)
-                // renders at the bottom of the stack.
-                ForEach(Array(settled.enumerated().reversed()), id: \.offset) { _, colorID in
-                    Rectangle()
-                        .fill(colorID == -1 ? customBlendColor() : Palette.color(id: colorID).swiftUIColor)
-                        .frame(height: unitH)
-                }
+                // Settled bands: the shared run column (one fill per
+                // run, no surface of its own — the beaker draws the
+                // single meniscus + gloss at the real column top).
+                // Custom blends (-1) take the computed custom color.
+                RunLiquidColumnView(runs: settled, unitHeight: unitH, width: width,
+                                    height: unitH * CGFloat(settled.unitCount),
+                                    showSurface: false,
+                                    colorForID: { $0 == -1 ? customBlendColor()
+                                        : Palette.color(id: $0).swiftUIColor })
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             // One free top meniscus + one column gloss stripe over the
