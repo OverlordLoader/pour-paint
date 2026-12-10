@@ -70,6 +70,60 @@ final class PaintScene: SKScene {
 
     private var pourCtx: PourContext?
 
+    /// A3.7 — the pour phases are driven by one state machine in
+    /// update(_:), not by three per-frame customAction closures. The
+    /// stream is still rebuilt per frame (SKShapeNode.path), but the
+    /// phase transitions, the presentation commit and the timing all
+    /// live in one place, so a dropped frame can never double-fire a
+    /// transition. Lift/tilt/return stay SKAction-driven (they move
+    /// nodes, they do not rebuild paths). The sprite/SKShader stream
+    /// the review sketches is NOT done here: a single stretched sprite
+    /// would flatten the Bézier curve, and shader infra is explicitly
+    /// out of scope — this is the hybrid the review allows.
+    private enum PourPhase { case idle, travel, feed, tail }
+    private var pourPhase: PourPhase = .idle
+    private var pourPhaseStart: TimeInterval = 0
+    private var lastUpdateTime: TimeInterval = 0
+
+    override func update(_ currentTime: TimeInterval) {
+        // Rebase across a hitch: if update() was not called for a
+        // while (backgrounding, a long frame), the phase clock jumps
+        // with it so the pour does not leap ahead on resume. Scene
+        // time freezes while paused, so this only covers missed ticks.
+        if lastUpdateTime > 0, currentTime - lastUpdateTime > 0.25 {
+            pourPhaseStart += currentTime - lastUpdateTime
+        }
+        lastUpdateTime = currentTime
+        guard let ctx = pourCtx, pourPhase != .idle else { return }
+        if pourPhaseStart == 0 { pourPhaseStart = currentTime; return }
+        let elapsed = currentTime - pourPhaseStart
+        switch pourPhase {
+        case .idle:
+            break
+        case .travel:
+            let head = min(1, CGFloat(elapsed / ctx.travelDur))
+            updateStream(head: head, tail: 0, time: CGFloat(elapsed), end: ctx.beforeSurface)
+            if elapsed >= ctx.travelDur { enterFeed() }
+        case .feed:
+            let arrived = min(1, CGFloat(elapsed / ctx.feedDur))
+            let end = CGPoint(
+                x: ctx.beforeSurface.x + (ctx.afterSurface.x - ctx.beforeSurface.x) * arrived,
+                y: ctx.beforeSurface.y + (ctx.afterSurface.y - ctx.beforeSurface.y) * arrived)
+            pourEnd = end
+            updateStream(head: 1, tail: 0, time: CGFloat(elapsed), end: end)
+            splashNode?.position = end
+            if elapsed >= ctx.feedDur { commitFeed() }
+        case .tail:
+            let tail = min(1, CGFloat(elapsed / ctx.tailDur))
+            updateStream(head: 1, tail: tail, time: CGFloat(elapsed), end: ctx.afterSurface)
+            splashNode?.alpha = 1 - tail * 0.7
+            if elapsed >= ctx.tailDur {
+                pourPhase = .idle
+                finishPour()
+            }
+        }
+    }
+
     /// The spec §2.2 layout mapper for the current scene size.
     private var layout: PourLayout { PourLayout.make(for: size) }
     var reduceMotion = false {
@@ -156,6 +210,7 @@ final class PaintScene: SKScene {
         streamShadowNode = nil
         splashNode = nil
         pourCtx = nil
+        pourPhase = .idle
         lessonRing = nil
         buildBackground()
         buildBoard()
@@ -819,6 +874,8 @@ final class PaintScene: SKScene {
     }
 
     /// Stream travel (0.22–0.30): the head advances nozzle → surface.
+    /// A3.7 — hands the stream over to the update() state machine
+    /// (phase .travel); no customAction closure.
     private func runTravel() {
         guard let ctx = pourCtx,
               let stream = streamNode,
@@ -833,13 +890,8 @@ final class PaintScene: SKScene {
         mid.alpha = 0.85
         highlight.alpha = 1
         shadow.alpha = 1
-        let travelDur = ctx.travelDur
-        let travel = SKAction.customAction(withDuration: travelDur) { [weak self] _, elapsed in
-            guard let self, let ctx = self.pourCtx else { return }
-            let head = min(1, CGFloat(elapsed / travelDur))
-            self.updateStream(head: head, tail: 0, time: CGFloat(elapsed), end: ctx.beforeSurface)
-        }
-        run(travel) { [weak self] in self?.startFeed() }
+        pourPhase = .travel
+        pourPhaseStart = 0
     }
 
     /// Feed (0.30–0.62): arrival adds volume continuously, the surface
@@ -848,7 +900,7 @@ final class PaintScene: SKScene {
     /// displayed counts flip to the new band. (The pour-order strip
     /// already refreshed at pour start, as before, and is untouched
     /// by this pass.)
-    private func startFeed() {
+    private func enterFeed() {
         guard let ctx = pourCtx else { return }
         // The fresh band grows in the beaker (never a whole-beaker
         // blend — layering only), from the pre-pour surface upward.
@@ -867,51 +919,42 @@ final class PaintScene: SKScene {
         let splash = makeSplash(at: ctx.beforeSurface, color: ctx.colorSK)
         addChild(splash)
         splashNode = splash
-        let feedDur = ctx.feedDur
-        let feed = SKAction.customAction(withDuration: feedDur) { [weak self] _, elapsed in
-            guard let self, let ctx = self.pourCtx else { return }
-            let arrived = min(1, CGFloat(elapsed / feedDur))
-            let end = CGPoint(
-                x: ctx.beforeSurface.x + (ctx.afterSurface.x - ctx.beforeSurface.x) * arrived,
-                y: ctx.beforeSurface.y + (ctx.afterSurface.y - ctx.beforeSurface.y) * arrived)
-            self.pourEnd = end
-            self.updateStream(head: 1, tail: 0, time: CGFloat(elapsed), end: end)
-            self.splashNode?.position = end
+        pourPhase = .feed
+        pourPhaseStart = 0
+    }
+
+    /// The feed-end transition, fired once by update() when the feed
+    /// phase completes: the presentation commit (§5.1, 0.70s).
+    private func commitFeed() {
+        guard let ctx = pourCtx else { return }
+        // The authoritative state committed once in tapSupply; only
+        // now do the displayed counters — and the history strip —
+        // show it (V3 §4: the strip flips at commit, never earlier).
+        engine?.setPourInFlight(false)
+        renderHintStrip()
+        if holdNextPour {
+            // Freeze mid-pour for the smoke screenshot: the tilted
+            // tube, the stream, and the splash stay visible, the
+            // band finished growing on its own. No completion — the
+            // engine stays busy and the app is terminated after the
+            // shot. This is the spec's just-before-cutoff moment:
+            // the committed 3/6 and the connected stream coexist.
+            // The phase stays .feed; update() keeps the stream at its
+            // final state (arrived clamps at 1) and never re-fires.
+            holdNextPour = false
+            pourPhase = .idle
+            return
         }
-        run(feed) { [weak self] in
-            guard let self, let ctx = self.pourCtx else { return }
-            // PRESENTATION COMMIT (§5.1, 0.70s): the band has landed.
-            // The authoritative state committed once in tapSupply; only
-            // now do the displayed counters — and the history strip —
-            // show it (V3 §4: the strip flips at commit, never earlier).
-            self.engine?.setPourInFlight(false)
-            self.renderHintStrip()
-            if self.holdNextPour {
-                // Freeze mid-pour for the smoke screenshot: the tilted
-                // tube, the stream, and the splash stay visible, the
-                // band finished growing on its own. No completion — the
-                // engine stays busy and the app is terminated after the
-                // shot. This is the spec's just-before-cutoff moment:
-                // the committed 3/6 and the connected stream coexist.
-                self.holdNextPour = false
-                return
-            }
-            self.runTail()
-        }
+        enterTail()
     }
 
     /// Tail/settle (0.62–0.70): the feed is cut and the last liquid
-    /// follows the same path to the surface.
-    private func runTail() {
-        guard let ctx = pourCtx else { return }
-        let tailDur = ctx.tailDur
-        let tail = SKAction.customAction(withDuration: tailDur) { [weak self] _, elapsed in
-            guard let self, let ctx = self.pourCtx else { return }
-            let tail = min(1, CGFloat(elapsed / tailDur))
-            self.updateStream(head: 1, tail: tail, time: CGFloat(elapsed), end: ctx.afterSurface)
-            self.splashNode?.alpha = 1 - tail * 0.7
-        }
-        run(tail) { [weak self] in self?.finishPour() }
+    /// follows the same path to the surface. A3.7 — hands over to the
+    /// update() state machine (phase .tail); no customAction closure.
+    private func enterTail() {
+        guard pourCtx != nil else { return }
+        pourPhase = .tail
+        pourPhaseStart = 0
     }
 
     /// Rebuild the stream outline + nested strips for the current
@@ -1123,6 +1166,7 @@ final class PaintScene: SKScene {
         }
         (fromNode as? SupplyTubeNode)?.setGhost(false)
         pourCtx = nil
+        pourPhase = .idle
         streamNode = nil
         streamMidNode = nil
         streamHighlightNode = nil
