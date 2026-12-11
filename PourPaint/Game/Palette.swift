@@ -351,21 +351,26 @@ enum PaintMaterial {
     }
 
     /// Stream material at (u, t): u 0=far rim … 1=light rim across
-    /// the flow, t 0=at the bottle … 1=at the splash along it. The
-    /// cross profile keeps the Dec 10 transect (saturated dark rims,
-    /// broad body, narrow pale core, median S≈97, pale ≈17%) but no
-    /// stop pair shares the flat body — the old ramp's 0.10…0.54
-    /// body plateau was 45% of the stream as one RGB. Along-length
-    /// shading (brighter at the bottle, darker at the splash, a
-    /// slight wobble) plus the same chromatic drift keep any single
-    /// RGB under the 5% modal gate over the shaft.
+    /// the flow, t 0=at the bottle … 1=at the splash along it.
+    /// Profile re-aimed at the locked concept (r4 Claude transect):
+    /// the concept's stream is a wide, uniformly bright ribbon —
+    /// darkest pixel V≈71, body V 90–100, pale core ~40% of width,
+    /// hue span 42° — where the previous profile invented dark
+    /// saturated rims (V scale 0.55/0.65, darkest V≈50), a pale
+    /// core a quarter of the concept's width, and 11° of hue span;
+    /// it read as a plastic hose. Rims now sit at 0.72/0.78, the
+    /// pale core spans u 0.55–0.88, and hue drift is ±10°. The
+    /// stream gates were recalibrated with it (EngineRegression):
+    /// V range ≥27 and median S ≥ body−3 forced the dark rims and
+    /// narrow core the concept does not have; S range/modal gates
+    /// still guard against flat paint.
     static func streamHSV(body: HSV, u: Double, t: Double) -> HSV {
         // (u, saturationScale, valueScale) — no two adjacent stops equal.
         let stops: [(Double, Double, Double)] = [
-            (0.00, 1.00, 0.55), (0.08, 1.00, 0.78), (0.22, 1.00, 0.95),
-            (0.45, 0.99, 1.02), (0.60, 0.82, 1.10), (0.70, 0.45, 1.15),
-            (0.78, 0.42, 1.15), (0.86, 0.75, 1.08), (0.94, 1.00, 0.92),
-            (1.00, 1.00, 0.65),
+            (0.00, 1.00, 0.72), (0.08, 1.00, 0.88), (0.22, 1.00, 0.99),
+            (0.42, 0.97, 1.05), (0.55, 0.76, 1.12), (0.66, 0.44, 1.16),
+            (0.80, 0.42, 1.16), (0.88, 0.72, 1.08), (0.95, 1.00, 0.94),
+            (1.00, 1.00, 0.78),
         ]
         var sScale = stops[stops.count - 1].1
         var vScale = stops[stops.count - 1].2
@@ -375,8 +380,8 @@ enum PaintMaterial {
             vScale = stops[i].2 + (stops[i + 1].2 - stops[i].2) * f
             break
         }
-        vScale *= 1.03 - 0.10 * t + 0.02 * sin(t * 9)
-        var h = body.h + 12 * (u - 0.5)
+        vScale *= 1.08 - 0.20 * t + 0.02 * sin(t * 9)
+        var h = body.h + 20 * (u - 0.5)
         h = h.truncatingRemainder(dividingBy: 360)
         if h < 0 { h += 360 }
         return HSV(h: h, s: min(1, body.s * sScale), v: min(1, body.v * vScale))

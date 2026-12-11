@@ -49,7 +49,30 @@ enum NodeTextures {
     /// specular. Stretched to the run's rect, so the ramp spans the
     /// whole contiguous volume instead of one flat fill per band.
     /// Cached per triple — never re-rendered per frame.
-    private static var liquidFillCache: [String: SKTexture] = [:]
+    /// All NodeTextures caches share one lock and a bound (r4 D6):
+    /// they are mutated from the SpriteKit scene and SwiftUI view
+    /// bodies, and Mix Lab custom blends reach them with arbitrary
+    /// colors (~128 KB retained per blend, unbounded, before).
+    /// Generation happens outside the lock; eviction is wholesale
+    /// at capacity (working set ≪ cap).
+    /// Lock-boxed bounded cache: the dictionary is only ever
+    /// touched under the box's lock (a plain static var read at a
+    /// call site would race the mutation it is meant to guard).
+    private final class BoundedCache<T> {
+        private let lock = NSLock()
+        private var values: [String: T] = [:]
+        func get(_ key: String) -> T? {
+            lock.lock(); defer { lock.unlock() }
+            return values[key]
+        }
+        func set(_ key: String, _ value: T) {
+            lock.lock(); defer { lock.unlock() }
+            if values.count >= 48 { values.removeAll() }
+            values[key] = value
+        }
+    }
+
+    private static let liquidFillCache = BoundedCache<SKTexture>()
 
     static func liquidFill(highlight: UIColor, body: UIColor, shadow: UIColor) -> SKTexture {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -60,7 +83,7 @@ enum NodeTextures {
         shadow.getRed(&r, green: &g, blue: &b, alpha: &a)
         let sKey = "\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
         let key = "\(hKey)|\(bKey)|\(sKey)"
-        if let cached = liquidFillCache[key] { return cached }
+        if let hit = liquidFillCache.get(key) { return hit }
         let s: CGFloat = 64
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: s, height: s))
         let img = renderer.image { ctx in
@@ -104,7 +127,7 @@ enum NodeTextures {
             c.restoreGState()
         }
         let texture = SKTexture(image: img)
-        liquidFillCache[key] = texture
+        liquidFillCache.set(key, texture)
         return texture
     }
 
@@ -119,19 +142,37 @@ enum NodeTextures {
     /// model is retired — gloss is baked per band here, and
     /// LiquidNode no longer overlays a column stripe.
     /// 256×128, cached per body color; stretched to the run rect.
-    private static var liquidBodyCache: [String: SKTexture] = [:]
-    private static var liquidImageCache: [String: UIImage] = [:]
+    private static let liquidBodyCache = BoundedCache<SKTexture>()
+    private static let liquidImageCache = BoundedCache<UIImage>()
+
+    /// Cache-only lookup (no generation): SwiftUI bodies use this
+    /// so a cache miss never runs the 32,768-pixel field loop
+    /// synchronously during layout (r4 D7).
+    static func cachedLiquidMaterialImage(body: UIColor) -> UIImage? {
+        liquidImageCache.get(colorKey(body))
+    }
 
     /// The material as a UIImage (Mix Lab SwiftUI parity: the same
     /// pixels as the SpriteKit band, not a lookalike gradient).
     static func liquidMaterialImage(body: UIColor) -> UIImage {
         let key = colorKey(body)
-        if let cached = liquidImageCache[key] { return cached }
+        if let hit = liquidImageCache.get(key) { return hit }
+        let base = bodyHSV(body)
         let img = fieldImage(width: 256, height: 128) { u, v in
-            PaintMaterial.bandHSV(body: bodyHSV(body), u: u, v: v)
+            PaintMaterial.bandHSV(body: base, u: u, v: v)
         }
-        liquidImageCache[key] = img
+        liquidImageCache.set(key, img)
         return img
+    }
+
+    /// Off-main generation for SwiftUI: returns the cached image
+    /// immediately on a hit, otherwise renders the field on a
+    /// detached task and caches it.
+    static func liquidMaterialImageAsync(body: UIColor) async -> UIImage {
+        if let hit = cachedLiquidMaterialImage(body: body) { return hit }
+        return await Task.detached(priority: .userInitiated) {
+            liquidMaterialImage(body: body)
+        }.value
     }
 
     static func liquidBody(body: UIColor, shadow: UIColor) -> SKTexture {
@@ -140,9 +181,9 @@ enum NodeTextures {
         // body (the authored shadow hexes predate the saturation
         // re-grade and would grey the rim).
         let key = "material|\(colorKey(body))"
-        if let cached = liquidBodyCache[key] { return cached }
+        if let hit = liquidBodyCache.get(key) { return hit }
         let texture = SKTexture(image: liquidMaterialImage(body: body))
-        liquidBodyCache[key] = texture
+        liquidBodyCache.set(key, texture)
         return texture
     }
 
@@ -199,20 +240,20 @@ enum NodeTextures {
     /// along-length shading is continuous instead of repeating per
     /// segment. Replaces the 1-D ramp whose 0.10…0.54 body plateau
     /// made 45% of the stream one RGB value (r3 reviews, sampled);
-    /// the cross profile itself (dark saturated rims, broad body,
-    /// narrow pale core, median S≈97) is preserved in the field.
-    private static var streamRampCache: [String: SKTexture] = [:]
+    /// the cross profile follows the locked concept's bright
+    /// ribbon (raised rims, broad pale core — see streamHSV).
+    private static let streamRampCache = BoundedCache<SKTexture>()
 
     static func streamRamp(body: UIColor) -> SKTexture {
         let key = "stream|\(colorKey(body))"
-        if let cached = streamRampCache[key] { return cached }
+        if let hit = streamRampCache.get(key) { return hit }
         let base = bodyHSV(body)
         let img = fieldImage(width: 128, height: 128) { u, v in
             // v is image-top→bottom; downstream t is bottom→top.
             PaintMaterial.streamHSV(body: base, u: u, t: 1 - v)
         }
         let texture = SKTexture(image: img)
-        streamRampCache[key] = texture
+        streamRampCache.set(key, texture)
         return texture
     }
 }

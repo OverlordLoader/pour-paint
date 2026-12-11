@@ -55,8 +55,40 @@ enum BatchOne {
         let medianV: Double
     }
 
+    // Caches are read/written from the SpriteKit scene and SwiftUI
+    // bodies on different queues (r4 D6): every access goes through
+    // this lock, generation happens outside it (a duplicate generate
+    // is benign), and both caches are bounded — Mix Lab custom
+    // blends reach the material caches with arbitrary colors, so an
+    // unbounded dictionary retained ~128 KB per blend for the
+    // process lifetime. Eviction is wholesale (clear at capacity):
+    // the working set is ten pigments × a few files, far under cap.
+    private static let cacheLock = NSLock()
     private static var statsCache: [String: ArtStats] = [:]
     private static var imageCache: [String: CGImage] = [:]
+    private static var baseGapCache: [String: Double] = [:]
+
+    private static func cachedStats(_ key: String) -> ArtStats? {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        return statsCache[key]
+    }
+
+    private static func storeStats(_ stats: ArtStats, _ key: String) {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        if statsCache.count >= 32 { statsCache.removeAll() }
+        statsCache[key] = stats
+    }
+
+    private static func cachedImage(_ key: String) -> CGImage? {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        return imageCache[key]
+    }
+
+    private static func storeImage(_ image: CGImage, _ key: String) {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        if imageCache.count >= 64 { imageCache.removeAll() }
+        imageCache[key] = image
+    }
 
     /// Draw an asset into an sRGB premultiplied pixel buffer at most
     /// `maxWidth` wide. Returns (pixels, width, height).
@@ -83,11 +115,17 @@ enum BatchOne {
     }
 
     /// Un-premultiplied HSV of one buffer pixel, or nil when the
-    /// pixel is (near-)transparent.
-    private static func pixelHSV(_ pixels: [UInt8], _ i: Int)
+    /// pixel's alpha is at or below `minAlpha` (0–255 scale).
+    /// Body statistics keep the opaque-only default; the re-grade
+    /// passes 0 so the antialiased ink line at alpha ≤200 is seen
+    /// (r4 D1: the shared `a > 200` guard hid 794 far-hue pixels
+    /// per pill from both the re-grade and its CI check, and the
+    /// seam rendered as a magenta line under each Lime pill).
+    private static func pixelHSV(_ pixels: [UInt8], _ i: Int,
+                                 minAlpha: Double = 200)
         -> (hsv: PaintMaterial.HSV, alpha: Double)? {
         let a = Double(pixels[i + 3])
-        guard a > 200 else { return nil }
+        guard a > minAlpha else { return nil }
         let un = { (c: UInt8) in min(1, Double(c) / a) }
         return (PaintMaterial.rgbToHSV(r: un(pixels[i]), g: un(pixels[i + 1]),
                                        b: un(pixels[i + 2])), a / 255)
@@ -99,8 +137,8 @@ enum BatchOne {
     /// measured fresh on next launch.
     static func derivedStats(named name: String, excludeTopFraction: Double = 0,
                              maxWidth: Int = 256) -> ArtStats? {
-        let key = "stats:\(name):\(excludeTopFraction)"
-        if let cached = statsCache[key] { return cached }
+        let key = "stats:\(name):\(excludeTopFraction):\(maxWidth)"
+        if let cached = cachedStats(key) { return cached }
         guard let (pixels, width, height) = pixelBuffer(named: name, maxWidth: maxWidth)
         else { return nil }
         let y0 = Int(Double(height) * excludeTopFraction)
@@ -128,7 +166,7 @@ enum BatchOne {
         let stats = ArtStats(modalHue: Double(modal),
                              medianS: sats[sats.count / 2],
                              medianV: vals[vals.count / 2])
-        statsCache[key] = stats
+        storeStats(stats, key)
         return stats
     }
 
@@ -138,8 +176,8 @@ enum BatchOne {
     private static func regradedCGImage(named name: String, colorId: Int,
                                         preserveTopFraction: Double = 0,
                                         maxWidth: Int = 256) -> CGImage? {
-        let key = "regrade:\(name):\(colorId):\(preserveTopFraction)"
-        if let cached = imageCache[key] { return cached }
+        let key = "regrade:\(name):\(colorId):\(preserveTopFraction):\(maxWidth)"
+        if let cached = cachedImage(key) { return cached }
         guard let stats = derivedStats(
                 named: name,
                 excludeTopFraction: preserveTopFraction > 0 ? 0.35 : 0,
@@ -153,16 +191,52 @@ enum BatchOne {
         for y in preserveRows..<height {
             for x in 0..<width {
                 let i = (y * width + x) * 4
-                guard let (hsv, alpha) = pixelHSV(pixels, i), hsv.s >= 0.18
+                guard let (hsv, alpha) = pixelHSV(pixels, i, minAlpha: 0),
+                      hsv.s >= 0.18
                 else { continue }
                 var offset = PaintMaterial.hueDelta(from: stats.modalHue, to: hsv.h)
-                if abs(offset) > 40 {
-                    // Far-hue pixel: dark saturated ones are the baked
-                    // ink line / foreign reflections — snap them to
-                    // the pigment (dark outline, no crimson halo).
+                // Ink-line test: far from the art's own modal hue,
+                // OR dark/saturated and far from the PIGMENT hue.
+                // The second arm catches bases whose ink sits near
+                // the modal (pink art: crimson ink ~7° from modal
+                // 323° but ~30° from Bubblegum) — simulated on the
+                // source art, modal-only left 411 halo px there.
+                // Bright modeling pixels far from the pigment only
+                // because the base file is a neighbour hue (blue
+                // art for Lagoon) are NOT ink: they re-grade by
+                // offset below and land on the pigment.
+                let inkLine = hsv.s > 0.5
+                    && (abs(offset) > 40
+                        || (hsv.v < 0.65
+                            && abs(PaintMaterial.hueDelta(
+                                from: target.h, to: hsv.h)) > 25))
+                if alpha <= 200.0 / 255.0 {
+                    // Translucent edge pixel (r4 D1): the baked ink
+                    // line lives here, antialiased to alpha ≤200,
+                    // and the old opaque-only guard left it crimson
+                    // — a magenta seam under every Lime pill. Snap
+                    // ink edge pixels to the pigment at their own
+                    // S/V/alpha; other edge pixels (gloss, glass
+                    // fringe) keep their color, so the antialiasing
+                    // itself is not tinted. Any saturated edge pixel
+                    // far from the pigment hue snaps too — at
+                    // alpha ≤200 it is fringe, and pigment-tinted
+                    // fringe is the correct antialiasing (this also
+                    // catches alpha≈1 quantization specks in the
+                    // purple art that read as pure blue).
+                    guard inkLine
+                        || (hsv.s > 0.5
+                            && abs(PaintMaterial.hueDelta(
+                                from: target.h, to: hsv.h)) > 25)
+                    else { continue }
+                    offset = 0
+                } else if inkLine {
+                    // Opaque ink / foreign reflection: snap to the
+                    // pigment (dark outline, no crimson halo).
                     // Brighter far-hue pixels are cork/label material
-                    // outside the mask; leave them alone.
-                    guard hsv.v < 0.65, hsv.s > 0.5 else { continue }
+                    // outside the mask; the v<0.65 arm above leaves
+                    // them to the offset re-grade or untouched.
+                    guard hsv.v < 0.65 else { continue }
                     offset = 0
                 } else {
                     offset *= 0.5
@@ -188,17 +262,52 @@ enum BatchOne {
             else { return nil }
             return ctx.makeImage()
         }
-        if let cg { imageCache[key] = cg }
+        if let cg { storeImage(cg, key) }
         return cg
     }
 
     private static func plainCGImage(named name: String) -> CGImage? {
         let key = "plain:\(name)"
-        if let cached = imageCache[key] { return cached }
+        if let cached = cachedImage(key) { return cached }
         guard let uiImage = UIImage(named: name),
               let cg = uiImage.cgImage else { return nil }
-        imageCache[key] = cg
+        storeImage(cg, key)
         return cg
+    }
+
+    /// Transparent margin under the supply bottle's opaque base, as
+    /// a fraction of image height, measured from the art itself
+    /// (alpha > 128). The delivered bottles carry 221–281px of
+    /// empty canvas under the base (of 1536, varying per file), so
+    /// a sprite bottom-anchored to its tile floated 16–34px above
+    /// the shelf, by a different amount per bottle (r4 D3). The
+    /// rack node offsets by this fraction so the opaque base sits
+    /// on the shelf; a re-rendered bottle re-derives its own gap.
+    static func supplyBaseGapFraction(for colorId: Int) -> Double {
+        let base = bandBase[colorId % bandBase.count]
+        let name = "supply-tube-\(base)"
+        cacheLock.lock()
+        let cached = baseGapCache[name]
+        cacheLock.unlock()
+        if let cached { return cached }
+        var gap = 0.0
+        if let (pixels, width, height) = pixelBuffer(named: name, maxWidth: 256) {
+            var lastOpaqueRow = -1
+            for y in 0..<height {
+                for x in 0..<width where pixels[(y * width + x) * 4 + 3] > 128 {
+                    lastOpaqueRow = y
+                    break
+                }
+            }
+            if lastOpaqueRow >= 0 {
+                gap = Double(height - 1 - lastOpaqueRow) / Double(height)
+            }
+        }
+        cacheLock.lock()
+        if baseGapCache.count >= 32 { baseGapCache.removeAll() }
+        baseGapCache[name] = gap
+        cacheLock.unlock()
+        return gap
     }
 
     // MARK: - Bands (target pills, re-graded per game color)

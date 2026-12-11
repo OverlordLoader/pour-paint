@@ -128,29 +128,43 @@ final class TargetCardNode: BoardTubeNode {
             return
         }
         // Match state, one per matched unit row (A4a): a gold edge
-        // bar OUTSIDE the pill (in the card margin) plus the check.
-        // The old 18% gold wash over the row veiled the pigment
-        // (Dec 10 color lane): matched state must not change the
-        // color the player is comparing against the beaker.
+        // bar in the card's left margin plus a gold check badge at
+        // the pill's right end. The old bar sat at frame.minX−5 —
+        // outside the card entirely, floating on the backdrop —
+        // and the check glyph was squeezed into the margin and
+        // clipped by the pill (r4 D2; now visible on every pour
+        // since matched state refreshes in animated play). The
+        // badge veils only its own disc, not the pigment the
+        // player compares against the beaker.
         let unitH = frame.height / CGFloat(max(bands.count, 1))
         for j in 0..<min(matchedPrefix, bands.count) {
-            let bar = SKShapeNode(rect: CGRect(x: frame.minX - 5,
-                                               y: frame.minY + CGFloat(j) * unitH + unitH * 0.12,
-                                               width: 3, height: unitH * 0.76),
-                                  cornerRadius: 1.5)
+            let rowY = frame.minY + CGFloat(j) * unitH
+            let barW = max(3, side * 0.02)
+            let bar = SKShapeNode(rect: CGRect(x: -side / 2 + side * 0.018,
+                                               y: rowY + unitH * 0.12,
+                                               width: barW, height: unitH * 0.76),
+                                  cornerRadius: barW / 2)
             bar.fillColor = UIColor(hex: 0xFFD60A)
             bar.strokeColor = .clear
             bar.zPosition = 2
             bandLayer.addChild(bar)
+            let badgeD = min(unitH * 0.82, 18)
+            let badge = SKShapeNode(circleOfRadius: badgeD / 2)
+            badge.position = CGPoint(x: frame.maxX - badgeD / 2 - 4,
+                                     y: rowY + unitH / 2)
+            badge.fillColor = UIColor(hex: 0xFFD60A)
+            badge.strokeColor = UIColor(hex: 0x8A6D00)
+            badge.lineWidth = 1
+            badge.zPosition = 3
+            bandLayer.addChild(badge)
             let check = SKLabelNode(fontNamed: "AvenirNext-Bold")
             check.text = "✓"
-            check.fontSize = min(14, unitH * 0.6)
-            check.fontColor = UIColor(hex: 0xFFD60A)
+            check.fontSize = badgeD * 0.72
+            check.fontColor = UIColor(hex: 0x3A2E00)
             check.verticalAlignmentMode = .center
-            check.horizontalAlignmentMode = .left
-            check.position = CGPoint(x: frame.minX + 6,
-                                     y: frame.minY + (CGFloat(j) + 0.5) * unitH)
-            check.zPosition = 3
+            check.horizontalAlignmentMode = .center
+            check.position = badge.position
+            check.zPosition = 4
             bandLayer.addChild(check)
         }
     }
@@ -568,7 +582,14 @@ final class SupplyTubeNode: BoardTubeNode {
 
         if let tex = BatchOne.supplyTexture(for: colorId) {
             let tube = SKSpriteNode(texture: tex, size: CGSize(width: imgW, height: imgH))
-            tube.position = CGPoint(x: 0, y: imgY + imgH / 2)
+            // Base-anchor the OPAQUE bottle, not the canvas: the
+            // art carries a per-file transparent margin under the
+            // base (221–281px of 1536), so bottom-anchoring the
+            // sprite floated each bottle a different 16–34px above
+            // its shelf (r4 D3). Offset down by the measured gap
+            // so the base sits on the shelf/shadow plane.
+            let baseGap = CGFloat(BatchOne.supplyBaseGapFraction(for: colorId)) * imgH
+            tube.position = CGPoint(x: 0, y: imgY + imgH / 2 - baseGap)
             tube.zPosition = 0
             addChild(tube)
         } else {

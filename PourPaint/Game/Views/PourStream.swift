@@ -124,6 +124,26 @@ enum PourStreamGeometry {
         return path
     }
 
+    /// Texture slice for stream segment `segment` of `segments`
+    /// over the visible interval [tail, head] (Bézier u, 0 at the
+    /// bottle, 1 at the splash). The stream texture's image top is
+    /// downstream (t=1) and SKTexture rects are bottom-left origin,
+    /// so rect y IS the downstream coordinate: segment i covers
+    /// u ∈ [tail + (head−tail)·i/segments, …(i+1)/segments] and
+    /// its slice is exactly that interval. The previous mapping
+    /// (y = 1 − (i+1)/28, full-field slices regardless of the
+    /// visible interval) ran the along-length shading backwards
+    /// with a jump at every quad boundary and compressed the whole
+    /// field into partial streams (r4 Codex P2). Adjacent slices
+    /// share an edge by construction; the engine test pins it.
+    static func sliceRect(segment: Int, segments: Int,
+                          tail: CGFloat, head: CGFloat) -> CGRect {
+        let count = max(segments, 1)
+        let start = tail + (head - tail) * CGFloat(segment) / CGFloat(count)
+        let end = tail + (head - tail) * CGFloat(segment + 1) / CGFloat(count)
+        return CGRect(x: 0, y: start, width: 1, height: max(end - start, 0))
+    }
+
     /// The x where the centerline crosses a horizontal plane at `y`
     /// (scene coords, y-up), by sampling. Nil when it never crosses.
     static func crossingX(p0: CGPoint, p1: CGPoint, p2: CGPoint, p3: CGPoint,

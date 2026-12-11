@@ -42,6 +42,11 @@ final class PaintScene: SKScene {
     /// width. Reused per frame like the old strips; hidden when the
     /// stream has fewer than two samples.
     private var streamQuads: [SKSpriteNode] = []
+    /// The stream material texture the quads slice, and the last
+    /// [tail, head] interval slices were assigned for (slices are
+    /// re-cut only when the visible interval moves).
+    private var streamRampTexture: SKTexture?
+    private var streamSliceInterval: (tail: CGFloat, head: CGFloat)?
     /// The pour pose (locked concept): the bottle rotates to
     /// PourLayout.tiltAngle (2.04 rad, 117°), body ~27° above
     /// horizontal, mouth at the nozzle. The tilted bottle is
@@ -263,6 +268,8 @@ final class PaintScene: SKScene {
         animating = false
         streamNode = nil
         streamQuads.removeAll()
+        streamRampTexture = nil
+        streamSliceInterval = nil
         splashNode = nil
         frontRimNode = nil
         landingBandNode = nil
@@ -745,8 +752,12 @@ final class PaintScene: SKScene {
         // red pill and past the card edge (r3 reviews, level-1.png).
         let slot = BatchOne.targetContiguousRect(
             band: 0, rows: engine.level.target.count)
-        let frame = CGRect(x: (slot.minX - 0.5) * side - 4, y: slot.minY * side - 4,
-                           width: slot.width * side + 8, height: slot.height * side + 8)
+        // Inset INSIDE the slot: the previous −4/+8 frame extended
+        // ~7px past the card's visible edge on both sides (r4
+        // Codex measured ring x39–234 vs card x46–227). Stroke
+        // included, the ring now sits within the pill row.
+        let frame = CGRect(x: (slot.minX - 0.5) * side + 3, y: slot.minY * side + 3,
+                           width: slot.width * side - 6, height: slot.height * side - 6)
         let ring = SKShapeNode(rect: frame, cornerRadius: 8)
         ring.fillColor = .clear
         ring.strokeColor = UIColor(hex: 0xFFD60A)
@@ -999,15 +1010,18 @@ final class PaintScene: SKScene {
         let ramp = NodeTextures.streamRamp(body: colorSK)
         var quads: [SKSpriteNode] = []
         for i in 0..<28 {
-            // Each quad shows its own slice of the stream material
-            // (Dec 11): segment i of 28 along the flow, t=i/28 at
-            // the bottle side. Texture-rect origin is bottom-left
-            // and image top is downstream, so slice i sits at
-            // y = 1 - (i+1)/28. Without slices the along-length
-            // shading would repeat 28 times as stripes.
+            // Each quad shows its own slice of the stream material:
+            // segment i covers its [tail, head] sub-interval of the
+            // field (PourStreamGeometry.sliceRect — increasing
+            // downstream, adjacent slices share an edge). The
+            // initial assignment is the full interval; updateStream
+            // re-cuts when the visible interval moves. Without
+            // slices the along-length shading would repeat 28 times
+            // as stripes; the old 1−(i+1)/28 mapping ran it
+            // backwards with a jump per quad (r4 Codex P2).
             let slice = SKTexture(
-                rect: CGRect(x: 0, y: 1 - CGFloat(i + 1) / 28,
-                             width: 1, height: 1.0 / 28),
+                rect: PourStreamGeometry.sliceRect(
+                    segment: i, segments: 28, tail: 0, head: 1),
                 in: ramp)
             let quad = SKSpriteNode(texture: slice, size: .zero)
             quad.zPosition = 41
@@ -1016,6 +1030,8 @@ final class PaintScene: SKScene {
         }
         streamNode = stream
         streamQuads = quads
+        streamRampTexture = ramp
+        streamSliceInterval = (0, 1)
 
         pourCtx = PourContext(
             supplyIndex: supplyIndex, color: color, colorSK: colorSK,
@@ -1181,6 +1197,20 @@ final class PaintScene: SKScene {
         let samples = PourStreamGeometry.sample(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
+        // Re-cut quad slices for the visible interval so a partial
+        // stream shows its own sub-field, not the whole field
+        // compressed (r4 Codex P2).
+        if let ramp = streamRampTexture,
+           streamSliceInterval?.tail != tail || streamSliceInterval?.head != head {
+            for (i, quad) in streamQuads.enumerated() {
+                quad.texture = SKTexture(
+                    rect: PourStreamGeometry.sliceRect(
+                        segment: i, segments: streamQuads.count,
+                        tail: tail, head: head),
+                    in: ramp)
+            }
+            streamSliceInterval = (tail, head)
+        }
         let segmentCount = max(0, samples.count - 1)
         for (i, quad) in streamQuads.enumerated() {
             guard i < segmentCount else { quad.isHidden = true; continue }
@@ -1357,6 +1387,8 @@ final class PaintScene: SKScene {
         pourPhase = .idle
         streamNode = nil
         streamQuads.removeAll()
+        streamRampTexture = nil
+        streamSliceInterval = nil
         splashNode = nil
         run(.sequence([
             .wait(forDuration: returnDur),
@@ -1760,19 +1792,28 @@ final class PaintScene: SKScene {
                 let streamImage = UIImage(cgImage: stream.cgImage())
                 guard let shaft = imageStats(streamImage)
                 else { throw Failure(message: "Stream stats missing for \(color.name)") }
-                try check(shaft.sRange >= 40 && shaft.vRange >= 27 && shaft.modalShare < 0.05,
+                // Stream V gate ≥18, not the band's ≥27: the locked
+                // concept's stream transect is V 71–100 (r4) — a
+                // ≥27 gate forces dark rims it does not have.
+                try check(shaft.sRange >= 40 && shaft.vRange >= 18 && shaft.modalShare < 0.05,
                           "\(color.name) stream material S/V range and modal share")
             }
             // Ink halo: no saturated pill pixel more than 25° from
-            // its pigment hue (the baked crimson line, snapped by the
-            // re-grade). Checked on the two worst r3 offenders' bases.
+            // its pigment hue (the baked crimson line, snapped by
+            // the re-grade), at ANY alpha — the previous a>200
+            // guard shared the re-grade's blind spot and passed
+            // while 794 far-hue edge pixels per pill rendered as a
+            // magenta seam (r4 D1). All ten pigments; a failed
+            // pixel read throws instead of passing on an empty
+            // buffer.
             for color in Palette.all {
                 guard let pillImage = BatchOne.bandImage(for: color.id),
-                      let cg = pillImage.cgImage else { continue }
+                      let cg = pillImage.cgImage
+                else { throw Failure(message: "Pill image missing for \(color.name)") }
                 let target = PaintMaterial.hsv(ofHex: color.hex)
                 let w = cg.width, h = cg.height
                 var pixels = [UInt8](repeating: 0, count: w * h * 4)
-                _ = pixels.withUnsafeMutableBytes { buf -> Bool in
+                let drawn = pixels.withUnsafeMutableBytes { buf -> Bool in
                     guard let ctx = CGContext(
                         data: buf.baseAddress, width: w, height: h,
                         bitsPerComponent: 8, bytesPerRow: w * 4,
@@ -1782,10 +1823,13 @@ final class PaintScene: SKScene {
                     ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
                     return true
                 }
+                guard drawn else {
+                    throw Failure(message: "Pill pixel read failed for \(color.name)")
+                }
                 var halo = 0
                 for i in stride(from: 0, to: pixels.count, by: 4) {
                     let a = Double(pixels[i + 3])
-                    guard a > 200 else { continue }
+                    guard a > 0 else { continue }
                     let un = { (c: UInt8) in min(1, Double(c) / a) }
                     let hsv = PaintMaterial.rgbToHSV(
                         r: un(pixels[i]), g: un(pixels[i + 1]), b: un(pixels[i + 2]))

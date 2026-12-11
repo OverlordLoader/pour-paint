@@ -17,9 +17,26 @@ private func surfaceColor(body: Color) -> Color {
 /// gloss stripe reproduced the main stage's flat-body defect.
 private struct MaterialFill: View {
     let pigment: Color
+    @State private var image: UIImage?
+
     var body: some View {
-        Image(uiImage: NodeTextures.liquidMaterialImage(body: UIColor(pigment)))
-            .resizable()
+        // Cache hit renders immediately; a miss shows the flat
+        // pigment for a frame while the field renders off-main —
+        // the 32,768-pixel loop never runs inside body/layout
+        // (r4 D7: first-launch Mix Lab generated ~1.5M pixel ops
+        // synchronously on the main thread).
+        Group {
+            if let image = image ?? NodeTextures.cachedLiquidMaterialImage(
+                body: UIColor(pigment)) {
+                Image(uiImage: image).resizable()
+            } else {
+                pigment
+            }
+        }
+        .task(id: NodeTextures.colorKey(UIColor(pigment))) {
+            image = await NodeTextures.liquidMaterialImageAsync(
+                body: UIColor(pigment))
+        }
     }
 }
 

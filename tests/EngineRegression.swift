@@ -991,7 +991,7 @@ func utcDate(_ string: String) -> Date {
         // (249×20 band, 42×120 stream shaft): S p5→p95 range ≥ 40,
         // V range ≥ 27, modal-RGB share < 5%, median S within 2
         // points of the body (saturation held, not traded for range),
-        // stream median S ≥ 94 and pale coverage 8–28%. Scene checks
+        // stream gates per the concept transect (below). Scene checks
         // assert the rendered textures/art; evidence captures are
         // sampled separately.
         func percentile(_ sorted: [Double], _ q: Double) -> Double {
@@ -1051,14 +1051,20 @@ func utcDate(_ string: String) -> Date {
             sSats.sort(); sVals.sort()
             precondition(percentile(sSats, 0.95) - percentile(sSats, 0.05) >= 40,
                          "\(color.name) stream S range")
-            precondition(percentile(sVals, 0.95) - percentile(sVals, 0.05) >= 27,
+            // Stream V/median/pale gates recalibrated to the locked
+            // concept (r4): its transect is V 71–100 with a ~40%
+            // pale core, so V range ≥27 / median S ≥ body−3 /
+            // pale ≤30% forced dark rims and a narrow core the
+            // concept does not have. S range + modal share above
+            // remain the anti-flat guards.
+            precondition(percentile(sVals, 0.95) - percentile(sVals, 0.05) >= 18,
                          "\(color.name) stream V range")
             precondition(Double(sCounts.values.max() ?? 0) / Double(sSats.count) < 0.05,
                          "\(color.name) stream modal share")
-            precondition(percentile(sSats, 0.5) >= body.s * 100 - 3,
+            precondition(percentile(sSats, 0.5) >= body.s * 100 - 7,
                          "\(color.name) stream median S held")
             let paleShare = Double(pale) / Double(sSats.count)
-            precondition(paleShare >= 0.05 && paleShare <= 0.30,
+            precondition(paleShare >= 0.05 && paleShare <= 0.35,
                          "\(color.name) stream pale coverage")
         }
         // Palette re-spacing (Dec 11, Henry approved): every pair of
@@ -1083,6 +1089,29 @@ func utcDate(_ string: String) -> Date {
                          "cool-chain neighbour ΔE \(a)-\(b)")
         }
         print("PASS: paint material color gates (band/stream S/V range, modal share, median saturation, ΔE)")
+
+        // Stream texture slices (r4 Codex P2): segment i's slice is
+        // its own [tail,head] sub-interval, increasing downstream,
+        // adjacent slices sharing an edge — the old 1−(i+1)/28
+        // mapping ran backwards with a jump per quad and fails
+        // every assertion below.
+        for (tail, head) in [(CGFloat(0), CGFloat(1)), (0.3, 1), (0, 0.55), (0.2, 0.8)] {
+            var previousEnd: CGFloat? = nil
+            for i in 0..<28 {
+                let slice = PourStreamGeometry.sliceRect(
+                    segment: i, segments: 28, tail: tail, head: head)
+                precondition(slice.minY >= tail - 1e-9 && slice.maxY <= head + 1e-9,
+                             "stream slice \(i) inside [\(tail),\(head)]")
+                if let previousEnd {
+                    precondition(abs(slice.minY - previousEnd) < 1e-9,
+                                 "stream slices adjacent at \(i)")
+                }
+                previousEnd = slice.maxY
+            }
+            precondition(abs((previousEnd ?? -1) - head) < 1e-9,
+                         "stream slices end at head \(head)")
+        }
+        print("PASS: stream texture slices increase downstream, adjacent, interval-exact")
         print("PASS: palette re-spacing neighbour ΔE (all pairs >= 30)")
 
         // Gallery migration validation (Dec 11): a legacy save whose
