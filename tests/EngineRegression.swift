@@ -26,10 +26,6 @@ func utcDate(_ string: String) -> Date {
 
 @main struct EngineRegression {
     static func main() throws {
-        func mark(_ label: String) {
-            FileHandle.standardError.write(Data("MARK: \(label)\n".utf8))
-        }
-        mark("start")
         if CommandLine.arguments.contains("--fingerprint") {
             for i in 0..<50 {
                 let level = PaintLevelGenerator.generate(index: i)
@@ -63,9 +59,7 @@ func utcDate(_ string: String) -> Date {
                 e.tapSupply(e.level.supplyColors.firstIndex(of: color)!)
             }
         }
-        mark("level loop")
         for index in 0..<50 {
-            mark("level \(index)")
             let e = engine(index)
             let level = e.level
             precondition(level.target.count <= canvasCapacity)
@@ -999,7 +993,6 @@ func utcDate(_ string: String) -> Date {
         }
 
 
-        mark("material gates")
         // MARK: - Paint material color gates (Dec 11 material code lane)
         // The r3 reviews measured 50–56% of every band and 45% of the
         // stream as one flat RGB, zero vertical ramp, and noted ZERO
@@ -1085,7 +1078,6 @@ func utcDate(_ string: String) -> Date {
         }
         print("PASS: paint material color gates (band/stream S/V range, modal share, median saturation, ΔE)")
 
-        mark("gate proof")
         // Gate falsification proof (r5): the concept-derived gate set
         // must PASS a concept-faithful profile and FAIL flat, dark
         // and plastic-hose profiles, for every pigment. The previous

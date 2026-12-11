@@ -26,6 +26,20 @@ struct SeededRNG: RandomNumberGenerator {
 enum PaintLevelGenerator {
     static let totalLevels = 50
 
+    /// Splitmix64 finalizer for attempt seeds. The old seed was
+    /// `base + salt` with salt incrementing by 1: xorshift outputs
+    /// for neighbouring seeds are strongly correlated, and once the
+    /// adjacency ΔE constraint narrowed Level 1 to 2 of 6
+    /// permutations, no salt in 100k attempts produced a valid
+    /// target — generation hung forever (r5 lane CI). Scrambling
+    /// makes each attempt independent.
+    static func attemptSeed(base: UInt64, salt: UInt64) -> UInt64 {
+        var z = base ^ (salt &* 0xD1B5_4A32_D192_ED03) ^ 0xBEEF_1234
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
     /// DEBUG smoke only (--smoke-reference): the deterministic
     /// reference scenario matching the locked concept's recipe — 6
     /// supplies 3×2, target [4, 0, 3, 4, 5, 2] (Mint/Cherry/Lime/
@@ -72,7 +86,8 @@ enum PaintLevelGenerator {
         }
         var salt: UInt64 = 0
         while true {
-            var rng = SeededRNG(seed: UInt64(index &+ 1) &* 0x9E3779B97F4A7C15 &+ salt &+ 0xBEEF_1234)
+            var rng = SeededRNG(seed: attemptSeed(
+                base: UInt64(index) &* 0x9E3779B97F4A7C15, salt: salt))
             if let level = attempt(index: index, rng: &rng) { return level }
             salt &+= 1
         }
@@ -86,9 +101,11 @@ enum PaintLevelGenerator {
     static func generateDaily(date: Date) -> PaintLevel {
         let seed = DailyPuzzle.dailySeed(for: date)
         let pseudoIndex = 20 + Int(seed % 30)
-        var salt = seed &* 0x9E3779B97F4A7C15
+        let salt0 = seed &* 0x9E3779B97F4A7C15
+        var salt: UInt64 = 0
         while true {
-            var rng = SeededRNG(seed: UInt64(pseudoIndex &+ 1) &* 0x9E3779B97F4A7C15 &+ salt &+ 0xBEEF_1234)
+            var rng = SeededRNG(seed: attemptSeed(
+                base: UInt64(pseudoIndex) &* 0x9E3779B97F4A7C15 ^ salt0, salt: salt))
             if let level = attempt(index: pseudoIndex, rng: &rng) { return level }
             salt &+= 1
         }
@@ -101,9 +118,11 @@ enum PaintLevelGenerator {
     /// the same solution-first + replay-certify path as the ladder.
     static func generateEndless(number: Int) -> PaintLevel {
         precondition(number >= 1, "Endless numbers start at 1")
-        var salt = UInt64(number) &* 0x9E3779B97F4A7C15
+        let salt0 = UInt64(number) &* 0x9E3779B97F4A7C15
+        var salt: UInt64 = 0
         while true {
-            var rng = SeededRNG(seed: 50 &* 0x9E3779B97F4A7C15 &+ salt &+ 0xBEEF_1234)
+            var rng = SeededRNG(seed: attemptSeed(
+                base: 50 &* 0x9E3779B97F4A7C15 ^ salt0, salt: salt))
             if let level = attempt(index: 49, rng: &rng) { return level }
             salt &+= 1
         }
