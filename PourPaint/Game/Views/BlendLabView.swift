@@ -44,13 +44,13 @@ private struct MaterialFill: View {
         .task(id: key) {
             let image = await NodeTextures.liquidMaterialImageAsync(
                 body: UIColor(pigment))
-            // Reject canceled/outdated completions: .task(id:)
-            // cancellation is cooperative and the detached render
-            // does not inherit it, so a stale completion must not
-            // overwrite a newer pigment.
-            guard !Task.isCancelled,
-                  NodeTextures.colorKey(UIColor(pigment)) == key
-            else { return }
+            // Reject canceled completions: .task(id:) cancels
+            // this task when the pigment key changes, and the
+            // keyed `rendered` display masks any stale image.
+            // (The old colorKey(pigment) == key guard re-derived
+            // the key from the same immutable pigment — x == x,
+            // always true; removed r3.)
+            guard !Task.isCancelled else { return }
             rendered = (key, image)
         }
     }

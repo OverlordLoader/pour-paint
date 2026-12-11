@@ -40,20 +40,49 @@ def capture(device_id, path):
         raise RuntimeError(f"Landscape screenshot {path} came out {width}x{height}")
 
 
-def capture_settled(device_id, path, wait=5, attempts=2):
-    """Capture, and retake while the frame still looks blank.
+def unique_colours(path):
+    """Distinct RGB colours in a PNG, or None if PIL is absent.
 
-    A cold launch on the loaded Intel runner can exceed the wait before
-    the app's first frame: the shot comes back as a near-uniform dark
-    frame (~20 KB) instead of a render (250+ KB). Retake until the file
-    is over 100 KB, up to ``attempts`` tries with ``wait`` seconds
-    between attempts. The default is one retake (startup/pour shots);
-    the gameplay-level loop passes 3 after a blank level-50 shot.
+    PIL is available on the CI runner image used for this lane;
+    the size-threshold fallback in capture_settled covers
+    environments without it.
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    with Image.open(path) as image:
+        colours = image.convert("RGB").getcolors(maxcolors=1 << 24)
+    return len(colours) if colours is not None else 1 << 24
+
+
+def capture_settled(device_id, path, wait=5, attempts=2):
+    """Capture, retaking while the frame still looks blank.
+
+    A cold launch on the loaded Intel runner can exceed the wait
+    before the app's first frame: the shot comes back as a
+    near-uniform dark frame (~20 KB, exactly 1 unique colour in
+    CI 48824945185's level-1.png) instead of a render (250+ KB).
+    Retake up to ``attempts`` tries with ``wait`` seconds between
+    attempts — and RAISE if the final attempt is still blank
+    (r3): a blank capture must fail CI, never ship as evidence.
+    Blank = <=1 unique colour (PIL) or, without PIL, under the
+    100 KB size threshold a real render always clears.
     """
     for attempt in range(attempts):
         capture(device_id, path)
-        if path.stat().st_size >= 100_000 or attempt == attempts - 1:
+        colours = unique_colours(path)
+        if colours is not None:
+            blank = colours <= 1
+            detail = f"{colours} unique colour(s)"
+        else:
+            blank = path.stat().st_size < 100_000
+            detail = f"{path.stat().st_size} bytes (no PIL)"
+        if not blank:
             return
+        if attempt == attempts - 1:
+            raise RuntimeError(
+                f"Blank capture {path} after {attempts} attempt(s): {detail}")
         time.sleep(wait)
 
 

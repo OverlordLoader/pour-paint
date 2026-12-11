@@ -199,6 +199,13 @@ final class PaintEngine: ObservableObject {
         self.pourLimit = level.pourLimit
         if let data = defaults.data(forKey: saveKey),
            let saved = try? JSONDecoder().decode(PaintRun.self, from: data),
+           SaveGeneration.shouldClearPartial(savedVersion: saved.generationVersion) {
+            // Pre-generation-2 partial: its target may have been
+            // re-rolled by the adjacency constraint. Clear it
+            // rather than restore a canvas against a new level.
+            defaults.removeObject(forKey: saveKey)
+        } else if let data = defaults.data(forKey: saveKey),
+           let saved = try? JSONDecoder().decode(PaintRun.self, from: data),
            saved.isValid(for: level), !canvasMatches(saved.canvas, target: level.target) {
             canvas = saved.canvas
             poursUsed = saved.poursUsed

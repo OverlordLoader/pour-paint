@@ -14,6 +14,14 @@ final class StoreManager: ObservableObject {
 
     static let allProductIDs = [removeAdsID, extraPoursPackID]
 
+    /// Purchases are DISABLED until Henry explicitly enables
+    /// them (r3): purchase() and restorePurchases() early-return
+    /// before any StoreKit call. Product loading / entitlement
+    /// reads stay live so owned inventory still displays, and
+    /// stars are never sold either way. Flip to true only on
+    /// Henry's explicit go.
+    static let purchasesEnabled = false
+
     /// One Extra Pours refill adds +2 pours to the current level.
     static let poursPerRefill = 2
     static let refillsPerPack = 10
@@ -95,6 +103,10 @@ final class StoreManager: ObservableObject {
 
     @MainActor
     func purchase(_ product: Product) async {
+        guard Self.purchasesEnabled else {
+            statusMessage = "Purchases are not available yet. You can play every level for free."
+            return
+        }
         guard !purchaseInProgress else { return }
         guard !ledgerUnavailable else {
             lastError = "Purchase inventory is unavailable. Restart the app before trying again."
@@ -124,6 +136,10 @@ final class StoreManager: ObservableObject {
 
     @MainActor
     func restorePurchases() async {
+        guard Self.purchasesEnabled else {
+            statusMessage = "Purchases are not available yet. You can play every level for free."
+            return
+        }
         guard !purchaseInProgress else { return }
         purchaseInProgress = true
         defer { purchaseInProgress = false }

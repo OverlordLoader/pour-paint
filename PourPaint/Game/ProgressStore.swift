@@ -29,10 +29,28 @@ final class ProgressStore: ObservableObject {
         static let sound = "pourpaint.sound"
         static let fastPour = "pourpaint.fast-pour"
         static let colorIDs = "pourpaint.color-ids"
+        static let generationVersion = "pourpaint.generation-version"
+        static let runPrefix = "pourpaint.run."
     }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Generation migration (r3): a save stamped before the
+        // current generation (absent stamp = generation 1) may
+        // hold partial runs against re-rolled level targets.
+        // Clear only the in-progress runs (pourpaint.run.*);
+        // stars/unlocked here and coins in RetentionStore are
+        // untouched. Stamp the current generation so this runs
+        // once. PaintEngine additionally refuses to restore a
+        // run whose own generationVersion is stale.
+        let savedGeneration = defaults.object(forKey: Keys.generationVersion) as? Int
+        if SaveGeneration.shouldClearPartial(savedVersion: savedGeneration) {
+            for key in defaults.dictionaryRepresentation().keys
+            where key.hasPrefix(Keys.runPrefix) {
+                defaults.removeObject(forKey: key)
+            }
+            defaults.set(SaveGeneration.current, forKey: Keys.generationVersion)
+        }
         let saved = defaults.integer(forKey: Keys.unlocked)
         self.unlocked = saved <= 0 ? 1 : min(saved, PaintLevelGenerator.totalLevels)
         if let data = defaults.data(forKey: Keys.stars),

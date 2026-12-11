@@ -192,6 +192,60 @@ func utcDate(_ string: String) -> Date {
         defaults.set(Data("broken".utf8), forKey: "pourpaint.run.0")
         precondition(engine(0).canvas.isEmpty)
 
+        // Generator fallback (r3): bounded attempts + deterministic
+        // fallback must be a legal level for every config row —
+        // distinct target, adjacent ΔE ≥ 40, supply = target set,
+        // par = bands, pourLimit = bands + slack.
+        for index in [0, 5, 10, 15, 20, 25, 30, 35, 40, 49] {
+            let fallback = PaintLevelGenerator.fallbackLevel(index: index)
+            let config = PaintLevelGenerator.config(for: index)
+            precondition(fallback.target.count == config.bands
+                         && Set(fallback.target).count == config.bands
+                         && fallback.target.allSatisfy { (0..<config.colors).contains($0) }
+                         && PaintLevelGenerator.adjacencyOK(fallback.target)
+                         && Set(fallback.supplyColors) == Set(fallback.target)
+                         && fallback.par == config.bands
+                         && fallback.pourLimit == config.bands + config.slack,
+                         "fallback level valid for index \(index)")
+            precondition(PaintLevelGenerator.fallbackLevel(index: index).target
+                         == fallback.target,
+                         "fallback deterministic for index \(index)")
+        }
+        print("PASS: generator fallback valid + deterministic (all config rows)")
+
+        // Save generation migration (r3): legacy (absent = 1)
+        // partial runs clear on load; stars/unlocked survive;
+        // version stamps to current; a current-generation run
+        // restores normally.
+        precondition(SaveGeneration.shouldClearPartial(savedVersion: nil))
+        precondition(SaveGeneration.shouldClearPartial(savedVersion: 1))
+        precondition(!SaveGeneration.shouldClearPartial(
+            savedVersion: SaveGeneration.current))
+        let migSuite = "pourpaint.regression.migration.\(UUID().uuidString)"
+        let migDefaults = UserDefaults(suiteName: migSuite)!
+        defer { migDefaults.removePersistentDomain(forName: migSuite) }
+        migDefaults.set(7, forKey: "pourpaint.unlocked")
+        migDefaults.set(try JSONEncoder().encode([0: 3, 1: 2]),
+                        forKey: "pourpaint.stars")
+        migDefaults.set(Data("legacy-partial".utf8), forKey: "pourpaint.run.3")
+        migDefaults.set(Data("legacy-daily".utf8),
+                        forKey: "pourpaint.run.daily.2026-12-01")
+        let migrated = ProgressStore(defaults: migDefaults)
+        precondition(migrated.unlocked == 7 && migrated.totalStars == 5,
+                     "migration keeps stars/unlocked")
+        precondition(migDefaults.data(forKey: "pourpaint.run.3") == nil
+                     && migDefaults.data(forKey: "pourpaint.run.daily.2026-12-01") == nil,
+                     "migration clears legacy partial runs")
+        precondition(migDefaults.integer(forKey: "pourpaint.generation-version")
+                     == SaveGeneration.current,
+                     "migration stamps current generation")
+        // Second load: stamped, so a fresh partial survives.
+        migDefaults.set(Data("fresh-partial".utf8), forKey: "pourpaint.run.3")
+        _ = ProgressStore(defaults: migDefaults)
+        precondition(migDefaults.data(forKey: "pourpaint.run.3") != nil,
+                     "current-generation partial not cleared")
+        print("PASS: save generation migration clears legacy partials, keeps progress")
+
         var ledger = PaintPurchaseLedger()
         precondition(ledger.grant(id: 100, quantity: 10, revoked: false))
         precondition(!ledger.grant(id: 100, quantity: 10, revoked: false))
@@ -1043,17 +1097,25 @@ func utcDate(_ string: String) -> Date {
             precondition(PaintMaterial.deltaE76(medianRGB, bodyRGB) <= 5,
                          "\(color.name) band median ΔE vs body")
             // Stream shaft: concept-derived gates (see PaintMaterial
-            // .streamHSV for the derivation — darkness floor, pale
-            // bracket 28–45%, modal <2.5% with headroom, median V,
-            // hue span; median-S dropped as structurally anti-core).
-            let stream = PaintMaterial.streamStats(body: body) { u, t in
+            // .streamHSV for the derivation — pale highlight LEFT,
+            // saturated darker right, hue span bracketed with a
+            // ceiling, neighbour-collision cap).
+            let otherHues = Palette.all.filter { $0.id != color.id }
+                .map { PaintMaterial.hsv(ofHex: $0.hex).h }
+            let stream = PaintMaterial.streamStats(
+                body: body, otherHues: otherHues) { u, t in
                 PaintMaterial.streamHSV(body: body, u: u, t: t)
             }
             precondition(PaintMaterial.streamGatePasses(stream),
                          "\(color.name) stream concept gates "
                          + "(sRange \(stream.sRange), modal \(stream.modalShare), "
                          + "pale \(stream.paleShare), p05V \(stream.p05Value), "
-                         + "medV \(stream.medianValue), hueSpan \(stream.hueSpan))")
+                         + "medV \(stream.medianValue), hueSpan \(stream.hueSpan), "
+                         + "leftPale \(stream.leftPaleShare), "
+                         + "rightPale \(stream.rightPaleShare), "
+                         + "leftMedV \(stream.leftMedianValue), "
+                         + "rightMedV \(stream.rightMedianValue), "
+                         + "collision \(stream.neighbourCollisionShare))")
         }
         // Palette re-spacing (Dec 11, Henry approved): every pair of
         // pigments is now ΔE76 ≥ 30 apart (worst pair was
@@ -1078,28 +1140,43 @@ func utcDate(_ string: String) -> Date {
         }
         print("PASS: paint material color gates (band/stream S/V range, modal share, median saturation, ΔE)")
 
-        // Gate falsification proof (r5): the concept-derived gate set
-        // must PASS a concept-faithful profile and FAIL flat, dark
-        // and plastic-hose profiles, for every pigment. The previous
-        // recalibrated gates did the opposite on concept/hose.
-        func profileStats(body: PaintMaterial.HSV,
+        // Gate falsification proof (r3): the concept-derived gate
+        // set must PASS an independently-built concept fixture and
+        // FAIL hose / flat / dark / rainbow / inside-out profiles,
+        // for every pigment, neighbour collisions included. The
+        // r2 proof was tautological (conceptStops byte-identical
+        // to the shipped stops) and its gates passed a 140°
+        // rainbow; both are fixed here.
+        func profileStats(body: PaintMaterial.HSV, otherHues: [Double],
                           stops: [(Double, Double, Double)],
-                          hueSpan: Double, dark: Double = 1.0)
+                          hueStops: [(Double, Double)],
+                          dark: Double = 1.0, mirror: Bool = false)
             -> PaintMaterial.StreamStats {
-            PaintMaterial.streamStats(body: body) { u, t in
+            PaintMaterial.streamStats(body: body, otherHues: otherHues) { u, t in
+                let uu = mirror ? 1 - u : u
                 var sScale: Double = stops[stops.count - 1].1
                 var vScale: Double = stops[stops.count - 1].2
                 for i in 0..<(stops.count - 1)
-                where u >= stops[i].0 && u <= stops[i + 1].0 {
-                    let f: Double = (u - stops[i].0)
+                where uu >= stops[i].0 && uu <= stops[i + 1].0 {
+                    let f: Double = (uu - stops[i].0)
                         / (stops[i + 1].0 - stops[i].0)
                     sScale = stops[i].1 + (stops[i + 1].1 - stops[i].1) * f
                     vScale = stops[i].2 + (stops[i + 1].2 - stops[i].2) * f
                     break
                 }
-                vScale *= (1.08 - 0.20 * t + 0.02 * sin(t * 9)) * dark
-                sScale *= 1 + 0.03 * sin(t * 7 + u * 3)
-                var h: Double = body.h + hueSpan * (u - 0.5)
+                vScale *= (1.03 - 0.06 * t + 0.015 * sin(t * 9)) * dark
+                sScale *= 1 + 0.03 * sin(t * 7 + uu * 3)
+                var offset: Double = hueStops[hueStops.count - 1].1
+                for i in 0..<(hueStops.count - 1)
+                where uu >= hueStops[i].0 && uu <= hueStops[i + 1].0 {
+                    let f: Double = (uu - hueStops[i].0)
+                        / (hueStops[i + 1].0 - hueStops[i].0)
+                    offset = hueStops[i].1
+                        + (hueStops[i + 1].1 - hueStops[i].1) * f
+                    break
+                }
+                var h: Double = body.h
+                    + PaintMaterial.hueDriftDirection(bodyHue: body.h) * offset
                 h = h.truncatingRemainder(dividingBy: 360)
                 if h < 0 { h += 360 }
                 return PaintMaterial.HSV(
@@ -1107,35 +1184,73 @@ func utcDate(_ string: String) -> Date {
                     v: min(1, body.v * vScale))
             }
         }
-        // Concept-faithful: rims V≈0.80, ~40% pale core, 42° hue span.
+        // Concept fixture — INDEPENDENT of the shipped stops,
+        // built from the 2026-12-11 sampled transect (see
+        // streamHSV): per-u medians normalized to the concept
+        // body (medS/97, medV/94) give sScale ≈0.74 left rim →
+        // 1.0 right, vScale ≈1.03 left → 0.84 right rim. Two
+        // documented adjustments: (1) the highlight core dips to
+        // 0.42 at u≈0.11 — the sampled S p05 is 38.4 (≈0.40×
+        // body), and median-only stops erase the within-transect
+        // spread the S-range gate measures (they cap S range at
+        // ~34 for every pigment); (2) value stops carry ~+0.05
+        // lift so V84 bodies (Lime/Lagoon) clear the absolute
+        // median-V ≥85 floor derived from the concept's V94
+        // body. Hue: 16° total (+14 pale-left → −2 saturated-
+        // right, asymmetric) directed away from the nearest
+        // palette hue — a symmetric ±8° drift puts Cherry's or
+        // Bubblegum's saturated rim (9.4° apart) inside the 6°
+        // neighbour window for ~15% of saturated pixels.
         let conceptStops: [(Double, Double, Double)] = [
-            (0.0, 1.0, 0.80), (0.07, 1.0, 0.92), (0.18, 1.0, 1.02),
-            (0.36, 0.95, 1.10), (0.50, 0.70, 1.18), (0.60, 0.47, 1.24),
-            (0.75, 0.45, 1.24), (0.85, 0.64, 1.14), (0.95, 0.94, 1.0),
-            (1.0, 1.0, 0.84)]
-        // Plastic hose (pre-r5 profile): dark rims 0.55/0.65, narrow
-        // core, 11° hue span.
+            (0.0, 0.70, 1.04), (0.05, 0.46, 1.10), (0.11, 0.42, 1.13),
+            (0.18, 0.60, 1.12), (0.27, 0.80, 1.11), (0.40, 0.95, 1.09),
+            (0.55, 1.00, 1.01), (0.75, 1.00, 0.92), (0.90, 1.02, 0.86),
+            (1.0, 0.93, 0.95)]
+        let conceptHue: [(Double, Double)] = [
+            (0.0, 14.0), (0.25, 8.0), (0.5, 3.0), (0.75, 0.0), (1.0, -2.0)]
+        // Plastic hose (pre-r5 profile): dark rims 0.55/0.65,
+        // narrow center-right core, 11° hue span.
         let hoseStops: [(Double, Double, Double)] = [
             (0.0, 1.0, 0.55), (0.10, 1.0, 0.72), (0.30, 1.0, 0.92),
             (0.50, 0.92, 1.0), (0.62, 0.50, 1.06), (0.72, 0.50, 1.06),
             (0.85, 0.92, 0.94), (1.0, 1.0, 0.65)]
+        let hoseHue: [(Double, Double)] = [(0.0, -5.5), (1.0, 5.5)]
+        // Rainbow: concept shape, 140° hue sweep — must fail the
+        // hue-span ceiling (and neighbour gate).
+        let rainbowHue: [(Double, Double)] = [(0.0, -70.0), (1.0, 70.0)]
         for color in Palette.all {
             let body = PaintMaterial.hsv(ofHex: color.hex)
+            let otherHues = Palette.all.filter { $0.id != color.id }
+                .map { PaintMaterial.hsv(ofHex: $0.hex).h }
             precondition(PaintMaterial.streamGatePasses(
-                profileStats(body: body, stops: conceptStops, hueSpan: 42)),
-                "\(color.name) concept profile passes stream gates")
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops, hueStops: conceptHue)),
+                "\(color.name) concept fixture passes stream gates")
             precondition(!PaintMaterial.streamGatePasses(
-                profileStats(body: body, stops: hoseStops, hueSpan: 11)),
+                profileStats(body: body, otherHues: otherHues,
+                             stops: hoseStops, hueStops: hoseHue)),
                 "\(color.name) hose profile fails stream gates")
             precondition(!PaintMaterial.streamGatePasses(
-                PaintMaterial.streamStats(body: body) { _, _ in body }),
+                PaintMaterial.streamStats(body: body, otherHues: otherHues) { _, _ in body }),
                 "\(color.name) flat profile fails stream gates")
             precondition(!PaintMaterial.streamGatePasses(
-                profileStats(body: body, stops: conceptStops,
-                             hueSpan: 42, dark: 0.55)),
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops, hueStops: conceptHue,
+                             dark: 0.55)),
                 "\(color.name) dark profile fails stream gates")
+            precondition(!PaintMaterial.streamGatePasses(
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops, hueStops: rainbowHue)),
+                "\(color.name) rainbow profile fails stream gates")
+            // Inside-out: the concept profile mirrored (pale
+            // highlight on the right) — the r2 shipped shape.
+            precondition(!PaintMaterial.streamGatePasses(
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops, hueStops: conceptHue,
+                             mirror: true)),
+                "\(color.name) inside-out profile fails stream gates")
         }
-        print("PASS: stream gates pass concept, fail flat/dark/hose (all pigments)")
+        print("PASS: stream gates pass concept fixture, fail hose/flat/dark/rainbow/inside-out (all pigments)")
 
         // Stream texture slices (r4 Codex P2): segment i's slice is
         // its own [tail,head] sub-interval, increasing downstream,

@@ -232,7 +232,8 @@ enum NodeTextures {
     /// Pour-stream material (Dec 11 material code lane): the
     /// PaintMaterial stream field rendered per pixel, 128 across ×
     /// 128 along. The texture's u axis runs along the sprite's width
-    /// (u=1 on the light, upper-left side); image top is downstream
+    /// (u=1 on the screen-left / upper-left side once the quad
+    /// rotates local +y along the flow); image top is downstream
     /// (t=1, at the splash), image bottom is at the bottle (t=0) —
     /// the quad's local +y lies along the flow. Each of the 28
     /// segment quads shows its own horizontal slice of this texture
@@ -240,8 +241,11 @@ enum NodeTextures {
     /// along-length shading is continuous instead of repeating per
     /// segment. Replaces the 1-D ramp whose 0.10…0.54 body plateau
     /// made 45% of the stream one RGB value (r3 reviews, sampled);
-    /// the cross profile follows the locked concept's bright
-    /// ribbon (raised rims, broad pale core — see streamHSV).
+    /// the cross profile follows the locked concept's pale
+    /// highlight on the LEFT third over a saturated darker right
+    /// (see streamHSV). streamHSV u=0 is concept-left, but
+    /// texture u=1 renders screen-left (quad rotation), so the
+    /// field is fed 1 − u.
     private static let streamRampCache = BoundedCache<SKTexture>()
 
     static func streamRamp(body: UIColor) -> SKTexture {
@@ -250,7 +254,9 @@ enum NodeTextures {
         let base = bodyHSV(body)
         let img = fieldImage(width: 128, height: 128) { u, v in
             // v is image-top→bottom; downstream t is bottom→top.
-            PaintMaterial.streamHSV(body: base, u: u, t: 1 - v)
+            // u is flipped: texture u=1 renders screen-left, and
+            // streamHSV u=0 is the concept-left highlight rim.
+            PaintMaterial.streamHSV(body: base, u: 1 - u, t: 1 - v)
         }
         let texture = SKTexture(image: img)
         streamRampCache.set(key, texture)

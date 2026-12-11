@@ -1800,23 +1800,61 @@ final class PaintScene: SKScene {
                             (band.medianRGB.0, band.medianRGB.1, band.medianRGB.2)) <= 5,
                           "\(color.name) pill-band median deltaE within 5")
                 let stream = NodeTextures.streamRamp(body: color.skColor)
-                let streamImage = UIImage(cgImage: stream.cgImage())
-                guard let shaft = imageStats(streamImage)
-                else { throw Failure(message: "Stream stats missing for \(color.name)") }
-                // Concept-derived stream gates on the rendered
-                // texture (r5; derivation in PaintMaterial.streamHSV):
-                // darkness floor p05 V ≥ 62 (concept darkest ≈71),
-                // pale bracket 28–45% (concept core ~40%), S range
-                // anti-flat, modal <2.5% with headroom. V-range and
-                // median-S gates dropped — both forbade the concept
-                // ribbon they claimed to target.
-                try check(shaft.sRange >= 40 && shaft.p05Value >= 62
-                          && shaft.modalShare < 0.025
-                          && shaft.paleShare >= 0.28
-                          && shaft.paleShare <= 0.45,
+                // Concept-derived stream gates on the RENDERED
+                // texture pixels, judged by the one shared
+                // predicate (r3; derivation in
+                // PaintMaterial.streamHSV) — all gates, including
+                // median V, hue-span ceiling, spatial left/right
+                // pale + value, and neighbour collision. Texture
+                // u=1 renders screen-left (quad rotation) and
+                // streamHSV u=0 is concept-left, so pixel x maps
+                // to u = 1 − (x+0.5)/w, matching streamRamp's flip.
+                let streamCG = stream.cgImage()
+                let sw = streamCG.width, sh = streamCG.height
+                var streamPixels = [UInt8](repeating: 0, count: sw * sh * 4)
+                let streamDrawn = streamPixels.withUnsafeMutableBytes { buf -> Bool in
+                    guard let ctx = CGContext(
+                        data: buf.baseAddress, width: sw, height: sh,
+                        bitsPerComponent: 8, bytesPerRow: sw * 4,
+                        space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    else { return false }
+                    ctx.draw(streamCG, in: CGRect(x: 0, y: 0, width: sw, height: sh))
+                    return true
+                }
+                guard streamDrawn else {
+                    throw Failure(message: "Stream pixel read failed for \(color.name)")
+                }
+                var streamSamples: [(u: Double, hsv: PaintMaterial.HSV)] = []
+                streamSamples.reserveCapacity(sw * sh)
+                for y in 0..<sh {
+                    for x in 0..<sw {
+                        let i = (y * sw + x) * 4
+                        let a = Double(streamPixels[i + 3])
+                        guard a > 200 else { continue }
+                        let un = { (c: UInt8) in min(1, Double(c) / a) }
+                        streamSamples.append((
+                            u: 1 - (Double(x) + 0.5) / Double(sw),
+                            hsv: PaintMaterial.rgbToHSV(
+                                r: un(streamPixels[i]),
+                                g: un(streamPixels[i + 1]),
+                                b: un(streamPixels[i + 2]))))
+                    }
+                }
+                let otherHues = Palette.all.filter { $0.id != color.id }
+                    .map { PaintMaterial.hsv(ofHex: $0.hex).h }
+                let shaft = PaintMaterial.streamStats(
+                    body: target, otherHues: otherHues, samples: streamSamples)
+                try check(PaintMaterial.streamGatePasses(shaft),
                           "\(color.name) stream concept gates "
                           + "(sRange \(shaft.sRange), p05V \(shaft.p05Value), "
-                          + "modal \(shaft.modalShare), pale \(shaft.paleShare))")
+                          + "medV \(shaft.medianValue), hueSpan \(shaft.hueSpan), "
+                          + "modal \(shaft.modalShare), pale \(shaft.paleShare), "
+                          + "leftPale \(shaft.leftPaleShare), "
+                          + "rightPale \(shaft.rightPaleShare), "
+                          + "leftMedV \(shaft.leftMedianValue), "
+                          + "rightMedV \(shaft.rightMedianValue), "
+                          + "collision \(shaft.neighbourCollisionShare))")
             }
             // Ink halo: no saturated pill pixel more than 25° from
             // its pigment hue (the baked crimson line, snapped by

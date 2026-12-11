@@ -84,13 +84,12 @@ enum PaintLevelGenerator {
                               supplyColors: [2, 5, 4, 7, 0, 3],
                               par: 6, pourLimit: 7)
         }
-        var salt: UInt64 = 0
-        while true {
+        for salt in 0..<Self.maxAttempts {
             var rng = SeededRNG(seed: attemptSeed(
-                base: UInt64(index) &* 0x9E3779B97F4A7C15, salt: salt))
+                base: UInt64(index) &* 0x9E3779B97F4A7C15, salt: UInt64(salt)))
             if let level = attempt(index: index, rng: &rng) { return level }
-            salt &+= 1
         }
+        return fallbackLevel(index: index)
     }
 
     /// MATCH 1 — the Daily Painting: same UTC date -> same level, on every
@@ -102,13 +101,13 @@ enum PaintLevelGenerator {
         let seed = DailyPuzzle.dailySeed(for: date)
         let pseudoIndex = 20 + Int(seed % 30)
         let salt0 = seed &* 0x9E3779B97F4A7C15
-        var salt: UInt64 = 0
-        while true {
+        for salt in 0..<Self.maxAttempts {
             var rng = SeededRNG(seed: attemptSeed(
-                base: UInt64(pseudoIndex) &* 0x9E3779B97F4A7C15 ^ salt0, salt: salt))
+                base: UInt64(pseudoIndex) &* 0x9E3779B97F4A7C15 ^ salt0,
+                salt: UInt64(salt)))
             if let level = attempt(index: pseudoIndex, rng: &rng) { return level }
-            salt &+= 1
         }
+        return fallbackLevel(index: pseudoIndex)
     }
 
     /// MATCH 6 — endless levels after level 50. Number is 1-based: endless
@@ -119,13 +118,71 @@ enum PaintLevelGenerator {
     static func generateEndless(number: Int) -> PaintLevel {
         precondition(number >= 1, "Endless numbers start at 1")
         let salt0 = UInt64(number) &* 0x9E3779B97F4A7C15
-        var salt: UInt64 = 0
-        while true {
+        for salt in 0..<Self.maxAttempts {
             var rng = SeededRNG(seed: attemptSeed(
-                base: 50 &* 0x9E3779B97F4A7C15 ^ salt0, salt: salt))
+                base: 50 &* 0x9E3779B97F4A7C15 ^ salt0, salt: UInt64(salt)))
             if let level = attempt(index: 49, rng: &rng) { return level }
-            salt &+= 1
         }
+        return fallbackLevel(index: 49)
+    }
+
+    /// Hard cap on rejection-sampling attempts per level (r3).
+    /// The adjacency constraint once hung generation forever
+    /// (correlated seeds); scrambling fixed that instance, but
+    /// an unbounded loop is still a production hang waiting for
+    /// the next constraint. 100k attempts is far beyond any
+    /// observed need (worst config row accepts ~1/3 of attempts;
+    /// Level 1's 2/6 permutations accept within a handful), and
+    /// past the cap the deterministic fallback below returns a
+    /// valid level instead of spinning.
+    static let maxAttempts = 100_000
+
+    /// Adjacent-band discriminability: ΔE76 ≥ 40 (see attempt).
+    static func adjacencyOK(_ target: [Int]) -> Bool {
+        for (a, b) in zip(target, target.dropFirst()) {
+            func rgb(_ c: GameColor) -> (r: Int, g: Int, b: Int) {
+                (Int((c.hex >> 16) & 0xFF), Int((c.hex >> 8) & 0xFF),
+                 Int(c.hex & 0xFF))
+            }
+            if PaintMaterial.deltaE76(rgb(Palette.color(id: a)),
+                                      rgb(Palette.color(id: b))) < 40 {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Deterministic fallback level (r3): greedy depth-first
+    /// search over permutations of the config pool for a target
+    /// that is all-distinct with adjacent ΔE76 ≥ 40 — the same
+    /// constraints `attempt` enforces, so the fallback is a
+    /// legal, solvable level (supply = target shuffled with a
+    /// fixed seed, par = bands, pourLimit = bands + slack).
+    /// Every config row is satisfiable (enumerated in review:
+    /// 2/6 … 105072/151200), so the search always succeeds; the
+    /// final guard is unreachable belt-and-braces that still
+    /// returns a playable level rather than crashing.
+    static func fallbackLevel(index: Int) -> PaintLevel {
+        let (bands, colorCount, slack) = config(for: index)
+        var target: [Int] = []
+        func search() -> Bool {
+            if target.count == bands { return true }
+            for color in 0..<colorCount where !target.contains(color) {
+                target.append(color)
+                if adjacencyOK(target) && search() { return true }
+                target.removeLast()
+            }
+            return false
+        }
+        if !search() {
+            target = Array(0..<bands)
+        }
+        var rng = SeededRNG(seed: 0xFA11_BAC0 ^ UInt64(index))
+        var supply = target
+        supply.shuffle(using: &rng)
+        return PaintLevel(index: index, target: target,
+                          supplyColors: supply, par: bands,
+                          pourLimit: bands + slack)
     }
 
     /// Certified-solvable generation:
@@ -159,21 +216,12 @@ enum PaintLevelGenerator {
         guard Set(target).count == bands else { return nil }
 
         // Positional discriminability (r5): adjacent target bands
-        // must be ΔE76 ≥ 40 apart. The palette-wide gate (≥30) is
-        // global; the failure was positional — Level 1 shipped
-        // Tangerine/Lemon (ΔE 32.7, the tightest warm pair) as
-        // adjacent rows in the first puzzle. Tight pairs
-        // (Tangerine–Lemon 32.7, Blueberry–Grape 33.7,
-        // Cherry–Bubblegum 35.5) may still co-occur non-adjacently.
-        for (a, b) in zip(target, target.dropFirst()) {
-            let ca = Palette.color(id: a), cb = Palette.color(id: b)
-            func rgb(_ c: GameColor) -> (r: Int, g: Int, b: Int) {
-                (Int((c.hex >> 16) & 0xFF), Int((c.hex >> 8) & 0xFF),
-                 Int(c.hex & 0xFF))
-            }
-            guard PaintMaterial.deltaE76(rgb(ca), rgb(cb)) >= 40
-            else { return nil }
-        }
+        // must be ΔE76 ≥ 40 apart (adjacencyOK). The palette-wide
+        // gate (≥30) is global; the failure was positional —
+        // Level 1 shipped Tangerine/Lemon (ΔE 32.7, the tightest
+        // warm pair) as adjacent rows in the first puzzle. Tight
+        // pairs may still co-occur non-adjacently.
+        guard adjacencyOK(target) else { return nil }
 
         // The supply rack holds the colors the target needs, shuffled
         // so tube position carries no information. A1.7 — decoy supplies

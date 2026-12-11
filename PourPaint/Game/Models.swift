@@ -227,6 +227,21 @@ struct PaintTurn: Codable {
     let poursUsed: Int
 }
 
+/// Save generation versioning (r3). Generation 2 = the
+/// adjacency-constrained level generator (adjacent target bands
+/// ΔE76 ≥ 40, all-distinct): levels re-rolled under it, so a
+/// partial run saved against a generation-1 target may no
+/// longer match the level it belongs to. On load, partial runs
+/// from an older generation are cleared; stars, unlocked
+/// progress and coins (separate stores/keys) are kept.
+enum SaveGeneration {
+    static let current = 2
+    /// Legacy saves carry no version field: absent = 1.
+    static func shouldClearPartial(savedVersion: Int?) -> Bool {
+        (savedVersion ?? 1) < current
+    }
+}
+
 struct PaintRun: Codable {
     let target: [Int]
     let canvas: [PaintCanvasRun]
@@ -240,9 +255,14 @@ struct PaintRun: Codable {
     /// decode (their grade is lenient on the first restore only; a won
     /// run is never restored — it is deleted on win).
     let totalPours: Int
+    /// Generation that produced the level this run belongs to
+    /// (SaveGeneration). Optional so legacy saves without the
+    /// key decode as nil = generation 1.
+    let generationVersion: Int?
 
     init(target: [Int], canvas: [PaintCanvasRun], poursUsed: Int, pourLimit: Int,
-         hintsUsed: Int, usedExtraHelp: Bool, history: [PaintTurn], totalPours: Int = 0) {
+         hintsUsed: Int, usedExtraHelp: Bool, history: [PaintTurn], totalPours: Int = 0,
+         generationVersion: Int? = SaveGeneration.current) {
         self.target = target
         self.canvas = canvas
         self.poursUsed = poursUsed
@@ -251,6 +271,7 @@ struct PaintRun: Codable {
         self.usedExtraHelp = usedExtraHelp
         self.history = history
         self.totalPours = totalPours
+        self.generationVersion = generationVersion
     }
 
     func isValid(for level: PaintLevel) -> Bool {

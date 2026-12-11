@@ -350,50 +350,64 @@ enum PaintMaterial {
         return HSV(h: h, s: s, v: value)
     }
 
-    /// Stream material at (u, t): u 0=far rim … 1=light rim across
-    /// the flow, t 0=at the bottle … 1=at the splash along it.
-    /// Profile aimed at the locked concept transect (r4/r5): darkest
-    /// pixel V≈71, body V 90–100, pale core ~40% of width, hue span
-    /// 42°. Rims sit at value scale 0.80/0.84 (darkest rendered
-    /// V≈61–73 across the palette, p05 V ≥ 71), the pale core spans
-    /// u≈0.50–0.85, hue drift is ±21° (the concept's 42° span; the
-    /// previous ±10° measured 20°), and saturation carries a small
-    /// along-length modulation so V-clipped core columns are not
-    /// exactly one RGB down the whole shaft (r5 N2: modal share was
-    /// 4.76% against a <5% gate purely from clipped columns).
+    /// Stream material at (u, t): u 0 = concept-left (highlight)
+    /// rim … 1 = concept-right (saturated shadow) rim across the
+    /// flow, t 0 = at the bottle … 1 = at the splash along it.
+    /// NOTE orientation: the stream quads rotate local +y along
+    /// the flow, so texture u=1 lands on the screen-left /
+    /// upper-left side; NodeTextures.streamRamp therefore feeds
+    /// streamHSV u = 1 − textureU so this profile's pale left
+    /// third renders on the concept's left. Scene regression
+    /// maps rendered pixels back with the same flip.
     ///
-    /// Stream gates are derived FROM THE CONCEPT, not fitted to this
-    /// output (r5: the previous recalibration passed the old plastic-
-    /// hose profile 10/10 and failed a concept-faithful profile
-    /// 10/10). Derivation, from the concept transect numbers above:
-    /// - darkness floor p05 V ≥ 62: concept darkest ≈71; 62 allows
-    ///   the rim falloff + lower-V bodies (Lime/Lagoon V84) while
-    ///   rejecting the hose profile's p05 V 51–61 and any globally
-    ///   dark stream. (Replaces V-range ≥18, which a bright ribbon
-    ///   legitimately fails — concept V span is only ~29 total.)
-    /// - pale share (S<60, V>90) bracketed 28–45%: concept core
-    ///   ~40% of width; the floor rejects the hose's 5–26%, the
-    ///   ceiling rejects a washed-out stream. The old ≤35% cap
-    ///   rejected the concept itself.
-    /// - S p5→p95 range ≥ 40: anti-flat, concept band S range 47–66.
-    /// - modal-RGB share < 2.5%: anti-flat with real headroom (this
-    ///   profile measures ≤0.91%; flat paint is ~100%).
-    /// - median V ≥ 88: concept body V 90–100; 88 admits V84 bodies
-    ///   lifted by the field (measured 91.4) and rejects dark paint.
-    /// - hue span (p95−p05 of hue offset) ≥ 34°: concept 42°.
-    /// Median-S gate dropped: a 40% pale core necessarily costs
-    /// 12–18 median-S points, so `medS ≥ body−7` structurally
-    /// forbade the concept core it claimed to target. Saturation is
-    /// still bounded by the pale ceiling + S range.
-    /// EngineRegression proves this gate set passes a concept-
-    /// faithful profile and fails flat / dark / hose profiles.
+    /// Derivation — locked concept sampled 2026-12-11 (clean shaft
+    /// rows, longest teal run per row, 42 cols): H p05 180 /
+    /// med 185.5 / p95 195.6 (span ≈15.6°), S p05 38.4 / med 97 /
+    /// p95 100, V p05 73.3 / med 94.1 / p95 100, pale
+    /// (S<60, V>90) 14.4% overall. Spatially: left rim u<0.19
+    /// medS 72 medV 97 pale 30.6%; core u 0.19–0.5 medS 89
+    /// medV 97 pale 27.8%; mid u 0.5–0.81 medS 100 medV 83
+    /// pale 0; right rim medS 99 medV 79 pale 0. The concept is a
+    /// pale highlight on the LEFT third over a saturated, darker
+    /// RIGHT — the r2 profile (pale core center-right, hue ±21°)
+    /// was spatially inverted and its rims collided with
+    /// neighbour pigment hues (Cherry↔Bubblegum are 9.4° apart,
+    /// Tangerine↔Lemon 12.2°).
+    ///
+    /// Shipped profile: saturation dips to 0.44× at u≈0.06 (the
+    /// highlight core; concept S p05 38.4 ≈ 0.40× its S97 body)
+    /// and recovers to ≥0.96× by u=0.5, saturated through the
+    /// right rim; value peaks 1.13× in the left third and falls
+    /// to 0.84× at the right rim (concept medV 97 left → 79
+    /// right, normalized ≈1.03 → 0.84, with extra lift so V84
+    /// bodies clear the median-V floor). Hue drift totals 11.5°
+    /// (+9 pale-left → −2.5 saturated-right, inside the concept's
+    /// ≈15.6° span) directed AWAY from the nearest other palette
+    /// hue: with a 9.4° neighbour pair, any fixed-direction drift
+    /// of this size puts one pigment's saturated rim within 6°
+    /// of its neighbour; away-direction keeps every saturated
+    /// pixel ≥6.9° from every other palette hue (verified in
+    /// EngineRegression + gate-proof). Along-length modulation
+    /// (±3% S, V 1.03→0.97) keeps clipped columns from being one
+    /// RGB down the shaft (anti-modal).
+    ///
+    /// Gates (concept-derived, r3): S range ≥40 (concept
+    /// p95−p05 = 61.6); modal <2.5%; pale 6–30% (concept 14.4%);
+    /// p05 V ≥62 (concept 73.3, floor admits V84 bodies);
+    /// median V ≥85 (concept 94.1); hue span 8–26° — a CEILING
+    /// too (concept ≈15.6; the old ≥34 floor passed a 140°
+    /// rainbow); left-half pale ≥15% and right-half pale ≤5%
+    /// (concept pale lives left, 0 right); left median V −
+    /// right median V ≥6 (concept ≈97 vs ≈81); neighbour
+    /// collision (saturated pixels within 6° of another palette
+    /// hue) ≤2%.
     static func streamHSV(body: HSV, u: Double, t: Double) -> HSV {
         // (u, saturationScale, valueScale) — no two adjacent stops equal.
         let stops: [(Double, Double, Double)] = [
-            (0.00, 1.00, 0.80), (0.07, 1.00, 0.92), (0.18, 1.00, 1.02),
-            (0.36, 0.95, 1.10), (0.50, 0.70, 1.18), (0.60, 0.47, 1.24),
-            (0.75, 0.45, 1.24), (0.85, 0.64, 1.14), (0.95, 0.94, 1.00),
-            (1.00, 1.00, 0.84),
+            (0.00, 0.60, 1.02), (0.06, 0.44, 1.10), (0.14, 0.52, 1.13),
+            (0.24, 0.72, 1.12), (0.38, 0.88, 1.09), (0.50, 0.96, 1.06),
+            (0.65, 1.00, 0.98), (0.80, 1.02, 0.90), (0.92, 1.00, 0.86),
+            (1.00, 0.96, 0.84),
         ]
         var sScale = stops[stops.count - 1].1
         var vScale = stops[stops.count - 1].2
@@ -403,19 +417,47 @@ enum PaintMaterial {
             vScale = stops[i].2 + (stops[i + 1].2 - stops[i].2) * f
             break
         }
-        vScale *= 1.08 - 0.20 * t + 0.02 * sin(t * 9)
+        vScale *= 1.03 - 0.06 * t + 0.015 * sin(t * 9)
         sScale *= 1 + 0.03 * sin(t * 7 + u * 3)
-        var h = body.h + 42 * (u - 0.5)
+        // Hue offset stops (u, degrees before direction sign):
+        // +9 at the pale rim falling to −2.5 at the saturated rim.
+        let hueStops: [(Double, Double)] = [
+            (0.0, 9.0), (0.2, 6.5), (0.4, 3.5), (0.6, 1.2),
+            (0.8, -1.0), (1.0, -2.5),
+        ]
+        var offset = hueStops[hueStops.count - 1].1
+        for i in 0..<(hueStops.count - 1)
+        where u >= hueStops[i].0 && u <= hueStops[i + 1].0 {
+            let f = (u - hueStops[i].0) / (hueStops[i + 1].0 - hueStops[i].0)
+            offset = hueStops[i].1 + (hueStops[i + 1].1 - hueStops[i].1) * f
+            break
+        }
+        var h = body.h + hueDriftDirection(bodyHue: body.h) * offset
         h = h.truncatingRemainder(dividingBy: 360)
         if h < 0 { h += 360 }
         return HSV(h: h, s: min(1, body.s * sScale), v: min(1, body.v * vScale))
     }
 
-    /// Distribution stats of a stream field sampled on the 42×120
-    /// shaft grid, and the concept-derived gate predicate above.
-    /// Shared by EngineRegression so the shipped profile and the
-    /// synthetic concept/flat/dark/hose profiles are judged by
-    /// exactly one gate definition.
+    /// +1 / −1: drift away from the nearest other palette hue
+    /// (see streamHSV). A body exactly on a palette hue ignores
+    /// itself; custom blends drift away from whichever palette
+    /// pigment they sit closest to.
+    static func hueDriftDirection(bodyHue: Double) -> Double {
+        var nearest: Double? = nil
+        for color in Palette.all {
+            let d = hueDelta(from: bodyHue, to: hsv(ofHex: color.hex).h)
+            if abs(d) < 0.01 { continue }
+            if nearest == nil || abs(d) < abs(nearest!) { nearest = d }
+        }
+        guard let nearest else { return 1 }
+        return nearest > 0 ? -1 : 1
+    }
+
+    /// Distribution stats of a stream field, including the
+    /// spatial (left/right) fields the concept profile is judged
+    /// by. Shared by EngineRegression and the PaintScene rendered-
+    /// texture check so shipped, synthetic and rendered streams
+    /// are judged by exactly one gate definition.
     struct StreamStats {
         var sRange: Double
         var modalShare: Double
@@ -423,43 +465,94 @@ enum PaintMaterial {
         var p05Value: Double
         var medianValue: Double
         var hueSpan: Double
+        /// Pale share within u<0.5 / u>=0.5 respectively.
+        var leftPaleShare: Double
+        var rightPaleShare: Double
+        var leftMedianValue: Double
+        var rightMedianValue: Double
+        /// Share of saturated (S>0.5) samples within 6° of any
+        /// other palette hue passed to streamStats.
+        var neighbourCollisionShare: Double
     }
 
-    static func streamStats(body: HSV,
-                            sample: (Double, Double) -> HSV) -> StreamStats {
+    /// Stats from explicit samples (u in streamHSV coordinates:
+    /// 0 = concept-left). The scene check feeds rendered texture
+    /// pixels through here after the orientation flip.
+    static func streamStats(body: HSV, otherHues: [Double] = [],
+                            samples: [(u: Double, hsv: HSV)]) -> StreamStats {
         var sats: [Double] = [], vals: [Double] = [], hues: [Double] = []
+        var leftVals: [Double] = [], rightVals: [Double] = []
         var counts: [Int: Int] = [:]
-        var pale = 0
-        for row in 0..<120 {
-            for col in 0..<42 {
-                let hsv = sample((Double(col) + 0.5) / 42,
-                                 (Double(row) + 0.5) / 120)
-                sats.append(hsv.s * 100); vals.append(hsv.v * 100)
-                hues.append(hueDelta(from: body.h, to: hsv.h))
-                if hsv.s < 0.60 && hsv.v > 0.90 { pale += 1 }
-                let rgb = rgb255(from: hsv)
-                counts[rgb.r << 16 | rgb.g << 8 | rgb.b, default: 0] += 1
+        var pale = 0, leftPale = 0, rightPale = 0
+        var leftCount = 0, rightCount = 0
+        var saturated = 0, collisions = 0
+        for sample in samples {
+            let hsv = sample.hsv
+            sats.append(hsv.s * 100); vals.append(hsv.v * 100)
+            hues.append(hueDelta(from: body.h, to: hsv.h))
+            let isPale = hsv.s < 0.60 && hsv.v > 0.90
+            if isPale { pale += 1 }
+            if sample.u < 0.5 {
+                leftCount += 1; leftVals.append(hsv.v * 100)
+                if isPale { leftPale += 1 }
+            } else {
+                rightCount += 1; rightVals.append(hsv.v * 100)
+                if isPale { rightPale += 1 }
             }
+            if hsv.s > 0.5 {
+                saturated += 1
+                if otherHues.contains(where: {
+                    abs(hueDelta(from: $0, to: hsv.h)) <= 6
+                }) { collisions += 1 }
+            }
+            let rgb = rgb255(from: hsv)
+            counts[rgb.r << 16 | rgb.g << 8 | rgb.b, default: 0] += 1
         }
         sats.sort(); vals.sort(); hues.sort()
+        leftVals.sort(); rightVals.sort()
         func pct(_ a: [Double], _ q: Double) -> Double {
-            a[Int(q * Double(a.count - 1))]
+            a.isEmpty ? 0 : a[Int(q * Double(a.count - 1))]
         }
         return StreamStats(
             sRange: pct(sats, 0.95) - pct(sats, 0.05),
-            modalShare: Double(counts.values.max() ?? 0) / Double(sats.count),
-            paleShare: Double(pale) / Double(sats.count),
+            modalShare: Double(counts.values.max() ?? 0) / Double(max(sats.count, 1)),
+            paleShare: Double(pale) / Double(max(sats.count, 1)),
             p05Value: pct(vals, 0.05),
             medianValue: pct(vals, 0.5),
-            hueSpan: pct(hues, 0.95) - pct(hues, 0.05))
+            hueSpan: pct(hues, 0.95) - pct(hues, 0.05),
+            leftPaleShare: Double(leftPale) / Double(max(leftCount, 1)),
+            rightPaleShare: Double(rightPale) / Double(max(rightCount, 1)),
+            leftMedianValue: pct(leftVals, 0.5),
+            rightMedianValue: pct(rightVals, 0.5),
+            neighbourCollisionShare: saturated == 0 ? 0
+                : Double(collisions) / Double(saturated))
+    }
+
+    /// Stats sampled on the 42×120 shaft grid (the concept
+    /// transect's column count).
+    static func streamStats(body: HSV, otherHues: [Double] = [],
+                            sample: (Double, Double) -> HSV) -> StreamStats {
+        var samples: [(u: Double, hsv: HSV)] = []
+        samples.reserveCapacity(42 * 120)
+        for row in 0..<120 {
+            for col in 0..<42 {
+                let u = (Double(col) + 0.5) / 42
+                samples.append((u: u, hsv: sample(u, (Double(row) + 0.5) / 120)))
+            }
+        }
+        return streamStats(body: body, otherHues: otherHues, samples: samples)
     }
 
     static func streamGatePasses(_ stats: StreamStats) -> Bool {
         stats.sRange >= 40
             && stats.modalShare < 0.025
-            && stats.paleShare >= 0.28 && stats.paleShare <= 0.45
+            && stats.paleShare >= 0.06 && stats.paleShare <= 0.30
             && stats.p05Value >= 62
-            && stats.medianValue >= 88
-            && stats.hueSpan >= 34
+            && stats.medianValue >= 85
+            && stats.hueSpan >= 8 && stats.hueSpan <= 26
+            && stats.leftPaleShare >= 0.15
+            && stats.rightPaleShare <= 0.05
+            && stats.leftMedianValue - stats.rightMedianValue >= 6
+            && stats.neighbourCollisionShare <= 0.02
     }
 }
