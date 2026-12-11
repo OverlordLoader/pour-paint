@@ -159,7 +159,7 @@ struct PlaySidePanel: View {
                 // A win is a full canvas too — never tell a winner to
                 // undo (r3 Codex: result.png said "Canvas full — Undo
                 // to correct a band" beside "Artwork saved").
-                Text("Masterpiece complete — artwork saved to your Gallery.")
+                Text("Masterpiece complete!")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.75))
                     .lineLimit(2)
@@ -348,7 +348,7 @@ struct PlayBottomStrip: View {
                 .font(.system(size: 10))
                 .foregroundColor(.white.opacity(0.6))
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.5)
                 .layoutPriority(1)
             Button { showGallery = true } label: {
                 HStack(spacing: 4) {
@@ -357,6 +357,7 @@ struct PlayBottomStrip: View {
                     Text("Gallery")
                         .font(.caption2.bold()).foregroundColor(.white)
                         .lineLimit(1).minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: true, vertical: false)
                     // No "N/50" count here: it pushed the price line
                     // ("Hint FREE ×3 · +2 FREE ×2") into truncation.
                     // The count lives in the Gallery sheet title.
