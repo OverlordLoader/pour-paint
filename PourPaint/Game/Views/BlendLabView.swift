@@ -1111,7 +1111,16 @@ struct BlendLabView: View {
                         .disabled(!session.canPourToCanvas || session.swirling)
                 }
             }
-            Spacer()
+            // NO Spacer before the picker (Dec 10 Codex+Claude pass,
+            // win-state fix): the picker was bottom-aligned to the
+            // TALLEST column via a Spacer, so in the win state — where
+            // the target column grows tall (stars + Masterpiece +
+            // YOUR MOVES) — the picker was pushed below the fold even
+            // after the ~44pt compression fixed the normal state. The
+            // picker now follows the supply content directly, so it is
+            // visible at first paint in both states. In the normal state
+            // the supply column is already the tallest, so this changes
+            // nothing there.
             // Fixture picker — all three runnable puzzles, always real.
             // A horizontal row of three compact buttons: the old vertical
             // stack (3 × 36pt + header) pushed the column past the

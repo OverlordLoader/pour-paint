@@ -238,8 +238,8 @@ struct PlaySidePanel: View {
             Text(mood.statusText)
                 .font(.caption2)
                 .foregroundColor(.white.opacity(0.75))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .padding(6)
         .frame(maxWidth: .infinity, alignment: .leading)
