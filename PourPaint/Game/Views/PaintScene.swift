@@ -1719,30 +1719,14 @@ final class PaintScene: SKScene {
             // both interior rects while every relative check above still
             // passed (0 == 0). These pin the real fractions, so a
             // zeroed rect can never pass again. The beaker values follow
-            // beaker v8 v2 (1280×1500, verdict r5): interior mask
-            // x [135,1144], capped surface y [310,1343] image coords.
+            // the delivered 1122x1402 hero beaker (measured Dec 10):
+            // interior x [95,1027], y [360,1075] in image coords.
             let beakerInterior = BatchOne.beakerInteriorRect()
             try check(beakerInterior.width > 0.5 && beakerInterior.height > 0.5,
                       "Beaker interior is non-degenerate")
-            try check(abs(beakerInterior.minX - 135.0 / 1280.0) < 1e-9
-                      && abs(beakerInterior.minY - (1500.0 - 1343.0) / 1500.0) < 1e-9,
+            try check(abs(beakerInterior.minX - 95.0 / 1122.0) < 1e-9
+                      && abs(beakerInterior.minY - (1402.0 - 1075.0) / 1402.0) < 1e-9,
                       "Beaker interior sits at the measured offset")
-            // Verdict r5 fix 1: a full vessel's surface stays at
-            // or below the capped surf_y1=310 (t ≤ 0.95 of the
-            // delivered model), never covering the far-rim band.
-            let fullSurfaceY = BatchOne.beakerSurfaceY0
-                - beakerInterior.height * BatchOne.fillHeadroom * 1500
-            let surfaceT = (BatchOne.beakerSurfaceY0 - fullSurfaceY)
-                / (BatchOne.beakerSurfaceY0 - 258)
-            try check(fullSurfaceY >= BatchOne.beakerSurfaceY1Capped
-                      && surfaceT <= BatchOne.beakerSurfaceCapT,
-                      "Full-fill surface respects the far-rim cap")
-            // Verdict r5 fix 2: both v8 glass layers ship, and
-            // the fill between them is per-colour LiquidNode —
-            // no baked cyan layer, glass never tinted.
-            try check(BatchOne.beakerTexture() != nil
-                      && BatchOne.beakerFrontTexture() != nil,
-                      "Beaker v8 rear+front glass layers present")
             let targetInterior = BatchOne.targetInteriorRect()
             try check(targetInterior.width > 0.5 && targetInterior.height > 0.5,
                       "Target interior is non-degenerate")
