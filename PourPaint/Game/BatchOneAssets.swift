@@ -416,8 +416,22 @@ enum BatchOne {
         return SKTexture(cgImage: cg)
     }
 
+    /// Beaker v8 v2 (Dec 11 art verdict r5: Codex+Claude ACCEPT
+    /// for wiring): two registered 1280×1500 glass layers. The
+    /// stack is rear glass (z 0) → per-colour LiquidNode fill
+    /// (z 1) → front glass (z 5). The fill is code-drawn per
+    /// pigment, never a baked cyan layer, and neither glass
+    /// sprite is ever tinted — so the rim iridescence cannot
+    /// rotate with the fill colour (verdict fix 2, proven in
+    /// evidence + scene checks). `beakerTexture()` is the rear
+    /// layer (floor reflection / fallback checks).
     static func beakerTexture() -> SKTexture? {
-        guard let cg = plainCGImage(named: "beaker-glass") else { return nil }
+        guard let cg = plainCGImage(named: "beaker-v8-rear") else { return nil }
+        return SKTexture(cgImage: cg)
+    }
+
+    static func beakerFrontTexture() -> SKTexture? {
+        guard let cg = plainCGImage(named: "beaker-v8-front") else { return nil }
         return SKTexture(cgImage: cg)
     }
 
@@ -460,47 +474,43 @@ enum BatchOne {
                width: (936.0 - 88.0) / 1024.0, height: (872.0 - 135.0) / 1024.0)
     }
 
-    /// Delivered hero beaker art (10-beaker-wide, clean re-render):
-    /// 1122×1402, aspect 0.80 — wider than the old 2:3 glass, so the
-    /// vessel fills the layout box instead of letterboxing narrow.
-    static let beakerImageSize = CGSize(width: 1122, height: 1402)
+    /// Beaker v8 v2 art (Dec 11 verdict r5): 1280×1500,
+    /// aspect 0.853. Interior measured from the delivered
+    /// interior mask (bbox x [135,1144], y [124,1373]) and the
+    /// metadata surface model: surface centre y = 1343 at t=0.
+    /// Verdict fix 1 (full-fill overshoot): the delivered
+    /// surf_y1=258 puts the surface apex at y=146, covering the
+    /// 51px far-rim band flush with the silhouette. The wiring
+    /// caps the surface at surf_y1=310 (apex ≈198 = inner far
+    /// arc 197), i.e. t ≤ 0.95 of the delivered model — and
+    /// the game's fill headroom keeps a full vessel far below
+    /// even that (surface y≈641, t≈0.68), so the far-rim band
+    /// is never covered. The liquid interior is therefore
+    /// x [135,1144], y [310,1343] in image coords.
+    static let beakerImageSize = CGSize(width: 1280, height: 1500)
+    /// Delivered surface model (image coords, y down).
+    static let beakerSurfaceY0: CGFloat = 1343
+    static let beakerSurfaceY1Capped: CGFloat = 310
+    static let beakerSurfaceCapT: CGFloat = 0.95
 
-    /// Beaker interior, in sprite-unit coords (0...1, origin
-    /// bottom-left), measured from the delivered 1122×1402 hero beaker
-    /// (alpha profile, Dec 10): the body walls run x 80–1042, so the
-    /// interior insets 15px to x [95,1027]; the rim's far inner edge
-    /// fades out at y 360 (image coords, y down) and the curved floor's
-    /// top edge is y 1075. The liquid interior is therefore
-    /// x [95,1027], y [360,1075] — wider than the old 2:3 glass's
-    /// interior (which was 70% of its width), matching the wider hero
-    /// vessel. The liquid column is ~199 DU wide on SE (was ~139).
-    /// The liquid is drawn over the frosted side columns where it
-    /// fills (same mechanism as the old glass); the baked ticks and
-    /// edge highlights stay visible above the fill line and in the
-    /// empty glass.
     static func beakerInteriorRect() -> CGRect {
-        // Floating-point literals throughout: bare `95 / 1122` is
-        // integer division (= 0) and zeroed the liquid column.
-        CGRect(x: 95.0 / 1122.0, y: (1402.0 - 1075.0) / 1402.0,
-               width: (1027.0 - 95.0) / 1122.0, height: (1075.0 - 360.0) / 1402.0)
+        // Floating-point literals throughout: bare `135 / 1280`
+        // is integer division (= 0) and zeroed the liquid column.
+        CGRect(x: 135.0 / 1280.0, y: (1500.0 - 1343.0) / 1500.0,
+               width: (1144.0 - 135.0) / 1280.0,
+               height: (1343.0 - 310.0) / 1500.0)
     }
 
-    /// Fill headroom (Codex+Claude coordinated geometry, Dec 10):
-    /// the liquid fills only the bottom 0.65 of the beaker interior.
-    /// The old model filled the full interior, so a 6-band vessel
-    /// ended at the rim and the climax pour fell 127 px with the
-    /// splash eating 42% of the frame — the worst frame was the
-    /// endgame. At 0.65 the 6/6 surface sits at ~352 px (SE capture)
-    /// and the fall is ~202 px; the 3-band surface is at ~420 px,
-    /// the fall ~240 px = 32% of the frame vs the concept's ~30.7%.
-    /// Claude's 0.80 was derived against the OLD beaker (interior
-    /// 255 px, floor 488 px); Codex's vessel resize lowers the
-    /// surface too, so doing both fully overshoots — 0.65 is the
-    /// reconciled value WITH the resized vessel (interior 126.5 DU
-    /// tall, floor design y293.2, unitH 13.7 DU). Must move together
-    /// with the vessel resize in PourLayout and the Mix Lab unitH in
+    /// Fill headroom: the liquid fills only the bottom 0.68 of
+    /// the capped interior, so a full 6/6 surface sits at image
+    /// y≈641 (43% down the glass, t≈0.68 of the surface model)
+    /// and the pour keeps its fall room at every state — the
+    /// same surface fraction the Dec 10 geometry pass chose
+    /// (0.65 of the old, shorter interior), re-derived for the
+    /// taller v8 interior. Must move together with the vessel
+    /// size in PourLayout and the Mix Lab unitH in
     /// BlendLabView — never change one alone.
-    static let fillHeadroom: CGFloat = 0.65
+    static let fillHeadroom: CGFloat = 0.68
 
     /// Vertical extent of the liquid occupying `units` of `capacity` —
     /// the decided fill model (Claude review §B.1 / D6): UNIT-BASED

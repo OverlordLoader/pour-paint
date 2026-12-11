@@ -266,10 +266,12 @@ final class BeakerNode: BoardTubeNode {
     /// so only the rim arc and wall highlights occlude. Returns
     /// nil when the art is missing (procedural glass fallback).
     func makeFrontRimNode() -> SKSpriteNode? {
-        guard let tex = BatchOne.beakerTexture() else { return nil }
-        // Unit rect, origin bottom-left: image y [180, 360] of 1402.
-        let band = CGRect(x: 0, y: (1402.0 - 360.0) / 1402.0,
-                          width: 1, height: (360.0 - 180.0) / 1402.0)
+        guard let tex = BatchOne.beakerFrontTexture() else { return nil }
+        // Unit rect, origin bottom-left: image y [145, 395] of
+        // 1500 — the R3 rim ellipse (centre 270, ry 125) of the
+        // v8 front glass, so only the rim arc occludes.
+        let band = CGRect(x: 0, y: (1500.0 - 395.0) / 1500.0,
+                          width: 1, height: (395.0 - 145.0) / 1500.0)
         let rim = SKSpriteNode(texture: SKTexture(rect: band, in: tex),
                                size: CGSize(width: glassFrame.width,
                                             height: glassFrame.height * band.height))
@@ -309,13 +311,12 @@ final class BeakerNode: BoardTubeNode {
         self.scale = scale
         super.init(index: -2, tubeW: width, tubeH: height)
         // A2.2 — the glass sprite is letterboxed to its true aspect
-        // (delivered hero beaker, 1122×1402 = 0.80) inside the wider
-        // layout box: the sprite's height is the box height (or the
+        // (beaker v8 v2, 1280×1500 = 0.853) inside the wider layout
+        // box: the sprite's height is the box height (or the
         // width-implied height, whichever fits) and it is centered.
         // The liquid interior is derived from this frame, never from
-        // the node rect — drawing the 0.80-aspect art into the 0.33×248
-        // box would stretch it wide. On SE the glass is 198 DU wide
-        // (was 240 with the old 0.40×300 box).
+        // the node rect — drawing the art into the layout box would
+        // stretch it wide.
         let artSize = BatchOne.beakerImageSize
         let spriteH = min(height, width * artSize.height / artSize.width)
         let spriteW = spriteH * artSize.width / artSize.height
@@ -350,42 +351,33 @@ final class BeakerNode: BoardTubeNode {
         tint.zPosition = 0.5
         addChild(tint)
         emptyTint = tint
-        // Foreground glass (z 5, above the fill, so reflections overlay
-        // the paint, §4.1): the curved glass floor and a warm bottom
-        // reflection — both mapped to the letterboxed glass frame.
-        // A2.3: the six procedural ticks and the left highlight + glint
-        // are GONE — the asset already bakes its own ticks and left
-        // highlight, and the procedural copies sat offset from them as
-        // a double column. The procedural RIGHT highlight is gone too
-        // (Dec 10 Codex+Claude pass): the asset bakes its own right
-        // frosted wall + rainbow rim highlight, and the procedural
-        // rect doubled it into the strong vertical edge at ≈x730 in
-        // the captures. The baked wall highlight itself remains — it
-        // is the glass rim in the art, not removable in code. The
-        // three glass layers are: the rear glass (the Batch 1 beaker
-        // texture, z 0), the liquid (z 1), and this foreground glass
-        // (z 5).
-        let glassLayer = SKNode()
-        glassLayer.zPosition = 5
-        // Curved glass floor: the front edge of the beaker's base, a
-        // shallow arc across the bottom interior (upper-left light, so
-        // the arc reads as glass, not as a band boundary).
-        let floor = SKShapeNode(ellipseOf: CGSize(width: spriteFrame.width * 0.62,
-                                                  height: spriteFrame.height * 0.09))
-        floor.position = CGPoint(x: 0, y: spriteFrame.minY + spriteFrame.height * 0.055)
-        floor.fillColor = .clear
-        floor.strokeColor = UIColor(white: 1, alpha: 0.15)
-        floor.lineWidth = 2
-        glassLayer.addChild(floor)
-        // Warm bottom reflection: the studio's warm light pooling at
-        // the base of the glass.
-        let warm = SKShapeNode(ellipseOf: CGSize(width: spriteFrame.width * 0.5,
-                                                 height: spriteFrame.height * 0.05))
-        warm.position = CGPoint(x: 0, y: spriteFrame.minY + spriteFrame.height * 0.05)
-        warm.fillColor = UIColor(hex: 0xFFD9A0).withAlphaComponent(0.08)
-        warm.strokeColor = .clear
-        glassLayer.addChild(warm)
-        addChild(glassLayer)
+        // Foreground glass (z 5, above the fill): the v8 FRONT
+        // glass layer — ticks, speculars, rim iridescence and
+        // floor reflection baked in, alpha median ~20 so the
+        // per-colour fill reads through it. Never tinted: the
+        // iridescence is fixed art, independent of fill colour
+        // (verdict r5 fix 2). The procedural floor arc + warm
+        // reflection are gone — the front layer already carries
+        // both, and doubling them read as a second floor. They
+        // remain only as the missing-art fallback.
+        if let frontTex = BatchOne.beakerFrontTexture() {
+            let front = SKSpriteNode(texture: frontTex, size: spriteFrame.size)
+            front.position = CGPoint(x: 0, y: height / 2)
+            front.zPosition = 5
+            front.name = "beakerFrontGlass"
+            addChild(front)
+        } else {
+            let glassLayer = SKNode()
+            glassLayer.zPosition = 5
+            let floor = SKShapeNode(ellipseOf: CGSize(width: spriteFrame.width * 0.62,
+                                                      height: spriteFrame.height * 0.09))
+            floor.position = CGPoint(x: 0, y: spriteFrame.minY + spriteFrame.height * 0.055)
+            floor.fillColor = .clear
+            floor.strokeColor = UIColor(white: 1, alpha: 0.15)
+            floor.lineWidth = 2
+            glassLayer.addChild(floor)
+            addChild(glassLayer)
+        }
         bandLayer = SKNode()
         // The liquid is clipped to the glass's real interior shape
         // (locked concept): the vessel tapers — the column is ~10%

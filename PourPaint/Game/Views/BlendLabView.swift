@@ -718,8 +718,8 @@ struct BlendLabView: View {
 
     /// A beaker: settled bands bottom→top, unswirled mixture as two
     /// side-by-side lobes (rotating + diffusing while swirling), and a
-    /// blended result as one uniform fill. The vessel is the delivered
-    /// beaker-glass.png (0.80-aspect hero art, letterboxed into the frame); the
+    /// blended result as one uniform fill. The vessel is beaker
+    /// v8 v2 (1280×1500 rear+front glass, letterboxed into the frame); the
     /// liquid lives in the glass's measured interior
     /// (BatchOne.beakerInteriorRect), so the paint sits inside the
     /// glass instead of painting over it. The procedural vessel (panel
@@ -729,8 +729,8 @@ struct BlendLabView: View {
     private func beakerView(settled: [PaintCanvasRun], mixture: [Ingredient],
                             blended: Ingredient?, capacity: Int,
                             width: CGFloat, height: CGFloat) -> some View {
-        let useGlass = UIImage(named: "beaker-glass") != nil
-        // Displayed glass size (scaledToFit, 0.80-aspect art) and the interior
+        let useGlass = UIImage(named: "beaker-v8-rear") != nil
+        // Displayed glass size (scaledToFit, 0.853-aspect art) and the interior
         // rect inside it. In fallback mode the liquid uses the full
         // frame, exactly as before.
         let interior = BatchOne.beakerInteriorRect()
@@ -762,7 +762,11 @@ struct BlendLabView: View {
         let floorDip = max(4, liquidW * LiquidNode.floorDipFraction)
         return ZStack(alignment: .bottom) {
             if useGlass {
-                Image("beaker-glass")
+                // Beaker v8 rear glass behind the liquid; the
+                // front glass overlays after the liquid stack
+                // (below), never tinted — rim iridescence is
+                // fixed art, independent of fill colour.
+                Image("beaker-v8-rear")
                     .resizable()
                     .scaledToFit()
                     .frame(width: width, height: height)
@@ -839,6 +843,13 @@ struct BlendLabView: View {
             // floor — so the taper and floor sit at the right heights.
             .clipShape(TaperedBeakerShape(rise: meniscusRise, dip: floorDip))
             .padding(.bottom, bottomPad)
+            if useGlass {
+                Image("beaker-v8-front")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: width, height: height)
+                    .allowsHitTesting(false)
+            }
             // Fallback vessel only: the procedural foreground glass —
             // mouth rim, left highlight, curved floor, warm bottom
             // reflection, unit ticks. The delivered glass bakes all of
