@@ -33,6 +33,11 @@ jobs:
           set -o pipefail
           mkdir -p simulator-output
           bash scripts/test-engine.sh | tee simulator-output/engine-tests.log
+      # Blank-capture colour check requires Pillow (r8 Codex P2:
+      # it was absent on this runner, so the check silently
+      # never ran in CI).
+      - name: Install Pillow for blank-capture checks
+        run: python3 -m pip install --user --break-system-packages pillow
       - name: Build the game and test animations, real taps, recovery and navigation
         env:
           # PR head, not the synthetic merge commit GITHUB_SHA names
