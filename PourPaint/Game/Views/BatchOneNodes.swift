@@ -139,8 +139,12 @@ final class TargetCardNode: BoardTubeNode {
         let unitH = frame.height / CGFloat(max(bands.count, 1))
         for j in 0..<min(matchedPrefix, bands.count) {
             let rowY = frame.minY + CGFloat(j) * unitH
+            // Bar just inside the interior frame's left edge: the
+            // card art is inset within its sprite (transparent
+            // margin), so sprite-edge-relative placement still
+            // landed on the backdrop in the first capture read.
             let barW = max(3, side * 0.02)
-            let bar = SKShapeNode(rect: CGRect(x: -side / 2 + side * 0.018,
+            let bar = SKShapeNode(rect: CGRect(x: frame.minX + 2,
                                                y: rowY + unitH * 0.12,
                                                width: barW, height: unitH * 0.76),
                                   cornerRadius: barW / 2)
