@@ -1,0 +1,45 @@
+{
+ "_comment": "Anchor boxes measured by eye on reference-pour.png (1334x750) at head 2b26371, normalized [x0,y0,x1,y1]. Re-measure when layout/art changes; do not copy concept anchors here.",
+ "beaker": [
+  0.289,
+  0.233,
+  0.465,
+  0.72
+ ],
+ "bottom_bar": [
+  0.015,
+  0.9,
+  0.82,
+  0.987
+ ],
+ "level_pill": [
+  0.37,
+  0.04,
+  0.46,
+  0.107
+ ],
+ "quest_panel": [
+  0.828,
+  0.02,
+  0.993,
+  0.987
+ ],
+ "splash_inside": [
+  0.33,
+  0.473,
+  0.43,
+  0.573
+ ],
+ "supply_shelves": [
+  0.607,
+  0.387,
+  0.79,
+  0.707
+ ],
+ "target_card": [
+  0.037,
+  0.213,
+  0.154,
+  0.487
+ ]
+}
