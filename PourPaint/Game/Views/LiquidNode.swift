@@ -16,29 +16,36 @@ import UIKit
 /// run-length canvas (D6) renders. The capacity line marks the fill
 /// target (`target.count` units) when it sits below full.
 enum LiquidNode {
-    /// Magnitude constants (locked concept, Dec 10 magnitude pass +
-    /// Codex+Claude coordinated geometry): the settled liquid must
-    /// READ at normal size. Measured on the rework captures (liquid
-    /// ~327px wide in a 1334px frame): the old meniscus (~2% of
-    /// width, ~4px) and taper (6% total) were invisible, and the
-    /// floor arc (3%) did not read. These fractions are shared by the
-    /// SpriteKit column/mask and the Mix Lab SwiftUI shapes so both
-    /// stages match: meniscus rise ~9% of width (~29px at main-stage
-    /// scale), taper 5% per side (10% total). The floor dip is 17%
-    /// of width (Dec 10 Codex+Claude pass): the delivered beaker's
-    /// interior floor (image y1075) sits 34–43 display px above the
-    /// drawn floor's front edge (y1235–1260) — the old 7% dip left
-    /// the bottom band floating on a straight line above the curved
-    /// glass base. 17% of the new liquid width (~165 DU) is ~28 DU,
-    /// landing the bottom edge on the floor arc. The glass art is
-    /// straight-sided (measured: 964px wide from y360 to y1200), so
-    /// the taper is deliberately stronger than the glass — the
-    /// concept's glass tapers and the build's does not; the taper is
-    /// the liquid's shape, and the top-corner gap it opens against
-    /// the straight glass is the known cost, watched in the captures.
-    static let meniscusRiseFraction: CGFloat = 0.09
+    /// Magnitude constants, shared by the SpriteKit column/mask and
+    /// the Mix Lab SwiftUI shapes so both stages match.
+    ///
+    /// Meniscus rise 5% of width (Dec 10 color lane; was 9%): the
+    /// old cap rose 22px in the capture — taller than a whole band
+    /// (20.6px) — and was filled near-white, so the top of the
+    /// stack read as a white lens. 5% is ~12px at main-stage scale:
+    /// the surface curve still reads, the cap no longer dominates.
+    /// Taper 5% per side (10% total), unchanged.
+    ///
+    /// Floor dip 6% of width (Dec 10 color lane; was 17%): the dip
+    /// is SPLIT from the unit height now. The old model extended
+    /// the bottom run the full dip below the interior floor, so the
+    /// bottom band measured 62.8px at center against 20.6px units —
+    /// 3× its neighbours, a code choice, not the beaker. Now the
+    /// whole column shifts down by dip/2 and the bottom run's flat
+    /// base sits at floor − dip/2: the mask arc shapes the bottom
+    /// edge near the walls, the center height of the bottom band is
+    /// exactly one unit, and every seam stays one unit apart. The
+    /// surface sits dip/2 (~7px) lower; liquidSurfaceY accounts for
+    /// it so the stream still aims at the visual surface.
+    static let meniscusRiseFraction: CGFloat = 0.05
     static let taperFraction: CGFloat = 0.05
-    static let floorDipFraction: CGFloat = 0.17
+    static let floorDipFraction: CGFloat = 0.06
+
+    /// How far the column shifts down so the floor arc eats into
+    /// the bottom unit instead of adding height below it (dip/2).
+    static func floorShift(width: CGFloat) -> CGFloat {
+        width * floorDipFraction / 2
+    }
 
     /// Collapse adjacent equal colors into runs: [(colorID, units)].
     /// The empty canvas has no runs; a single unit is a run of one.
@@ -56,26 +63,19 @@ enum LiquidNode {
                        scale: CGFloat = 1) -> SKNode {
         let node = SKNode()
         let unitH = frame.height / CGFloat(max(capacity, 1))
+        // Floor-dip split (Dec 10 color lane): the column shifts
+        // down by dip/2 so the bottom band's center height is one
+        // unit, not unit + dip. Every run, seam, gloss, capacity
+        // line and check below uses this shifted floor.
+        let floorY = frame.minY - floorShift(width: frame.width)
         let runList = runs(for: bands)
         var startUnits = 0
         for (index, run) in runList.enumerated() {
             let isTop = index == runList.count - 1
-            var runFrame = CGRect(x: frame.minX,
-                                  y: frame.minY + CGFloat(startUnits) * unitH,
+            let runFrame = CGRect(x: frame.minX,
+                                  y: floorY + CGFloat(startUnits) * unitH,
                                   width: frame.width,
                                   height: CGFloat(run.units) * unitH)
-            if index == 0 {
-                // Floor hug (locked concept): the bottom run extends
-                // `floorDipFraction` of the width BELOW the interior
-                // floor, so the mask (BatchOneNodes) shapes its bottom
-                // edge into the glass floor's arc instead of a flat
-                // line floating above it. The column's top, seams and
-                // capacity line are untouched — only the bottom edge
-                // curves.
-                let dip = frame.width * floorDipFraction
-                runFrame = CGRect(x: runFrame.minX, y: runFrame.minY - dip,
-                                  width: runFrame.width, height: runFrame.height + dip)
-            }
             node.addChild(runNode(frame: runFrame, colorID: run.colorID,
                                   palette: palette, finishID: finishID,
                                   isTop: isTop, scale: scale))
@@ -95,7 +95,7 @@ enum LiquidNode {
                                                        y: runFrame.maxY - seamRise))
                 let seam = SKShapeNode(path: seamPath)
                 seam.fillColor = .clear
-                seam.strokeColor = UIColor(white: 1, alpha: 0.4)
+                seam.strokeColor = UIColor(white: 1, alpha: 0.28)
                 seam.lineWidth = max(1.5 * scale, 1.5)
                 seam.zPosition = 2
                 node.addChild(seam)
@@ -104,24 +104,23 @@ enum LiquidNode {
         }
         // One shared gloss stripe over the whole column (upper-left
         // light): the gloss lives on the column, not per band, so the
-        // stack reads as one glossy volume. Alpha 0.35, 0.14 of the
-        // width — the old 0.22 / 0.10 stripe did not read against the
-        // saturated bands at normal size.
+        // stack reads as one glossy volume. Soft-edged on every side
+        // (NodeTextures.glossStripe — the old vertical-gradient
+        // sprite had hard left/right edges that cut through the
+        // paint as a rectangle, Dec 10 color lane).
         if !bands.isEmpty {
             let fillH = CGFloat(bands.count) * unitH
             let stripe = SKSpriteNode(
-                texture: NodeTextures.verticalGradient(
-                    top: UIColor(white: 1, alpha: 0.35),
-                    bottom: UIColor(white: 1, alpha: 0.0), height: 64),
-                size: CGSize(width: frame.width * 0.14, height: fillH))
-            stripe.position = CGPoint(x: frame.minX + frame.width * 0.21,
-                                      y: frame.minY + fillH / 2)
+                texture: NodeTextures.glossStripe,
+                size: CGSize(width: frame.width * 0.16, height: fillH))
+            stripe.position = CGPoint(x: frame.minX + frame.width * 0.20,
+                                      y: floorY + fillH / 2)
             stripe.zPosition = 2
             node.addChild(stripe)
         }
         // Capacity line: the fill target, when it sits below full.
         if let line = capacityLineUnits, line > 0, line < capacity {
-            let y = frame.minY + CGFloat(line) * unitH
+            let y = floorY + CGFloat(line) * unitH
             let mark = SKShapeNode(rect: CGRect(x: frame.minX, y: y - 1,
                                                 width: frame.width, height: 2))
             mark.fillColor = UIColor(hex: 0xFFD60A).withAlphaComponent(0.6)
@@ -129,21 +128,22 @@ enum LiquidNode {
             mark.zPosition = 2
             node.addChild(mark)
         }
-        // Match checks, one per matched unit row (A4a), plus a
-        // row-wide match wash (Dec 10 Codex+Claude pass): a matched
-        // unit row reads as a gold wash across its full width, not
-        // just a 14pt glyph — the check mark stays, the wash makes
-        // the match readable at a glance.
+        // Match state, one per matched unit row (A4a): a gold edge
+        // bar at the row's left edge plus the check. The Dec 10
+        // Codex+Claude pass painted an 18% gold WASH over the whole
+        // matched row; that veiled the pigment (−22–26% relative
+        // saturation on cool colors, hue shifted) on exactly the
+        // bands the player got right. Matched state must not change
+        // band color (Dec 10 color lane): the indicator lives at
+        // the edge and in the glyph, never as a film over the paint.
         for j in 0..<min(matchedPrefix, bands.count) {
-            let wash = SKShapeNode(rect: CGRect(x: frame.minX,
-                                                y: frame.minY + CGFloat(j) * unitH,
-                                                width: frame.width, height: unitH))
-            wash.fillColor = UIColor(hex: 0xFFD60A).withAlphaComponent(0.18)
-            wash.strokeColor = .clear
-            wash.zPosition = 2
-            node.addChild(wash)
-        }
-        for j in 0..<min(matchedPrefix, bands.count) {
+            let bar = SKShapeNode(rect: CGRect(x: frame.minX,
+                                               y: floorY + CGFloat(j) * unitH,
+                                               width: max(3 * scale, 3), height: unitH))
+            bar.fillColor = UIColor(hex: 0xFFD60A)
+            bar.strokeColor = .clear
+            bar.zPosition = 2
+            node.addChild(bar)
             let check = SKLabelNode(fontNamed: "AvenirNext-Bold")
             check.text = "✓"
             check.fontSize = min(14 * scale, unitH * 0.6)
@@ -151,7 +151,7 @@ enum LiquidNode {
             check.verticalAlignmentMode = .center
             check.horizontalAlignmentMode = .left
             check.position = CGPoint(x: frame.minX + 6 * scale,
-                                     y: frame.minY + (CGFloat(j) + 0.5) * unitH)
+                                     y: floorY + (CGFloat(j) + 0.5) * unitH)
             check.zPosition = 3
             node.addChild(check)
         }
@@ -208,16 +208,14 @@ enum LiquidNode {
             // The top surface curves UP where the liquid meets the
             // glass (locked concept): a shallow lens cap on the run,
             // rising `rise` at the walls and flat at the center, in
-            // the run's own light color — then a bright meniscus arc
-            // stroked along the same curve. The old flat white ellipse
-            // sat on a flat top and read as a sticker; the surface
-            // itself must curve. `rise` is ~9% of the run width
-            // (LiquidNode.meniscusRiseFraction) — the old ~2% rise
-            // measured ~4px in a 1334px capture and was invisible at
-            // normal size. The center dip is the same curve: the
-            // surface sits `rise` lower at the center than at the
-            // walls, so the dip reads with the rise.
-            let rise = max(6 * scale, w * meniscusRiseFraction)
+            // the run's own SURFACE color — brighter than the body
+            // but still pigmented (GameColor.surfaceSK). The old cap
+            // was lightSK (+0.38/channel: near-white for Mint) over a
+            // 22px rise, so the stack wore a white lens taller than
+            // a band; the concept's surface is a bright teal ellipse
+            // (Dec 10 color lane). Rise is 5% of width
+            // (LiquidNode.meniscusRiseFraction).
+            let rise = max(5 * scale, w * meniscusRiseFraction)
             let capPath = CGMutablePath()
             capPath.move(to: CGPoint(x: 0, y: h))
             capPath.addLine(to: CGPoint(x: 0, y: h + rise))
@@ -227,7 +225,7 @@ enum LiquidNode {
             capPath.closeSubpath()
             let cap = SKShapeNode(path: capPath)
             cap.name = "meniscus"
-            cap.fillColor = color.lightSK
+            cap.fillColor = color.surfaceSK
             cap.strokeColor = .clear
             cap.zPosition = 2
             node.addChild(cap)
@@ -238,8 +236,8 @@ enum LiquidNode {
             let meniscus = SKShapeNode(path: arcPath)
             meniscus.name = "meniscus"
             meniscus.fillColor = .clear
-            meniscus.strokeColor = UIColor(white: 1, alpha: 0.5)
-            meniscus.lineWidth = max(3 * scale, 3)
+            meniscus.strokeColor = UIColor(white: 1, alpha: 0.35)
+            meniscus.lineWidth = max(2.5 * scale, 2.5)
             meniscus.zPosition = 3
             node.addChild(meniscus)
         }

@@ -272,15 +272,17 @@ def main():
             proof["gameplay_screens"].append({"level": level + 1, "launch": launch,
                                               "screenshot": filename, "process_alive": True})
         # Design-review gate: the mid-pour shot. Level 50 auto-pours its
-        # first three target bands and FREEZES the third mid-pour (tilted
-        # tube + curved stream + splash, two bands already landed), so a
-        # still taken during the animation proves the liquid travels from
-        # source to beaker. 8s covers the 0.6s start delay + two 0.8s
-        # pours + the frozen third pour.
+        # first three target bands and FREEZES the third mid-pour
+        # (Dec 10 color lane: the freeze is pre-commit and snapped to
+        # the pour midpoint — two bands settled, the third incoming at
+        # half height, HUD still reading 2/6), so the still is a
+        # deterministic state, not a wall-clock race. 10s covers cold
+        # start on the loaded Intel runner + the 0.6s start delay +
+        # two pours + the frozen third.
         run("xcrun", "simctl", "terminate", device_id, bundle)
         launch = run("xcrun", "simctl", "launch", device_id, bundle,
                      "--smoke-level", "49", "--smoke-pour", "--smoke-fresh").strip()
-        time.sleep(8)
+        time.sleep(10)
         if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
             raise RuntimeError("Game exited before pour screenshot")
         capture_settled(device_id, OUTPUT / "pour.png")
@@ -319,13 +321,17 @@ def main():
                                                "screenshot": filename, "process_alive": True})
         # V2 pour visuals: Mix Lab fixtures (blend mid-swirl, 8-source
         # density, inventory), the settled 3/6 Level 50, and the solved
-        # Level 50 result. The solve capture waits 14s: 0.6s start delay
-        # + six ~0.95s pours + the 2.4s win celebration. The REFERENCE
-        # captures (Dec 10 Codex+Claude pass) run the deterministic
-        # reference scenario — the locked concept's recipe (6 supplies
-        # 3x2, cyan/red/green settled stack with cyan incoming) — so
-        # the pour and settled frames are judged against the SAME state
-        # the concept shows, not Level 50's 8-supply state.
+        # Level 50 result. Terminal-state waits are generous (Dec 10
+        # color lane evidence integrity): the previous 8s/14s waits
+        # raced cold start on the loaded runner and produced captures
+        # that did not show the state their verdicts described.
+        # Settled/reference-settled wait 10s, the solves 16s (0.6s
+        # start delay + six pours + the 2.4s win celebration). The
+        # REFERENCE pour freezes pre-commit at the midpoint: 3 bands
+        # settled, the 4th incoming — the locked concept's state.
+        # result.png suppresses the win modal (--smoke-hide-result)
+        # so the completed beaker is unobscured; result-modal.png is
+        # the same solve with the modal up.
         proof["v2_screens"] = []
         v2 = [
             ("blend", ["--smoke-blend"], "blend.png", 8),
@@ -335,10 +341,11 @@ def main():
             ("blend-settled", ["--smoke-blend-settled"], "blend-settled-green.png", 8),
             ("density", ["--smoke-density"], "density.png", 8),
             ("inventory", ["--smoke-inventory"], "inventory.png", 8),
-            ("settled-50", ["--smoke-level", "49", "--smoke-settled", "--smoke-fresh"], "settled.png", 8),
-            ("reference-pour", ["--smoke-level", "49", "--smoke-reference", "--smoke-pour", "--smoke-fresh"], "reference-pour.png", 8),
-            ("reference-settled", ["--smoke-level", "49", "--smoke-reference", "--smoke-settled", "--smoke-fresh"], "reference-settled.png", 8),
-            ("result-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh"], "result.png", 14),
+            ("settled-50", ["--smoke-level", "49", "--smoke-settled", "--smoke-fresh"], "settled.png", 10),
+            ("reference-pour", ["--smoke-level", "49", "--smoke-reference", "--smoke-pour", "--smoke-fresh"], "reference-pour.png", 10),
+            ("reference-settled", ["--smoke-level", "49", "--smoke-reference", "--smoke-settled", "--smoke-fresh"], "reference-settled.png", 10),
+            ("result-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh", "--smoke-hide-result"], "result.png", 16),
+            ("result-modal-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh"], "result-modal.png", 16),
         ]
         for name, args, filename, wait in v2:
             # No recording here: the old gameplay recording (simctl

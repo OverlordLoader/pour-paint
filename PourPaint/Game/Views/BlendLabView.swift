@@ -1,6 +1,47 @@
 import SwiftUI
 import Combine
 
+/// Liquid material helpers shared by the Mix Lab shapes (Dec 10
+/// color lane parity with the main stage's LiquidNode/NodeTextures):
+/// the same HSV-derived surface color and the same colored cylinder
+/// edge shading, so a pigment reads identically in both stages.
+private func surfaceColor(body: Color) -> Color {
+    Color(uiColor: UIColor(body).adjusted(saturationScale: 0.8, valueScale: 1.12))
+}
+
+/// Horizontal cylinder shading matching NodeTextures.liquidBody:
+/// left edge body at 0.88× value, pure body center, right rim into
+/// the authored shadow. Colored edges, never black/grey.
+private func cylinderGradient(body: Color, shadow: Color) -> LinearGradient {
+    LinearGradient(
+        stops: [
+            .init(color: Color(uiColor: UIColor(body).adjusted(valueScale: 0.88)), location: 0),
+            .init(color: body, location: 0.14),
+            .init(color: body, location: 0.80),
+            .init(color: shadow, location: 1),
+        ],
+        startPoint: .leading, endPoint: .trailing)
+}
+
+/// Soft-edged column gloss matching NodeTextures.glossStripe:
+/// horizontal falloff (0 → peak → 0) masked by a vertical fade.
+/// The old Mix Lab gloss was a hard-edged rounded rectangle.
+private struct SoftGlossStripe: View {
+    var body: some View {
+        Rectangle()
+            .fill(LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0), location: 0),
+                    .init(color: .white.opacity(0.30), location: 0.5),
+                    .init(color: .white.opacity(0), location: 1),
+                ],
+                startPoint: .leading, endPoint: .trailing))
+            .mask(LinearGradient(
+                colors: [.white, .white.opacity(0.35)],
+                startPoint: .top, endPoint: .bottom))
+    }
+}
+
 /// Mix Lab (v2 spec §6.2–6.3): the playable blend / mix-then-layer /
 /// density fixtures. A real screen, not a test harness: pick a puzzle,
 /// pour supplies into the cup or the working beaker, swirl to blend,
@@ -538,16 +579,14 @@ struct BlendLabView: View {
             return ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
                     ForEach(Array(runs.enumerated().reversed()), id: \.offset) { _, run in
-                        // Flat body (Dec 10 Codex+Claude pass): the old
-                        // per-run vertical ramp lit every run
-                        // separately, so the stack read as separate
-                        // pills. The column is lit ONCE by the shared
-                        // gloss stripe + meniscus (showSurface below),
-                        // and each run is a flat body — same as the
-                        // main stage's LiquidNode.liquidBody.
+                        // Flat body with colored cylinder edges (Dec
+                        // 10 color lane): the same material as the
+                        // main stage's LiquidNode.liquidBody — pure
+                        // body center, saturated edge shading, column
+                        // lit once by the shared gloss + meniscus.
                         let ramp = rampForID(run.colorID)
                         Rectangle()
-                            .fill(ramp.body)
+                            .fill(cylinderGradient(body: ramp.body, shadow: ramp.shadow))
                             .frame(height: unitHeight * CGFloat(run.units))
                     }
                     if filledH < height {
@@ -557,13 +596,16 @@ struct BlendLabView: View {
                     }
                 }
                 if showSurface, !runs.isEmpty {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.white.opacity(0.07))
-                        .frame(width: width * 0.10, height: filledH)
-                        .offset(x: -width * 0.22, y: -filledH / 2)
+                    // Soft gloss + pigmented surface (Dec 10 color
+                    // lane parity): no hard-edged white rectangle,
+                    // no white ellipse — the surface is the top
+                    // run's surface color.
+                    SoftGlossStripe()
+                        .frame(width: width * 0.16, height: filledH)
+                        .offset(x: -width * 0.20, y: -filledH / 2)
                     Ellipse()
-                        .fill(Color.white.opacity(0.45))
-                        .frame(width: width * 0.55, height: 5)
+                        .fill(surfaceColor(body: rampForID(runs.last!.colorID).body))
+                        .frame(width: width * 0.92, height: max(5, width * 0.05))
                         .offset(y: -filledH + 2)
                 }
             }
@@ -706,26 +748,14 @@ struct BlendLabView: View {
         let unitH = liquidH * BatchOne.fillHeadroom / CGFloat(max(capacity, 1))
         let mixtureUnits = mixture.reduce(0) { $0 + $1.units }
         let columnTop = unitH * CGFloat(settled.unitCount + mixtureUnits + (blended?.units ?? 0))
-        // Magnitude constants (locked concept, Dec 10 magnitude pass +
-        // Codex+Claude coordinated geometry), shared with the SpriteKit
-        // column (LiquidNode) so both stages match: meniscus rise ~9%
-        // of width, floor dip 17% (was 7% — the delivered beaker's
-        // interior floor sits 34–43 display px above the drawn floor's
-        // front edge, and the old dip left the bottom band floating on
-        // a straight line above the curved glass base).
-        // The old 2% rise measured ~4px in a 1334px capture and was invisible
-        // at normal size. Magnitude pass 2 (Dec 10): the Mix Lab's
-        // beaker is SMALLER than the main stage's (liquidW ~108pt vs
-        // ~165pt), so the shared fractions give a smaller absolute
-        // rise/dip that does not read — and the main stage's cap is a
-        // PALE lens (lightSK) while this cap was the body color, so it
-        // blended into the band below. Floors, not just fractions:
-        // rise ≥10pt (~20px in the capture), dip ≥10pt (~20px), so the
-        // meniscus and floor curve read at normal size like the main
-        // stage's 31px rise. The cap fill below is the ramp HIGHLIGHT
-        // (pale lens), matching LiquidNode's lightSK cap.
-        let meniscusRise = max(10, liquidW * 0.11)
-        let floorDip = max(10, liquidW * 0.17)
+        // Magnitude constants shared with the SpriteKit column
+        // (LiquidNode) so both stages match (Dec 10 color lane):
+        // meniscus rise 5% of width, floor dip 6% split from the
+        // unit height (column shifts down dip/2, bottom band center
+        // height = one unit). Floors keep the smaller Mix Lab
+        // vessel's curve readable: rise ≥8pt, dip ≥4pt.
+        let meniscusRise = max(8, liquidW * LiquidNode.meniscusRiseFraction)
+        let floorDip = max(4, liquidW * LiquidNode.floorDipFraction)
         return ZStack(alignment: .bottom) {
             if useGlass {
                 Image("beaker-glass")
@@ -755,14 +785,12 @@ struct BlendLabView: View {
                             .frame(height: unitH * CGFloat(mixtureUnits))
                     }
                     // Blended cup result: a uniform fill of the blend
-                    // color — flat body, not a vertical ramp (Dec 10
-                    // Codex+Claude pass: the column is lit ONCE by the
-                    // shared gloss stripe + meniscus cap, so a per-fill
-                    // ramp would light it twice).
+                    // color with the same cylinder material as the
+                    // settled runs (Dec 10 color lane parity).
                     if let blended {
                         let ramp = pigmentRamp(for: blended.colorID)
                         Rectangle()
-                            .fill(ramp.body)
+                            .fill(cylinderGradient(body: ramp.body, shadow: ramp.shadow))
                             .frame(height: unitH * CGFloat(blended.units))
                     }
                     // Settled bands: the shared run column (one fill per
@@ -774,62 +802,35 @@ struct BlendLabView: View {
                                         showSurface: false,
                                         rampForID: { pigmentRamp(for: $0) })
                 }
-                // Floor hug: the bottom band extends `floorDip` below
-                // the container floor so the clip shapes its bottom
-                // edge into the glass floor's arc (locked concept)
-                // instead of a flat line floating above it. The cap is
-                // a plain rectangle in the bottom run's color; the
-                // TaperedBeakerShape clip cuts its bottom edge to the
-                // floor arc. No cap when the beaker is empty.
-                if columnTop > 0, let bottomID = blended?.colorID ?? settled.first?.colorID {
-                    let ramp = pigmentRamp(for: bottomID)
-                    Rectangle()
-                        .fill(LinearGradient(colors: [ramp.body, ramp.shadow],
-                                             startPoint: .top, endPoint: .bottom))
-                        .frame(width: liquidW, height: floorDip)
-                        .offset(y: floorDip)
-                }
-                // One free top meniscus + one column gloss stripe over
+                // Floor-dip split (Dec 10 color lane, same as the
+                // main stage): the stack shifts down dip/2 so the
+                // clip's floor arc eats into the bottom unit instead
+                // of adding a bonus bowl under it — bottom band
+                // center height stays one unit. The old floor cap
+                // rectangle (body→shadow gradient, full dip tall)
+                // made the bottom band ~3× its neighbours.
+                .offset(y: floorDip / 2)
+                // One free top meniscus + one soft column gloss over
                 // the liquid, at the real column top — the SAME
-                // treatment as the main stage's LiquidNode (V2 §4.2):
-                // the stripe spans the FULL fill height (bright at the
-                // top, fading down) and the meniscus is 72% of the
-                // column wide with a height that scales with the
-                // column. The old stripe was offset up by half its
-                // height, so its brightest half floated above the
-                // liquid over the empty glass and the fill read flat;
-                // the old 55%-wide, 5pt meniscus vanished against pale
-                // pigments like Lime.
+                // treatment as the main stage's LiquidNode: soft
+                // horizontal falloff (no hard rectangle), cap in the
+                // top run's surface color (brighter, still
+                // pigmented — not the old pale highlight lens).
                 if columnTop > 0 {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(LinearGradient(
-                            colors: [Color.white.opacity(0.35), Color.white.opacity(0)],
-                            startPoint: .top, endPoint: .bottom))
-                        .frame(width: liquidW * 0.14, height: columnTop)
-                        .offset(x: -liquidW * 0.22)
-                    // The top surface curves UP where the liquid meets
-                    // the glass (locked concept): a lens cap in the top
-                    // run's PALE highlight color, rising at the walls,
-                    // with a bright arc stroked along the same curve.
-                    // The old flat white ellipse sat on a flat top and
-                    // read as a sticker; the magnitude-pass-1 cap used
-                    // the body color, so it blended into the band
-                    // below and the meniscus did not read — the main
-                    // stage's cap is a pale lens (LiquidNode lightSK)
-                    // and this matches it. No cap when the top is
-                    // unswirled mixture (two colors) — the white arc
-                    // alone marks the surface there.
+                    SoftGlossStripe()
+                        .frame(width: liquidW * 0.16, height: columnTop)
+                        .offset(x: -liquidW * 0.20, y: floorDip / 2)
                     if let topID = blended?.colorID ?? settled.last?.colorID {
                         let ramp = pigmentRamp(for: topID)
                         MeniscusCapShape(rise: meniscusRise)
-                            .fill(ramp.highlight)
+                            .fill(surfaceColor(body: ramp.body))
                             .frame(width: liquidW, height: meniscusRise)
-                            .offset(y: -columnTop)
+                            .offset(y: -columnTop + floorDip / 2)
                     }
                     MeniscusArcShape(rise: meniscusRise)
-                        .stroke(Color.white.opacity(0.5), lineWidth: 3.5)
+                        .stroke(Color.white.opacity(0.35), lineWidth: 2.5)
                         .frame(width: liquidW, height: meniscusRise)
-                        .offset(y: -columnTop)
+                        .offset(y: -columnTop + floorDip / 2)
                 }
             }
             .frame(width: liquidW, height: liquidH)
@@ -1053,26 +1054,17 @@ struct BlendLabView: View {
                     .accessibilityLabel("Pour \(tileColor.name), \(remaining > 0 ? "×\(remaining) left" : "empty")")
                 }
             }
-            // The glass shelf (16pt, aligned to the rack's bottom)
-            // must sit BELOW the supply cards, never through their
-            // text: the grid's bottom padding (18pt) clears the
-            // shelf's 16pt strip with 2pt to spare, so "Empty" /
-            // "×N left" never meet the shelf's bright edge.
-            .padding(EdgeInsets(top: 8, leading: 8, bottom: 18, trailing: 8))
-            // Glossy pill rack, not a flat panel: two-violet gradient,
-            // with the shared glass shelf as its base strip — the bottom
-            // row sits on it.
+            // No shelf plank in the Mix Lab rack (Dec 10 color lane):
+            // the glass-shelf strip sat in the rack's bottom padding
+            // and its bright edge crossed the bottom row's
+            // "Empty" / "×N left" text in both Mix Lab captures.
+            // The rack gradient alone reads as the rack; the main
+            // stage keeps its real shelves under the bottles.
+            .padding(EdgeInsets(top: 8, leading: 8, bottom: 10, trailing: 8))
             .background(
-                ZStack(alignment: .bottom) {
-                    LinearGradient(
-                        colors: [Color(hex: Studio.pillTop), Color(hex: Studio.pillBottom)],
-                        startPoint: .top, endPoint: .bottom)
-                    Image("glass-shelf")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(height: 16)
-                        .clipped()
-                }
+                LinearGradient(
+                    colors: [Color(hex: Studio.pillTop), Color(hex: Studio.pillBottom)],
+                    startPoint: .top, endPoint: .bottom)
             )
             .clipShape(RoundedRectangle(cornerRadius: 14))
             if session.fixture.doses.count > 1 {

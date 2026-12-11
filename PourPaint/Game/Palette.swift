@@ -28,6 +28,23 @@ extension SKColor {
         return SKColor(red: min(r + amount, 1), green: min(g + amount, 1),
                        blue: min(b + amount, 1), alpha: a)
     }
+
+    /// HSV-space adjustment (Dec 10 color lane): scale saturation and
+    /// value while keeping hue. The additive lightened/darkened steps
+    /// above move every channel equally, which is exactly how the old
+    /// material washed out — lightening a saturated pigment by +0.38
+    /// per channel collapses its saturation toward white. Material
+    /// shades (stream rim, meniscus surface, splash) derive through
+    /// this instead, so a darker shade stays saturated and a brighter
+    /// surface stays pigmented.
+    func adjusted(saturationScale: CGFloat = 1, valueScale: CGFloat = 1) -> SKColor {
+        var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
+        getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+        return SKColor(hue: h,
+                       saturation: min(max(s * saturationScale, 0), 1),
+                       brightness: min(max(v * valueScale, 0), 1),
+                       alpha: a)
+    }
 }
 
 extension Color {
@@ -68,30 +85,50 @@ struct GameColor: Identifiable, Equatable, Hashable {
     var shadowSK: SKColor { SKColor(hex: shadowHex) }
     var darkSK: SKColor { SKColor(hex: hex).darkened(0.30) }
     var lightSK: SKColor { SKColor(hex: hex).lightened(0.38) }
+    /// The liquid surface (meniscus cap, splash): brighter than the
+    /// body but still pigmented — saturation scaled to 0.8, value
+    /// lifted 1.12×. The old cap was lightSK (+0.38 per channel),
+    /// which for Mint was (159,255,255), a near-white lens over a
+    /// saturated band; the concept's surface is a bright teal
+    /// ellipse. Derived in HSV so every pigment keeps its identity.
+    var surfaceSK: SKColor { skColor.adjusted(saturationScale: 0.8, valueScale: 1.12) }
 }
 
 enum Palette {
+    /// Body saturation re-graded Dec 10 (color lane) against the
+    /// locked concept's sampled bands: cyan ~100% saturation, red
+    /// 98%, green 98% (Codex pixel samples), where the old bodies
+    /// measured 71–77% — Henry's "liquid colors is still off" was
+    /// in the hexes themselves, not only in overlays. Hues are
+    /// preserved exactly (identity, supply hue-rotation and puzzle
+    /// data unchanged); saturation goes to 95–97% for the
+    /// cyan/red/green class, value nudged up where the concept is
+    /// brighter. Pink/yellow/purple stay a step softer so they keep
+    /// their identity against Cherry/Lemon/Grape neighbours.
+    /// Highlights are the same hue at 48% saturation, full value —
+    /// pale but pigmented, not the old near-white stops.
     static let all: [GameColor] = [
-        // Cherry — spec red triple.
-        GameColor(id: 0, name: "Cherry", hex: 0xEC3657, highlightHex: 0xFF99A8, shadowHex: 0x8E163C, symbol: "●"),
-        GameColor(id: 1, name: "Tangerine", hex: 0xFF8A00, highlightHex: 0xFFEB61, shadowHex: 0xB23D00, symbol: "▲"),
-        // Lemon — spec yellow triple.
-        GameColor(id: 2, name: "Lemon", hex: 0xF8C83D, highlightHex: 0xFFF5A2, shadowHex: 0xAA7018, symbol: "■"),
-        // Lime — spec green triple: the calmer approved green, not the
-        // old candy lime (0x7ED957). Green is never the dominant screen
-        // color; the hero is teal.
-        GameColor(id: 3, name: "Lime", hex: 0x35BC48, highlightHex: 0x9FF081, shadowHex: 0x116A35, symbol: "◆"),
-        // Mint — the hero teal (V2 palette #3ED6D2).
-        GameColor(id: 4, name: "Mint", hex: 0x3ED6D2, highlightHex: 0x9FFFFF, shadowHex: 0x008A85, symbol: "★"),
-        GameColor(id: 5, name: "Sky", hex: 0x3AB6FF, highlightHex: 0x9BFFFF, shadowHex: 0x006AB2, symbol: "♥"),
-        GameColor(id: 6, name: "Blueberry", hex: 0x5B5FE9, highlightHex: 0xBCC0FF, shadowHex: 0x0F139C, symbol: "♦"),
-        // Grape — the secondary purple (V2 palette #7B4DFF) with the
-        // spec violet highlight / shadow.
-        GameColor(id: 7, name: "Grape", hex: 0x7B4DFF, highlightHex: 0xD5B2FF, shadowHex: 0x49248F, symbol: "♣"),
-        // Bubblegum — the accent pink (V2 palette #FF6B9D).
-        GameColor(id: 8, name: "Bubblegum", hex: 0xFF6B9D, highlightHex: 0xFFCCFE, shadowHex: 0xB21F51, symbol: "♠"),
-        // Lagoon — spec cyan triple.
-        GameColor(id: 9, name: "Lagoon", hex: 0x13B8D9, highlightHex: 0x9AF5FF, shadowHex: 0x086CAA, symbol: "✚"),
+        // Cherry — red, S 77→97 (concept red sample S 98).
+        GameColor(id: 0, name: "Cherry", hex: 0xF50732, highlightHex: 0xFF859B, shadowHex: 0x8E163C, symbol: "●"),
+        GameColor(id: 1, name: "Tangerine", hex: 0xFF8A00, highlightHex: 0xFFC785, shadowHex: 0xB23D00, symbol: "▲"),
+        // Lemon — yellow, S 75→92.
+        GameColor(id: 2, name: "Lemon", hex: 0xFFC314, highlightHex: 0xFFE085, shadowHex: 0xAA7018, symbol: "■"),
+        // Lime — green, S 72→96 (concept green sample S 98).
+        // Green is never the dominant screen color; the hero is teal.
+        GameColor(id: 3, name: "Lime", hex: 0x09D626, highlightHex: 0x85FF96, shadowHex: 0x116A35, symbol: "◆"),
+        // Mint — the hero teal, S 71→97 (concept cyan sample S 100;
+        // hue stays the V2 teal 178°, the concept's cyan reads
+        // bluer at ~195° — a hue call, not made here).
+        GameColor(id: 4, name: "Mint", hex: 0x07DED8, highlightHex: 0x85FFFC, shadowHex: 0x008A85, symbol: "★"),
+        GameColor(id: 5, name: "Sky", hex: 0x0DA5FF, highlightHex: 0x85D2FF, shadowHex: 0x006AB2, symbol: "♥"),
+        GameColor(id: 6, name: "Blueberry", hex: 0x2127ED, highlightHex: 0x8588FF, shadowHex: 0x0F139C, symbol: "♦"),
+        // Grape — the secondary purple, S 70→89.
+        GameColor(id: 7, name: "Grape", hex: 0x571CFF, highlightHex: 0xA485FF, shadowHex: 0x49248F, symbol: "♣"),
+        // Bubblegum — the accent pink, S 58→78 (kept softer than
+        // Cherry so the pair stays separable by saturation).
+        GameColor(id: 8, name: "Bubblegum", hex: 0xFF387B, highlightHex: 0xFF85AE, shadowHex: 0xB21F51, symbol: "♠"),
+        // Lagoon — cyan, S 91→97.
+        GameColor(id: 9, name: "Lagoon", hex: 0x07BADE, highlightHex: 0x85EBFF, shadowHex: 0x086CAA, symbol: "✚"),
     ]
 
     static func color(id: Int) -> GameColor {

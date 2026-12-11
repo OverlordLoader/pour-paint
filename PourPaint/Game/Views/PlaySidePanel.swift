@@ -512,9 +512,10 @@ struct GallerySheet: View {
                     } else {
                         // MATCH 8 — paintings grouped under their Gallery
                         // set headers ("Set 1 · Levels 1–10", ...), with a
-                        // completed checkmark when the set's Masterpiece
-                        // finale was won. Data display on the existing
-                        // sheet, not the Package D Gallery-as-place.
+                        // completed checkmark when all ten levels in the
+                        // set have been won — the same count shown at
+                        // the row's right ("10/10"), never the finale
+                        // alone (Dec 10 color lane).
                         VStack(alignment: .leading, spacing: 16) {
                             ForEach(0..<5, id: \.self) { set in
                                 let setLevels = completed.filter { PaintLevelGenerator.gallerySet(for: $0) == set }

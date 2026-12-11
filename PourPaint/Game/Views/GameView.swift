@@ -2,6 +2,17 @@ import SwiftUI
 import SpriteKit
 
 struct GameView: View {
+    /// DEBUG evidence capture only (--smoke-hide-result): suppresses
+    /// the win modal so the result capture shows the completed
+    /// beaker. Never set in production launches.
+    static let smokeHideResult: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("--smoke-hide-result")
+        #else
+        return false
+        #endif
+    }()
+
     let mode: GameMode
     let onNext: (() -> Void)?
     let onLevels: (() -> Void)?
@@ -226,7 +237,12 @@ struct GameView: View {
         // area's own base, so the whole screen has one violet base.
         .background(Color(hex: Studio.deepIndigo).ignoresSafeArea())
         .overlay {
-            if engine.showWinOverlay {
+            // DEBUG evidence capture (Dec 10 color lane): the
+            // --smoke-hide-result launch suppresses the win modal so
+            // result.png shows the completed beaker unobscured; the
+            // modal gets its own capture (result-modal.png) without
+            // the flag. Production builds never suppress it.
+            if engine.showWinOverlay, !Self.smokeHideResult {
                 winOverlay
             }
         }

@@ -473,11 +473,21 @@ final class RetentionStore: ObservableObject {
                 coins += total
                 lines.append(line)
             }
-            if kind.isMasterpiece {
-                let set = PaintLevelGenerator.gallerySet(for: index)
-                if state.completedGallerySets.insert(set).inserted {
-                    lines.append("Gallery Set \(set + 1) complete!")
-                }
+            // Gallery set completion (Dec 10 color lane semantics):
+            // a set is complete when ALL TEN of its levels have been
+            // won — the same count the Gallery sheet shows beside
+            // the checkmark ("3/10") and the result screen's
+            // "Gallery N/50". The old rule marked the set complete
+            // on its Masterpiece finale alone, so "Gallery Set 5
+            // complete!" could sit next to "Gallery 1/50". Winning
+            // the finale still pays its chest above; it no longer
+            // claims the set. bestPours is this store's own record
+            // of ladder wins, so the check needs no ProgressStore.
+            let set = PaintLevelGenerator.gallerySet(for: index)
+            let setRange = (set * 10)..<(set * 10 + 10)
+            if setRange.allSatisfy({ state.bestPours[$0] != nil }),
+               state.completedGallerySets.insert(set).inserted {
+                lines.append("Gallery Set \(set + 1) complete!")
             }
             // Package C — silent recording (no lines, no coins): weekly
             // stars (new/improved only) and Codex discoveries.

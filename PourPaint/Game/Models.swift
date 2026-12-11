@@ -82,7 +82,8 @@ extension PaintLevelGenerator {
 
     /// Gallery set index (0-4) for a ladder index: sets are 10 levels
     /// each (1-10, 11-20, 21-30, 31-40, 41-50). A set completes when
-    /// its finale (10/20/30/40/50) is won.
+    /// all ten of its levels have been won (Dec 10 color lane — the
+    /// old finale-only rule contradicted the Gallery count).
     static func gallerySet(for index: Int) -> Int { index / 10 }
 }
 

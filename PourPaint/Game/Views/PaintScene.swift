@@ -51,6 +51,12 @@ final class PaintScene: SKScene {
     /// live in PourLayout, the single source of truth, so the stream's
     /// closed end (mouth + axis × size) always matches the real bottle.
     private var splashNode: SKNode?
+    /// Front-rim occlusion sprite (Dec 10 color lane): the beaker
+    /// art's front-rim band at scene z 42 — above the stream
+    /// (40/41), below the bottle (45) and splash (48) — so the
+    /// stream passes behind the front rim. Landscape only;
+    /// rebuilt with the board.
+    private var frontRimNode: SKSpriteNode?
     /// The hint-revealed next color, shown dimmed in the history strip
     /// until the player pours (history shows ONLY committed moves plus
     /// this one requested hint — never the future solution, §2.1).
@@ -86,6 +92,9 @@ final class PaintScene: SKScene {
     }
 
     private var pourCtx: PourContext?
+    /// The growing landing band of the current pour (smoke freeze
+    /// snaps its growth; nil outside a beaker pour).
+    private var landingBandNode: SKNode?
 
     /// A3.7 — the pour phases are driven by one state machine in
     /// update(_:), not by three per-frame customAction closures. The
@@ -123,6 +132,23 @@ final class PaintScene: SKScene {
             if elapsed >= ctx.travelDur { enterFeed() }
         case .feed:
             let arrived = min(1, CGFloat(elapsed / ctx.feedDur))
+            #if DEBUG
+            // Smoke freeze (Dec 10 color lane): hold the pour
+            // PRE-COMMIT at exactly half feed — counters, chips and
+            // matched count still show the settled stack (3/6, 3
+            // pours, 3 chips for the reference), the incoming band
+            // half-grown, stream connected. The old freeze fired at
+            // commitFeed, after the presentation flipped, so the
+            // reference capture read 4/6 against the concept's 3/6.
+            // State is SNAPPED to exact values (stream time, splash
+            // point, drain, band growth) and the scene paused, so
+            // the capture is deterministic, not wall-clock raced.
+            if holdNextPour, arrived >= 0.5 {
+                holdNextPour = false
+                freezePourForCapture(ctx: ctx)
+                return
+            }
+            #endif
             let end = CGPoint(
                 x: ctx.beforeSurface.x + (ctx.afterSurface.x - ctx.beforeSurface.x) * arrived,
                 y: ctx.beforeSurface.y + (ctx.afterSurface.y - ctx.beforeSurface.y) * arrived)
@@ -175,10 +201,12 @@ final class PaintScene: SKScene {
         if ProcessInfo.processInfo.arguments.contains("--smoke-pour"),
            smokePourStepsRemaining == 0, !reduceMotion {
             // Mid-pour capture: pour the first three target bands and
-            // freeze the third mid-pour (stream + splash visible).
+            // freeze the third PRE-COMMIT at half feed (stream +
+            // splash visible, counters still on the settled stack).
             // Reference scenario (--smoke-reference): the concept's
-            // recipe pours FOUR bands and freezes the fourth mid-pour
-            // (cyan incoming onto the cyan/red/green settled stack).
+            // recipe pours FOUR bands and freezes the fourth incoming
+            // onto the cyan/red/green settled stack — 3/6, 3 pours,
+            // 3 chips, matching the concept's state.
             let isReference = ProcessInfo.processInfo.arguments.contains("--smoke-reference")
             smokePourStepsRemaining = isReference ? 4 : 3
             smokeHoldPour = true
@@ -236,6 +264,8 @@ final class PaintScene: SKScene {
         streamNode = nil
         streamQuads.removeAll()
         splashNode = nil
+        frontRimNode = nil
+        landingBandNode = nil
         pourCtx = nil
         pourPhase = .idle
         lessonRing = nil
@@ -443,6 +473,19 @@ final class PaintScene: SKScene {
         canvasNode.homePosition = CGPoint(x: beakerRect.midX, y: beakerRect.minY)
         canvasNode.zPosition = 20
         addChild(canvasNode)
+        // Front-rim occlusion (Dec 10 color lane): the rim band
+        // rides at scene z 42 so the stream (40/41) passes behind
+        // the front rim; bottle (45) and splash (48) stay above.
+        // Positioned in scene coords from the beaker's home + its
+        // glass-frame-relative rim center.
+        if let beaker = canvasNode as? BeakerNode,
+           let rim = beaker.makeFrontRimNode() {
+            rim.position = CGPoint(x: canvasNode.position.x + rim.position.x,
+                                   y: canvasNode.position.y + rim.position.y)
+            rim.zPosition = 42
+            addChild(rim)
+            frontRimNode = rim
+        }
         // No "YOUR CANVAS" scene label: the taller beaker (top y63)
         // leaves no room above it outside the header band, and the
         // beaker is self-evident as the hero — the HUD title names the
@@ -851,9 +894,9 @@ final class PaintScene: SKScene {
 
         // A4b — source depletion (D2): the TILTED bottle's liquid
         // drains during the pour only. The rack vial stays full (ladder
-        // supplies are infinite by design). The drain is a darkened
-        // band of the poured color over the bottle's liquid column, in
-        // the bottle's own frame: the liquid spans local y [−0.702,
+        // supplies are infinite by design). The drain is a band of the
+        // poured color over the bottle's liquid column, in the
+        // bottle's own frame: the liquid spans local y [−0.702,
         // −0.249] × tiltedSize below the lip anchor (unit y 0.182–0.635
         // of the 1024×1536 art, lip at 0.884), so the rect's origin
         // sits at the bottle's opaque glass base and scaleY grows it
@@ -870,12 +913,11 @@ final class PaintScene: SKScene {
         let drain = SKShapeNode(rect: CGRect(x: -drainW / 2, y: 0,
                                              width: drainW, height: drainH),
                                 cornerRadius: drainW * 0.3)
-        // Follow-up (Package C pour.png): near-opaque deep indigo read
-        // as a solid black censor bar across the tilted tube in a frozen
-        // pour frame. The drain is the liquid receding, so tint it with
-        // the poured color, darkened, at moderate alpha — a darker band
-        // of liquid, not a black bar.
-        drain.fillColor = colorSK.darkened(0.4).withAlphaComponent(0.55)
+        // The drained region reads as the pigment's own shadow at
+        // moderate alpha — a receding level, not a black censor bar
+        // (the near-opaque indigo) and not the muddy dark patch the
+        // additive darkened(0.4) made (Dec 10 color lane).
+        drain.fillColor = colorSK.adjusted(valueScale: 0.62).withAlphaComponent(0.45)
         drain.strokeColor = .clear
         drain.position = CGPoint(x: 0, y: -0.702 * tiltedSize)
         drain.zPosition = 1
@@ -885,25 +927,21 @@ final class PaintScene: SKScene {
         // The dynamic stream: ONE smooth cross-stream gradient, not
         // nested strips (Dec 10 Codex+Claude pass — seven hard-edged
         // strips can never be a gradient). The body outline (a filled
-        // SKShapeNode, lightened body color) is the saturated base and
-        // covers any hairline joint between quads; 28 textured quads
-        // — one per Bézier segment, each a slice of the 1-D ramp
-        // (thin rim, saturated body, broad bright center, pale bulk,
-        // thin rim) — lay the gradient across the flow. The ramp is
-        // built from the pour color's own highlight/body/shadow, so
-        // the column stays cyan-tinted, never a white ribbon, and
-        // luminous end to end (no region darker than v≈0.71, the
-        // concept's floor — the old strips put a v=0.49 dark bar over
-        // ~30% of the width). Rebuilt every frame by updateStream.
+        // SKShapeNode in the pure body color) is the saturated base
+        // and covers any hairline joint between quads; 28 textured
+        // quads — one per Bézier segment, each a slice of the 1-D
+        // ramp (saturated dark rims, broad body, narrow pale core —
+        // Dec 10 color lane, measured against the concept transect)
+        // — lay the gradient across the flow. The underlay is the
+        // body itself, not lightened: quad gaps must never show a
+        // paler color than the pigment. Rebuilt every frame by
+        // updateStream.
         let stream = SKShapeNode()
-        stream.fillColor = colorSK.lightened(0.10)
+        stream.fillColor = colorSK
         stream.strokeColor = .clear
         stream.zPosition = 40
         stream.alpha = 0
-        let ramp = NodeTextures.streamRamp(
-            highlight: palette[color % palette.count].highlightSK,
-            body: colorSK,
-            shadow: palette[color % palette.count].shadowSK)
+        let ramp = NodeTextures.streamRamp(body: colorSK)
         var quads: [SKSpriteNode] = []
         for _ in 0..<28 {
             let quad = SKSpriteNode(texture: ramp, size: .zero)
@@ -983,7 +1021,7 @@ final class PaintScene: SKScene {
         visualCanvas = ctx.afterCanvas
         if let beaker = canvasNode as? BeakerNode {
             beaker.render(Array(visualCanvas.dropLast()), palette: palette)
-            beaker.landBand(colorId: ctx.color, palette: palette,
+            landingBandNode = beaker.landBand(colorId: ctx.color, palette: palette,
                             bandIndex: visualCanvas.count - 1, duration: ctx.feedDur,
                             previousColorID: visualCanvas.dropLast().last)
         } else {
@@ -992,7 +1030,8 @@ final class PaintScene: SKScene {
         }
         SoundManager.shared.play(.pop)
         // Splash at the real stream/surface intersection (§4.5).
-        let splash = makeSplash(at: ctx.beforeSurface, color: ctx.colorSK)
+        let splash = makeSplash(at: ctx.beforeSurface,
+                                color: palette[ctx.color % palette.count])
         addChild(splash)
         splashNode = splash
         pourPhase = .feed
@@ -1008,21 +1047,34 @@ final class PaintScene: SKScene {
         // show it (V3 §4: the strip flips at commit, never earlier).
         engine?.setPourInFlight(false)
         renderHintStrip()
-        if holdNextPour {
-            // Freeze mid-pour for the smoke screenshot: the tilted
-            // tube, the stream, and the splash stay visible, the
-            // band finished growing on its own. No completion — the
-            // engine stays busy and the app is terminated after the
-            // shot. This is the spec's just-before-cutoff moment:
-            // the committed 3/6 and the connected stream coexist.
-            // The phase stays .feed; update() keeps the stream at its
-            // final state (arrived clamps at 1) and never re-fires.
-            holdNextPour = false
-            pourPhase = .idle
-            return
-        }
         enterTail()
     }
+
+    #if DEBUG
+    /// Deterministic smoke freeze at exactly half feed, pre-commit
+    /// (Dec 10 color lane): every animated quantity is snapped to
+    /// its half-feed value — stream geometry at a fixed wobble
+    /// time, splash at the midpoint surface, drain half-grown,
+    /// landing band at the linear fill fraction — then the scene
+    /// pauses. The capture shows the settled stack with the next
+    /// band incoming and truthful pre-commit counters, byte-stable
+    /// across runs instead of whatever the 8s timer caught.
+    private func freezePourForCapture(ctx: PourContext) {
+        let mid = CGPoint(
+            x: (ctx.beforeSurface.x + ctx.afterSurface.x) / 2,
+            y: (ctx.beforeSurface.y + ctx.afterSurface.y) / 2)
+        pourEnd = mid
+        updateStream(head: 1, tail: 0, time: CGFloat(ctx.feedDur / 2), end: mid)
+        splashNode?.position = mid
+        ctx.drain?.yScale = 0.5
+        if let band = landingBandNode {
+            band.removeAllActions()
+            band.yScale = 0.15 + 0.85 * 0.5
+        }
+        pourPhase = .idle
+        isPaused = true
+    }
+    #endif
 
     /// Tail/settle (0.62–0.70): the feed is cut and the last liquid
     /// follows the same path to the surface. A3.7 — hands over to the
@@ -1074,62 +1126,47 @@ final class PaintScene: SKScene {
         }
     }
 
-    /// Impact splash (§4.5): a broad crown with lobes, airborne
-    /// droplets and a bright top, built at the real stream/surface
-    /// intersection — never a detached sticker over an unrelated band.
-    /// The locked concept's splash is a crown ~1/3 of the beaker width
-    /// with tall lobes reaching up the stream and flying droplets.
-    /// The old 54-wide crown with 3–5px lobes read as a flat ellipse,
-    /// and the 3 droplets (2.5–3.5 radius, same color as the stream,
-    /// sitting on the stream) never read in the frozen frame — the new
-    /// droplets are 4.5–6 radius, lightened so they read against the
-    /// glass, spread wider than the stream, with white cores on the
-    /// two highest.
-    private func makeSplash(at point: CGPoint, color: SKColor) -> SKNode {
+    /// Impact splash (§4.5): a broad crown with lobes and airborne
+    /// droplets, built at the real stream/surface intersection —
+    /// never a detached sticker over an unrelated band. The locked
+    /// concept's splash is a crown ~1/3 of the beaker width with
+    /// tall lobes reaching up the stream and flying droplets, all
+    /// in the poured pigment.
+    ///
+    /// Dec 10 color lane: the splash reads PIGMENT, not white. The
+    /// old build put a 56×8 white glint ellipse (alpha 0.75) over
+    /// the crown and lightened droplets +0.45 with white cores, so
+    /// the impact read as a white lozenge with pale dots. Crown and
+    /// lobes are the body color; droplets are the surface color
+    /// (brighter, still pigmented); no white geometry. The crown
+    /// shape itself stays a primitive approximation until the
+    /// commissioned splash art is wired (separate lane).
+    private func makeSplash(at point: CGPoint, color: GameColor) -> SKNode {
         let s = layout.scale
         let node = SKNode()
         node.position = point
         node.zPosition = 48
         let crown = SKShapeNode(ellipseOf: CGSize(width: 80 * s, height: 20 * s))
-        crown.fillColor = color
+        crown.fillColor = color.skColor
         crown.strokeColor = .clear
         node.addChild(crown)
-        // Five irregular lobes (§4.5: 3–5, never a symmetric row) —
-        // varied offsets, radii and heights so the crown reads as a
-        // splash, not a sticker. Tall now: the center lobe reaches
-        // 18 up the stream. The crown is a primitive approximation
-        // (Dec 10 Codex+Claude pass: 15 convex primitives can never
-        // be a crown — the real crown is the commissioned splash art,
-        // not this lane's); it stays at this size until that art
-        // lands.
+        // Five lobes, tall: the center lobe reaches 18 up the stream.
         for (dx, r, dy) in [(-28, 8.0, 7.0), (-14, 10.5, 13.0), (0, 9.5, 18.0), (14, 10.5, 13.0), (28, 8.0, 7.0)] as [(CGFloat, CGFloat, CGFloat)] {
             let lobe = SKShapeNode(circleOfRadius: r * s)
             lobe.position = CGPoint(x: dx * s, y: dy * s)
-            lobe.fillColor = color
+            lobe.fillColor = color.skColor
             lobe.strokeColor = .clear
             node.addChild(lobe)
         }
         // Airborne droplets above the crown — five, spread wider than
         // the stream so they read as spray, not as part of the column.
-        for (dx, r, dy, core) in [(-28, 5.5, 22.0, false), (-15, 6.0, 28.0, true), (2, 6.5, 32.0, true), (15, 5.5, 24.0, false), (28, 5.0, 20.0, false)] as [(CGFloat, CGFloat, CGFloat, Bool)] {
+        for (dx, r, dy) in [(-28, 5.5, 22.0), (-15, 6.0, 28.0), (2, 6.5, 32.0), (15, 5.5, 24.0), (28, 5.0, 20.0)] as [(CGFloat, CGFloat, CGFloat)] {
             let drop = SKShapeNode(circleOfRadius: r * s)
             drop.position = CGPoint(x: dx * s, y: dy * s)
-            drop.fillColor = color.lightened(0.45)
+            drop.fillColor = color.surfaceSK
             drop.strokeColor = .clear
             node.addChild(drop)
-            if core {
-                let glint = SKShapeNode(circleOfRadius: r * 0.4 * s)
-                glint.position = CGPoint(x: dx * s, y: dy * s)
-                glint.fillColor = UIColor(white: 1, alpha: 0.85)
-                glint.strokeColor = .clear
-                node.addChild(glint)
-            }
         }
-        let glint = SKShapeNode(ellipseOf: CGSize(width: 56 * s, height: 8 * s))
-        glint.position = CGPoint(x: 0, y: 4 * s)
-        glint.fillColor = UIColor(white: 1, alpha: 0.75)
-        glint.strokeColor = .clear
-        node.addChild(glint)
         return node
     }
 

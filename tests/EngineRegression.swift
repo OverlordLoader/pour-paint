@@ -501,21 +501,33 @@ func utcDate(_ string: String) -> Date {
         chest = storeC2.settleWin(mode: .ladder(index: 14), stars: 3, poursUsed: 4)
         precondition(chest.coins == 20 && !chest.lines.joined(separator: " ").contains("chest"))
         // Masterpiece chest, once per level (MATCH 8): 20 win + 75 chest
-        // + 25 3-star bonus; winning it completes Gallery set 1.
+        // + 25 3-star bonus. Winning the finale alone does NOT complete
+        // the Gallery set (Dec 10 color lane semantics): the set
+        // completes only when all ten of its levels have been won, so
+        // "Gallery Set 1 complete!" can never sit next to "Gallery 1/50".
         let storeM2 = RetentionStore(fileURL: retentionURL())
         var mChest = storeM2.settleWin(mode: .ladder(index: 9), stars: 3, poursUsed: 4)
         precondition(mChest.coins == 120)
         precondition(mChest.lines.contains("Masterpiece chest! +75 coins + Vintage Glass · +25 3-star bonus"))
-        precondition(storeM2.isGallerySetComplete(0))
+        precondition(!storeM2.isGallerySetComplete(0))
+        precondition(!mChest.lines.joined(separator: " ").contains("Gallery Set"))
         mChest = storeM2.settleWin(mode: .ladder(index: 9), stars: 3, poursUsed: 4)
         precondition(mChest.coins == 20 && !mChest.lines.joined(separator: " ").contains("chest"))
-        // Level 30 is both: challenge chest only, plus Gallery set 3.
+        // Winning the other nine levels completes set 1 on the last one.
+        var setLines: [String] = []
+        for index in 0..<9 {
+            setLines = storeM2.settleWin(mode: .ladder(index: index), stars: 3, poursUsed: 4).lines
+        }
+        precondition(storeM2.isGallerySetComplete(0))
+        precondition(setLines.contains("Gallery Set 1 complete!"))
+        // Level 30 is both: challenge chest only; no Gallery set claim
+        // from the finale alone.
         let storeL30 = RetentionStore(fileURL: retentionURL())
         let l30 = storeL30.settleWin(mode: .ladder(index: 29), stars: 3, poursUsed: 4)
         precondition(l30.coins == 70)
         precondition(l30.lines.contains("Challenge chest! +50 coins + Vintage Glass"))
         precondition(!l30.lines.joined(separator: " ").contains("Masterpiece chest"))
-        precondition(storeL30.isGallerySetComplete(2))
+        precondition(!storeL30.isGallerySetComplete(2))
         // Daily alreadyDone through settleWin pays 0 and says so.
         let storeD2 = RetentionStore(fileURL: retentionURL())
         var dSettled = storeD2.settleWin(mode: .daily(date: utcDate("2026-12-10")), stars: 3, poursUsed: 3)
