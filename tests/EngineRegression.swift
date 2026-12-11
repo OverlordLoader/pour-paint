@@ -597,11 +597,12 @@ func utcDate(_ string: String) -> Date {
             from: streamP0, nozzleDirection: streamDir, to: streamP3, unit: 1)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 0) == streamP0)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 1) == streamP3)
-        // Thick concept stream: 34 DU at the mouth narrowing to 15 DU,
-        // ±3.0 DU wobble, clamped 15–34 (was 28→12, clamp 12–28).
+        // Thick concept stream: 34 DU at the mouth narrowing to 10 DU
+        // on a power curve (10 + 24·(1−u)^1.4), wobble ±9% of the local
+        // width, clamped 10–34 (was linear 34→15, ±3.0 DU, clamp 15–34).
         for u in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let w = PourStreamGeometry.width(at: u, time: 0.5)
-            precondition(w >= 15 && w <= 34)
+            precondition(w >= 10 && w <= 34)
         }
         if let crossX = PourStreamGeometry.crossingX(
             p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, atY: 320) {

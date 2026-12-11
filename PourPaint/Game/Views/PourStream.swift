@@ -40,21 +40,30 @@ enum PourStreamGeometry {
             dy: 3 * v * v * (p1.y - p0.y) + 6 * v * u * (p2.y - p1.y) + 3 * u * u * (p3.y - p2.y))
     }
 
-    /// Stream FULL-width function in DU (spec §4.4), clamped 15–34.
-    /// The concept (Henry's locked target) shows a THICK glossy stream:
-    /// ~34 DU at the mouth narrowing to ~15 DU as it falls — a 56%
-    /// reduction that reads, with a visible wobble. The old 28→12 DU
-    /// measured only ~32% narrowing in the capture and read as a thin
-    /// ribbon next to the bottle mouth (~33 DU wide): the mouth width
-    /// is the bar, so the stream now exits AT the mouth width. The sine
-    /// amplitude is 3.0 DU so the wobble stays visible at the new width.
-    /// (An earlier comment called this a half-width; it is not:
-    /// outlinePath halves it — `let half = sample.width / 2` — and
-    /// highlightPath treats it as the full width too. The rendering
-    /// was always self-consistent; only the doc was wrong.)
+    /// Stream FULL-width function in DU (spec §4.4), clamped 10–34.
+    /// The concept (Henry's locked target) shows a THICK glossy stream
+    /// that narrows HARD as it falls: ~34 DU at the mouth thinning to
+    /// ~10 DU at the landing, a 71% reduction. The old linear 34→15 DU
+    /// held ~77% of the mouth width at mid-fall (measured ~43 px
+    /// saturated core through y180–260) and read as a uniform column;
+    /// the concept's core is ~69% of the mouth at 1/4 fall, ~50% at
+    /// mid-fall, ~38% near the landing (hue-core, scaled). So the base
+    /// profile is a power curve, 10 + 24·(1−u)^1.4: 34 → 26.0 → 19.1 →
+    /// 13.4 → 10 DU at u = 0 / .25 / .5 / .75 / 1, i.e. fractions
+    /// .76 / .56 / .39 of the mouth at the quarter points — inside the
+    /// concept's measured band. The wobble amplitude now scales with
+    /// the local width (0.09× base: ~3.1 DU at the mouth, ~0.9 DU at
+    /// the landing) instead of a flat ±3.0 DU, so the thin landing
+    /// stays steady instead of lumping ±30% frame to frame; the mouth
+    /// keeps the same ±3 DU texture it had. (An earlier comment called
+    /// this a half-width; it is not: outlinePath halves it — `let half
+    /// = sample.width / 2` — and highlightPath treats it as the full
+    /// width too. The rendering was always self-consistent; only the
+    /// doc was wrong.)
     static func width(at u: CGFloat, time: CGFloat) -> CGFloat {
-        let w = 34 * (1 - u) + 15 * u + 3.0 * sin(2 * .pi * (2 * u - 3 * time))
-        return min(max(w, 15), 34)
+        let base = 10 + 24 * pow(1 - u, 1.4)
+        let wobble = 0.09 * base * sin(2 * .pi * (2 * u - 3 * time))
+        return min(max(base + wobble, 10), 34)
     }
 
     /// Sampled centerline + width (in DU, scaled by `unit`) from uTail
