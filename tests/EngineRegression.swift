@@ -1082,59 +1082,57 @@ func utcDate(_ string: String) -> Date {
         // must PASS a concept-faithful profile and FAIL flat, dark
         // and plastic-hose profiles, for every pigment. The previous
         // recalibrated gates did the opposite on concept/hose.
-        func profileField(_ stops: [(Double, Double, Double)],
-                          hueSpan: Double, dark: Double = 1)
-            -> (PaintMaterial.HSV) -> (Double, Double) -> PaintMaterial.HSV {
-            { body in
-                { u, t in
-                    var sScale = stops[stops.count - 1].1
-                    var vScale = stops[stops.count - 1].2
-                    for i in 0..<(stops.count - 1)
-                    where u >= stops[i].0 && u <= stops[i + 1].0 {
-                        let f = (u - stops[i].0) / (stops[i + 1].0 - stops[i].0)
-                        sScale = stops[i].1 + (stops[i + 1].1 - stops[i].1) * f
-                        vScale = stops[i].2 + (stops[i + 1].2 - stops[i].2) * f
-                        break
-                    }
-                    vScale *= (1.08 - 0.20 * t + 0.02 * sin(t * 9)) * dark
-                    sScale *= 1 + 0.03 * sin(t * 7 + u * 3)
-                    var h = body.h + hueSpan * (u - 0.5)
-                    h = h.truncatingRemainder(dividingBy: 360)
-                    if h < 0 { h += 360 }
-                    return PaintMaterial.HSV(
-                        h: h, s: min(1, body.s * sScale),
-                        v: min(1, body.v * vScale))
+        func profileStats(body: PaintMaterial.HSV,
+                          stops: [(Double, Double, Double)],
+                          hueSpan: Double, dark: Double = 1.0)
+            -> PaintMaterial.StreamStats {
+            PaintMaterial.streamStats(body: body) { u, t in
+                var sScale: Double = stops[stops.count - 1].1
+                var vScale: Double = stops[stops.count - 1].2
+                for i in 0..<(stops.count - 1)
+                where u >= stops[i].0 && u <= stops[i + 1].0 {
+                    let f: Double = (u - stops[i].0)
+                        / (stops[i + 1].0 - stops[i].0)
+                    sScale = stops[i].1 + (stops[i + 1].1 - stops[i].1) * f
+                    vScale = stops[i].2 + (stops[i + 1].2 - stops[i].2) * f
+                    break
                 }
+                vScale *= (1.08 - 0.20 * t + 0.02 * sin(t * 9)) * dark
+                sScale *= 1 + 0.03 * sin(t * 7 + u * 3)
+                var h: Double = body.h + hueSpan * (u - 0.5)
+                h = h.truncatingRemainder(dividingBy: 360)
+                if h < 0 { h += 360 }
+                return PaintMaterial.HSV(
+                    h: h, s: min(1, body.s * sScale),
+                    v: min(1, body.v * vScale))
             }
         }
         // Concept-faithful: rims V≈0.80, ~40% pale core, 42° hue span.
-        let conceptField: (PaintMaterial.HSV) -> (Double, Double) -> PaintMaterial.HSV = profileField([
-            (0, 1, 0.80), (0.07, 1, 0.92), (0.18, 1, 1.02),
+        let conceptStops: [(Double, Double, Double)] = [
+            (0.0, 1.0, 0.80), (0.07, 1.0, 0.92), (0.18, 1.0, 1.02),
             (0.36, 0.95, 1.10), (0.50, 0.70, 1.18), (0.60, 0.47, 1.24),
             (0.75, 0.45, 1.24), (0.85, 0.64, 1.14), (0.95, 0.94, 1.0),
-            (1, 1, 0.84)], hueSpan: 42)
+            (1.0, 1.0, 0.84)]
         // Plastic hose (pre-r5 profile): dark rims 0.55/0.65, narrow
         // core, 11° hue span.
-        let hoseField: (PaintMaterial.HSV) -> (Double, Double) -> PaintMaterial.HSV = profileField([
-            (0, 1, 0.55), (0.10, 1, 0.72), (0.30, 1, 0.92),
+        let hoseStops: [(Double, Double, Double)] = [
+            (0.0, 1.0, 0.55), (0.10, 1.0, 0.72), (0.30, 1.0, 0.92),
             (0.50, 0.92, 1.0), (0.62, 0.50, 1.06), (0.72, 0.50, 1.06),
-            (0.85, 0.92, 0.94), (1, 1, 0.65)], hueSpan: 11)
+            (0.85, 0.92, 0.94), (1.0, 1.0, 0.65)]
         for color in Palette.all {
             let body = PaintMaterial.hsv(ofHex: color.hex)
             precondition(PaintMaterial.streamGatePasses(
-                PaintMaterial.streamStats(body: body, sample: conceptField(body))),
+                profileStats(body: body, stops: conceptStops, hueSpan: 42)),
                 "\(color.name) concept profile passes stream gates")
             precondition(!PaintMaterial.streamGatePasses(
-                PaintMaterial.streamStats(body: body, sample: hoseField(body))),
+                profileStats(body: body, stops: hoseStops, hueSpan: 11)),
                 "\(color.name) hose profile fails stream gates")
             precondition(!PaintMaterial.streamGatePasses(
                 PaintMaterial.streamStats(body: body) { _, _ in body }),
                 "\(color.name) flat profile fails stream gates")
             precondition(!PaintMaterial.streamGatePasses(
-                PaintMaterial.streamStats(body: body,
-                    sample: profileField([(0, 1, 0.80), (0.5, 0.45, 1.24),
-                                          (1, 1, 0.84)],
-                                         hueSpan: 42, dark: 0.55)(body))),
+                profileStats(body: body, stops: conceptStops,
+                             hueSpan: 42, dark: 0.55)),
                 "\(color.name) dark profile fails stream gates")
         }
         print("PASS: stream gates pass concept, fail flat/dark/hose (all pigments)")
