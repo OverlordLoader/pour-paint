@@ -1061,7 +1061,29 @@ func utcDate(_ string: String) -> Date {
             precondition(paleShare >= 0.05 && paleShare <= 0.30,
                          "\(color.name) stream pale coverage")
         }
+        // Palette re-spacing (Dec 11, Henry approved): every pair of
+        // pigments is now ΔE76 ≥ 30 apart (worst pair was
+        // Blueberry↔Grape at 12.1; Mint↔Lagoon was 28.8 at identical
+        // S/V). Cool-chain neighbours specifically: Lime→Lagoon→
+        // Mint→Sky→Blueberry→Grape.
+        func bodyRGB(_ color: GameColor) -> (r: Int, g: Int, b: Int) {
+            (Int((color.hex >> 16) & 0xFF), Int((color.hex >> 8) & 0xFF),
+             Int(color.hex & 0xFF))
+        }
+        for i in Palette.all.indices {
+            for j in Palette.all.indices where j > i {
+                precondition(PaintMaterial.deltaE76(bodyRGB(Palette.all[i]),
+                                                    bodyRGB(Palette.all[j])) >= 30,
+                             "\(Palette.all[i].name)-\(Palette.all[j].name) pair ΔE")
+            }
+        }
+        for (a, b) in [(3, 9), (9, 4), (4, 5), (5, 6), (6, 7)] {
+            precondition(PaintMaterial.deltaE76(bodyRGB(Palette.color(id: a)),
+                                                bodyRGB(Palette.color(id: b))) >= 33,
+                         "cool-chain neighbour ΔE \(a)-\(b)")
+        }
         print("PASS: paint material color gates (band/stream S/V range, modal share, median saturation, ΔE)")
+        print("PASS: palette re-spacing neighbour ΔE (all pairs >= 30)")
 
         // Gallery migration validation (Dec 11): a legacy save whose
         // completedGallerySets flag was earned by a finale alone must

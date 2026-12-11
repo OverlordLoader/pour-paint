@@ -108,6 +108,15 @@ enum Palette {
     /// their identity against Cherry/Lemon/Grape neighbours.
     /// Highlights are the same hue at 48% saturation, full value —
     /// pale but pigmented, not the old near-white stops.
+    ///
+    /// Palette re-spacing (Dec 11, Henry approved, Claude r3
+    /// spacing): Lagoon 190→168, Mint 178.3→198, Sky 202.3→216,
+    /// Grape 255.6→282. Cool-chain neighbour ΔE76 now
+    /// 62.7/67.7/56.0/41.9/33.7 (Lime→Lagoon→Mint→Sky→Blueberry→
+    /// Grape) against a worst pair of 12.1 before. Everything
+    /// downstream (material field, pill/bottle re-grade, Mix Lab)
+    /// derives from these hexes, so this was a constants-only
+    /// change; puzzle data references ids, never hexes.
     static let all: [GameColor] = [
         // Cherry — red, S 77→97 (concept red sample S 98).
         GameColor(id: 0, name: "Cherry", hex: 0xF50732, highlightHex: 0xFF859B, shadowHex: 0x8E163C, symbol: "●"),
@@ -117,19 +126,29 @@ enum Palette {
         // Lime — green, S 72→96 (concept green sample S 98).
         // Green is never the dominant screen color; the hero is teal.
         GameColor(id: 3, name: "Lime", hex: 0x09D626, highlightHex: 0x85FF96, shadowHex: 0x116A35, symbol: "◆"),
-        // Mint — the hero teal, S 71→97 (concept cyan sample S 100;
-        // hue stays the V2 teal 178°, the concept's cyan reads
-        // bluer at ~195° — a hue call, not made here).
-        GameColor(id: 4, name: "Mint", hex: 0x07DED8, highlightHex: 0x85FFFC, shadowHex: 0x008A85, symbol: "★"),
-        GameColor(id: 5, name: "Sky", hex: 0x0DA5FF, highlightHex: 0x85D2FF, shadowHex: 0x006AB2, symbol: "♥"),
+        // Mint — the hero cyan. Re-spaced Dec 11 (Henry approved:
+        // "Re-space the palette, Lagoon becomes teal"): hue
+        // 178.3°→198°, the locked concept's hero cyan (concept
+        // stream/band/bottle sample H185–201; old Mint was ΔE 60.8
+        // from it, a different color family). S97 V87 held.
+        GameColor(id: 4, name: "Mint", hex: 0x079DDE, highlightHex: 0x85DAFF, shadowHex: 0x01567A, symbol: "★"),
+        // Sky — re-spaced Dec 11: 202.3°→216° so Mint's move does
+        // not collide with it (Mint↔Sky neighbour ΔE 56.0).
+        GameColor(id: 5, name: "Sky", hex: 0x0D6EFF, highlightHex: 0x85B6FF, shadowHex: 0x043B8C, symbol: "♥"),
         GameColor(id: 6, name: "Blueberry", hex: 0x2127ED, highlightHex: 0x8588FF, shadowHex: 0x0F139C, symbol: "♦"),
-        // Grape — the secondary purple, S 70→89.
-        GameColor(id: 7, name: "Grape", hex: 0x571CFF, highlightHex: 0xA485FF, shadowHex: 0x49248F, symbol: "♣"),
+        // Grape — the secondary purple. Re-spaced Dec 11:
+        // 255.6°→282°, S89→80, V100. Blueberry↔Grape was the
+        // palette's tightest pair (ΔE 12.1 — two colors a player
+        // could not tell apart in 33% of late levels); now ΔE 33.7.
+        GameColor(id: 7, name: "Grape", hex: 0xC233FF, highlightHex: 0xDA85FF, shadowHex: 0x6A1A8C, symbol: "♣"),
         // Bubblegum — the accent pink, S 58→78 (kept softer than
         // Cherry so the pair stays separable by saturation).
         GameColor(id: 8, name: "Bubblegum", hex: 0xFF387B, highlightHex: 0xFF85AE, shadowHex: 0xB21F51, symbol: "♠"),
-        // Lagoon — cyan, S 91→97.
-        GameColor(id: 9, name: "Lagoon", hex: 0x07BADE, highlightHex: 0x85EBFF, shadowHex: 0x086CAA, symbol: "✚"),
+        // Lagoon — now the teal. Re-spaced Dec 11: 190°→168°,
+        // S97, V87→84. It takes the turquoise role Mint vacated;
+        // Lime↔Lagoon ΔE 62.7, Lagoon↔Mint ΔE 67.7 (was Mint↔Lagoon
+        // ΔE 28.8 at identical S/V, 11.7° apart).
+        GameColor(id: 9, name: "Lagoon", hex: 0x06D6AD, highlightHex: 0x85FFE7, shadowHex: 0x01765E, symbol: "✚"),
     ]
 
     static func color(id: Int) -> GameColor {
