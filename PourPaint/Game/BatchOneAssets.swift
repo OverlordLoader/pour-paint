@@ -355,8 +355,10 @@ enum BatchOne {
     /// 1 - 178/1536 = 0.884. The tilted pouring bottle anchors HERE,
     /// so the stream leaves the bottle's open mouth — the concept's
     /// bottle pours from its lip, not from inside its cork. Pour-only:
-    /// the rack bottles and their badges keep `bottleMouthUnit`.
-    static let pourMouthUnit = CGPoint(x: 0.5, y: 0.884)
+    /// the rack bottles and their badges keep `bottleMouthUnit`. The
+    /// fraction is `PourLayout.pourAnchorUnit` — one source of truth,
+    /// defined in PourLayout where the engine test can see it.
+    static let pourMouthUnit = CGPoint(x: 0.5, y: PourLayout.pourAnchorUnit)
 
     /// Pour-stream tip (source) and blob (landing), in the FLIPPED image:
     /// the stream enters at top-right and lands at bottom-left.

@@ -141,9 +141,17 @@ struct PourLayout {
     /// `BatchOne.pourMouthUnit` is the lip anchor; the shared
     /// `BatchOne.bottleMouthUnit` (0.5, 0.67) is NOT changed — it is
     /// the documented neck anchor (the cork's bottom edge), retained
-    /// so the neck anchor stays legible in one place.
+    /// so the neck anchor stays legible in one place. The 0.884
+    /// fraction lives HERE as `pourAnchorUnit` (not in BatchOne):
+    /// the engine regression compiles PourLayout without
+    /// BatchOneAssets (UIKit), so PourLayout must not reference it.
     static let bottleVisibleGlassFraction: CGFloat = 0.702
     static let bottleBaseUnit: CGFloat = 0.182
+    /// Lip-anchor fraction of the bottle art height, from the bottom:
+    /// the top of the cork, image y178 of 1536 → 1 − 178/1536 =
+    /// 0.884. `BatchOne.pourMouthUnit` is (0.5, this) — one source
+    /// of truth, defined here where the engine test can see it.
+    static let pourAnchorUnit: CGFloat = 0.884
     static let bottleWidthFraction: CGFloat = 0.723
 
     /// The bottle's long axis in scene coords (mouth → base):
@@ -213,8 +221,8 @@ struct PourLayout {
     /// instead.
     var closedEndCenter: CGPoint {
         let axis = CGVector(dx: sin(Self.tiltAngle), dy: -cos(Self.tiltAngle))
-        return CGPoint(x: nozzleCenter.x + axis.dx * BatchOne.pourMouthUnit.y * Self.tiltedSize * scale,
-                       y: nozzleCenter.y + axis.dy * BatchOne.pourMouthUnit.y * Self.tiltedSize * scale)
+        return CGPoint(x: nozzleCenter.x + axis.dx * Self.pourAnchorUnit * Self.tiltedSize * scale,
+                       y: nozzleCenter.y + axis.dy * Self.pourAnchorUnit * Self.tiltedSize * scale)
     }
 
     /// Target label center, above the card.
