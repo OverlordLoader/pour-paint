@@ -65,6 +65,7 @@ func utcDate(_ string: String) -> Date {
         }
         mark("level loop")
         for index in 0..<50 {
+            mark("level \(index)")
             let e = engine(index)
             let level = e.level
             precondition(level.target.count <= canvasCapacity)
