@@ -1,4 +1,3 @@
-import CoreImage
 import SpriteKit
 import SwiftUI
 import UIKit
@@ -8,78 +7,188 @@ import UIKit
 /// glass beaker, corked supply tubes, and the pour moment (tilted tube,
 /// stream, splash).
 ///
-/// The batch ships six hues, but the game palette has ten colors. A direct
-/// file-per-color map would collide: Sky, Blueberry, and Lagoon would all
-/// show the same blue band, and Mint would read as green. So the BAND,
-/// STREAM, SPLASH, and TILTED TUBE are hue-rotated from the nearest base
-/// hue to each game color's exact hue (CIHueAdjust, cached per color id):
-/// the white gloss highlights have no saturation, so they stay white, and
-/// every game color stays distinct. The SUPPLY TUBES are NOT rotated — the
-/// rotation would recolor their tan corks — so they use the six named files
-/// directly, and a number badge (the color id + 1, the same number the
-/// bands carry) tells the colliding blues apart.
+/// The batch ships six hues, but the game palette has ten colors, so
+/// the band pills and supply bottles are RE-GRADED per game color in
+/// HSV space (Dec 11 material code lane). The previous mechanism —
+/// CIHueAdjust rotated by a hardcoded base-hue table shared by both
+/// art sets — was wrong twice over: `supply-tube-blue`'s real modal
+/// hue is ≈231°, not the table's 195° (that was `band-glossy-blue`),
+/// so Mint/Sky/Grape rendered as three indistinguishable blues
+/// (222°/240°/243°, Mint's bottle 44° from its paint, r3 reviews);
+/// and CIHueAdjust does not rotate HSV hue 1:1 for saturated pixels,
+/// so even a correct table would land off-target.
 ///
-/// All accessors return nil when an asset is missing, so callers can fall
-/// back to the procedural rendering instead of crashing.
+/// Now each art file's base is DERIVED from its own pixels at runtime
+/// (modal hue + median S/V of saturated body pixels), and every
+/// saturated pixel is remapped: hue to the palette hue plus half its
+/// offset from the file's modal hue (modeling preserved, modal lands
+/// exactly on the pigment), saturation/value scaled so the file's
+/// median body reads as the palette body. A re-rendered bottle or
+/// pill therefore re-derives its own base — no table to go stale.
+/// Dark far-hue pixels (the band art's baked crimson ink line,
+/// RGB≈(101,1,33) at Mix Lab scale) snap to the pigment hue at their
+/// own S/V: a dark pigment outline, not a maroon halo. Near-neutral
+/// pixels (gloss, glass) and the supply cork (masked region) keep
+/// their original color.
+///
+/// All accessors return nil when an asset is missing, so callers can
+/// fall back to the procedural rendering instead of crashing.
 enum BatchOne {
-    // MARK: - Hue mapping
+    // MARK: - Pigment re-grade (derived base, per art file)
 
-    /// Measured median hue (degrees) of each delivered band file.
-    private static let baseHues: [String: CGFloat] = [
-        "pink": 324, "blue": 195, "yellow": 53,
-        "red": 357, "green": 109, "purple": 281,
-    ]
-
-    /// Nearest base hue file for each game color id (0-9), chosen by hue
-    /// distance from the palette color. Blueberry (238) is equidistant
-    /// from blue (195) and purple (281); it takes blue, the brighter base.
+    /// Nearest base hue file for each game color id (0-9), chosen by
+    /// hue distance from the palette color. Blueberry (238) is
+    /// equidistant from blue and purple; it takes blue, the brighter
+    /// base. Only the FILE choice is tabled — its base hue/S/V are
+    /// measured from the file itself (see `derivedStats`).
     private static let bandBase: [String] = [
         "red", "yellow", "yellow", "green", "blue",
         "blue", "blue", "purple", "pink", "blue",
     ]
 
-    /// Hue (degrees) of a palette color, from its hex.
-    private static func gameHue(for colorId: Int) -> CGFloat {
-        let color = Palette.color(id: colorId)
-        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-        UIColor(hex: color.hex).getHue(&hue, saturation: &saturation,
-                                       brightness: &brightness, alpha: &alpha)
-        return hue * 360
+    /// Measured body statistics of one art file: modal hue (degrees,
+    /// 1° bins smoothed ±2°) and median saturation/value over
+    /// saturated opaque pixels (S>0.5, V>0.25, alpha>200).
+    struct ArtStats {
+        let modalHue: Double
+        let medianS: Double
+        let medianV: Double
     }
 
-    /// Shortest signed hue delta in degrees, in [-180, 180].
-    private static func delta(from base: CGFloat, to target: CGFloat) -> CGFloat {
-        var d = target - base
-        while d > 180 { d -= 360 }
-        while d < -180 { d += 360 }
-        return d
-    }
-
-    /// Hue-rotation (radians) that turns a base-hue image into a game color.
-    private static func rotation(for colorId: Int, base: String) -> CGFloat {
-        let baseHue = baseHues[base] ?? 0
-        return delta(from: baseHue, to: gameHue(for: colorId)) * .pi / 180
-    }
-
-    // MARK: - Hue rotation (cached)
-
-    private static let context = CIContext(options: [.workingColorSpace: CGColorSpaceCreateDeviceRGB()])
-
+    private static var statsCache: [String: ArtStats] = [:]
     private static var imageCache: [String: CGImage] = [:]
 
-    /// Hue-rotated CGImage of a catalog image, or nil when it is missing.
-    private static func rotatedCGImage(named name: String, angle: CGFloat) -> CGImage? {
-        let key = "\(name):\(Int(angle * 1000))"
+    /// Draw an asset into an sRGB premultiplied pixel buffer at most
+    /// `maxWidth` wide. Returns (pixels, width, height).
+    private static func pixelBuffer(named name: String, maxWidth: Int)
+        -> (pixels: [UInt8], width: Int, height: Int)? {
+        guard let uiImage = UIImage(named: name), let cg = uiImage.cgImage
+        else { return nil }
+        let scale = min(1, Double(maxWidth) / Double(cg.width))
+        let width = max(1, Int((Double(cg.width) * scale).rounded()))
+        let height = max(1, Int((Double(cg.height) * scale).rounded()))
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let ok = pixels.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(
+                data: buf.baseAddress, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            ctx.interpolationQuality = .high
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return ok ? (pixels, width, height) : nil
+    }
+
+    /// Un-premultiplied HSV of one buffer pixel, or nil when the
+    /// pixel is (near-)transparent.
+    private static func pixelHSV(_ pixels: [UInt8], _ i: Int)
+        -> (hsv: PaintMaterial.HSV, alpha: Double)? {
+        let a = Double(pixels[i + 3])
+        guard a > 200 else { return nil }
+        let un = { (c: UInt8) in min(1, Double(c) / a) }
+        return (PaintMaterial.rgbToHSV(r: un(pixels[i]), g: un(pixels[i + 1]),
+                                       b: un(pixels[i + 2])), a / 255)
+    }
+
+    /// Derive an art file's base statistics from its own pixels.
+    /// `excludeTopFraction` skips the cork region of supply art.
+    /// Cached per (file, exclusion); a new render of the file is
+    /// measured fresh on next launch.
+    static func derivedStats(named name: String, excludeTopFraction: Double = 0,
+                             maxWidth: Int = 256) -> ArtStats? {
+        let key = "stats:\(name):\(excludeTopFraction)"
+        if let cached = statsCache[key] { return cached }
+        guard let (pixels, width, height) = pixelBuffer(named: name, maxWidth: maxWidth)
+        else { return nil }
+        let y0 = Int(Double(height) * excludeTopFraction)
+        var hueBins = [Int](repeating: 0, count: 360)
+        var sats: [Double] = []
+        var vals: [Double] = []
+        for y in y0..<height {
+            for x in 0..<width {
+                guard let (hsv, _) = pixelHSV(pixels, (y * width + x) * 4),
+                      hsv.s > 0.5, hsv.v > 0.25 else { continue }
+                hueBins[Int(hsv.h) % 360] += 1
+                sats.append(hsv.s)
+                vals.append(hsv.v)
+            }
+        }
+        guard !sats.isEmpty else { return nil }
+        // Modal hue: the 1° bin with the most mass in a ±2° window.
+        var modal = 0, best = -1
+        for bin in 0..<360 {
+            var mass = 0
+            for d in -2...2 { mass += hueBins[(bin + d + 360) % 360] }
+            if mass > best { best = mass; modal = bin }
+        }
+        sats.sort(); vals.sort()
+        let stats = ArtStats(modalHue: Double(modal),
+                             medianS: sats[sats.count / 2],
+                             medianV: vals[vals.count / 2])
+        statsCache[key] = stats
+        return stats
+    }
+
+    /// Re-grade an art file to a game color. `preserveTopFraction`
+    /// keeps the top of the image pixel-identical (the supply cork:
+    /// image y<503 of 1536). Cached per (file, color, preserve).
+    private static func regradedCGImage(named name: String, colorId: Int,
+                                        preserveTopFraction: Double = 0,
+                                        maxWidth: Int = 256) -> CGImage? {
+        let key = "regrade:\(name):\(colorId):\(preserveTopFraction)"
         if let cached = imageCache[key] { return cached }
-        guard let uiImage = UIImage(named: name),
-              let input = CIImage(image: uiImage) else { return nil }
-        let filter = CIFilter(name: "CIHueAdjust")
-        filter?.setValue(input, forKey: kCIInputImageKey)
-        filter?.setValue(angle, forKey: kCIInputAngleKey)
-        guard let output = filter?.outputImage else { return nil }
-        let cropped = output.cropped(to: input.extent)
-        guard let cg = context.createCGImage(cropped, from: cropped.extent) else { return nil }
-        imageCache[key] = cg
+        guard let stats = derivedStats(
+                named: name,
+                excludeTopFraction: preserveTopFraction > 0 ? 0.35 : 0,
+                maxWidth: maxWidth),
+              var (pixels, width, height) = pixelBuffer(named: name, maxWidth: maxWidth)
+        else { return nil }
+        let target = PaintMaterial.hsv(ofHex: Palette.color(id: colorId).hex)
+        let sScale = min(1.15, max(0.75, target.s / max(stats.medianS, 0.01)))
+        let vScale = min(1.20, max(0.75, target.v / max(stats.medianV, 0.01)))
+        let preserveRows = Int(Double(height) * preserveTopFraction)
+        for y in preserveRows..<height {
+            for x in 0..<width {
+                let i = (y * width + x) * 4
+                guard let (hsv, alpha) = pixelHSV(pixels, i), hsv.s >= 0.18
+                else { continue }
+                var offset = PaintMaterial.hueDelta(from: stats.modalHue, to: hsv.h)
+                if abs(offset) > 40 {
+                    // Far-hue pixel: dark saturated ones are the baked
+                    // ink line / foreign reflections — snap them to
+                    // the pigment (dark outline, no crimson halo).
+                    // Brighter far-hue pixels are cork/label material
+                    // outside the mask; leave them alone.
+                    guard hsv.v < 0.65, hsv.s > 0.5 else { continue }
+                    offset = 0
+                } else {
+                    offset *= 0.5
+                }
+                var h = target.h + offset
+                h = h.truncatingRemainder(dividingBy: 360)
+                if h < 0 { h += 360 }
+                let out = PaintMaterial.rgb(from: PaintMaterial.HSV(
+                    h: h,
+                    s: min(1, hsv.s * sScale),
+                    v: min(1, hsv.v * vScale)))
+                pixels[i] = UInt8((out.r * alpha * 255).rounded())
+                pixels[i + 1] = UInt8((out.g * alpha * 255).rounded())
+                pixels[i + 2] = UInt8((out.b * alpha * 255).rounded())
+            }
+        }
+        let cg = pixels.withUnsafeMutableBytes { buf -> CGImage? in
+            guard let ctx = CGContext(
+                data: buf.baseAddress, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return nil }
+            return ctx.makeImage()
+        }
+        if let cg { imageCache[key] = cg }
         return cg
     }
 
@@ -92,107 +201,80 @@ enum BatchOne {
         return cg
     }
 
-    // MARK: - Bands (hue-rotated per game color)
+    // MARK: - Bands (target pills, re-graded per game color)
 
-    /// Glossy band image for a game color id, hue-rotated to its exact hue.
+    /// Glossy band image for a game color id, re-graded so its modal
+    /// hue and median body read as the palette pigment (pill↔band
+    /// ΔE76 ≤ 5 gate, r3 reviews).
     static func bandImage(for colorId: Int) -> UIImage? {
         let base = bandBase[colorId % bandBase.count]
-        let angle = rotation(for: colorId, base: base)
-        guard let cg = rotatedCGImage(named: "band-glossy-\(base)", angle: angle) else { return nil }
+        guard let cg = regradedCGImage(named: "band-glossy-\(base)",
+                                       colorId: colorId, maxWidth: 512)
+        else { return nil }
         return UIImage(cgImage: cg)
     }
 
     static func bandTexture(for colorId: Int) -> SKTexture? {
         let base = bandBase[colorId % bandBase.count]
-        let angle = rotation(for: colorId, base: base)
-        guard let cg = rotatedCGImage(named: "band-glossy-\(base)", angle: angle) else { return nil }
+        guard let cg = regradedCGImage(named: "band-glossy-\(base)",
+                                       colorId: colorId, maxWidth: 512)
+        else { return nil }
         return SKTexture(cgImage: cg)
     }
 
-    // MARK: - Supply tubes (hue-rotated with the cork masked tan)
+    // MARK: - Supply tubes (re-graded, cork preserved)
 
     /// Supply-tube file for a game color id. Colliding colors share a
-    /// file as the BASE — the texture below rotates it to the exact
-    /// game hue, so Mint/Sky/Blueberry/Lagoon no longer look
-    /// identical in normal play.
+    /// file as the BASE — the texture below re-grades it to the exact
+    /// game pigment, so Mint/Sky/Blueberry/Lagoon read as four
+    /// different bottles (the Dec 10 hue rotation left them three
+    /// near-identical blues; see the header note).
     static func supplyImageName(for colorId: Int) -> String {
         "supply-tube-\(bandBase[colorId % bandBase.count])"
     }
 
-    /// Hue-rotated supply-tube texture with the cork masked back to
-    /// the original: the cork spans image y178–503 of the 1024×1536
-    /// art (y down), i.e. unit y 0.672–0.884 from the bottom, so a
-    /// plain rotation would recolor the tan cork (a blue bottle's
-    /// cork turns green for Mint). The pigment below the cork rotates
-    /// to the exact game hue; the white gloss highlights have no
-    /// saturation, so they stay white. Cached per (file, angle).
-    static func supplyTexture(for colorId: Int) -> SKTexture? {
+    /// Re-graded supply bottle image (cork region preserved).
+    static func supplyImage(for colorId: Int) -> UIImage? {
         let base = bandBase[colorId % bandBase.count]
-        let angle = rotation(for: colorId, base: base)
-        guard let cg = maskedRotatedCGImage(named: "supply-tube-\(base)", angle: angle) else { return nil }
+        guard let cg = regradedCGImage(
+                named: "supply-tube-\(base)", colorId: colorId,
+                preserveTopFraction: 503.0 / 1536.0, maxWidth: 256)
+        else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    /// Re-graded supply-tube texture. The cork spans image y178–503
+    /// of the 1024×1536 art; that region is preserved pixel-identical
+    /// so the tan cork never takes the pigment. Rendered at 256 wide
+    /// (display size is ~80pt) — the re-grade is per-pixel CPU work
+    /// and the modal hue is identical at this size (verified in the
+    /// evidence sampler).
+    static func supplyTexture(for colorId: Int) -> SKTexture? {
+        guard let image = supplyImage(for: colorId),
+              let cg = image.cgImage else { return nil }
         return SKTexture(cgImage: cg)
     }
 
-    /// Hue-rotated CGImage with the cork region composited from the
-    /// ORIGINAL image over the rotated one (CIBlendWithMask: the
-    /// foreground shows where the mask is white). The mask is white
-    /// above the cork's bottom edge — image y503, i.e. CI y =
-    /// 0.6725 × extent.height from the bottom (the art is 1536 tall;
-    /// the fraction keeps it right if the asset is re-rendered at
-    /// another height) — and black below. The mask is a full-extent
-    /// opaque image (white rect composited over black), so the blend
-    /// reads the same whether it samples luminance or alpha.
-    private static func maskedRotatedCGImage(named name: String, angle: CGFloat) -> CGImage? {
-        let key = "masked:\(name):\(Int(angle * 1000))"
-        if let cached = imageCache[key] { return cached }
-        guard let uiImage = UIImage(named: name),
-              let input = CIImage(image: uiImage) else { return nil }
-        let filter = CIFilter(name: "CIHueAdjust")
-        filter?.setValue(input, forKey: kCIInputImageKey)
-        filter?.setValue(angle, forKey: kCIInputAngleKey)
-        guard let rotated = filter?.outputImage?.cropped(to: input.extent) else { return nil }
-        let corkBottomY = input.extent.height * (1 - 503.0 / 1536.0)
-        let black = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1))
-            .cropped(to: input.extent)
-        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1))
-            .cropped(to: CGRect(x: input.extent.minX, y: corkBottomY,
-                                width: input.extent.width,
-                                height: input.extent.maxY - corkBottomY))
-        let mask = white.composited(over: black)
-        let blend = CIFilter(name: "CIBlendWithMask")
-        blend?.setValue(rotated, forKey: kCIInputBackgroundImageKey)
-        blend?.setValue(input, forKey: kCIInputImageKey)
-        blend?.setValue(mask, forKey: kCIInputMaskImageKey)
-        guard let output = blend?.outputImage else { return nil }
-        let cropped = output.cropped(to: input.extent)
-        guard let cg = context.createCGImage(cropped, from: cropped.extent) else { return nil }
-        imageCache[key] = cg
-        return cg
-    }
-
-    // MARK: - Pour moment (blue-based images, rotated to the game color)
-
-    /// Hue-rotation (radians) that turns a blue-based effect image
-    /// (tilted tube, stream, splash) into a game color.
-    private static func effectRotation(for colorId: Int) -> CGFloat {
-        delta(from: baseHues["blue"] ?? 195, to: gameHue(for: colorId)) * .pi / 180
-    }
+    // MARK: - Pour moment (blue-based images, re-graded per game color)
+    // Not wired into the scene (the pouring bottle is the supply
+    // texture; the stream/splash are procedural) — kept correct so a
+    // future wiring lane inherits derived bases, not the old table.
 
     static func tiltedTubeTexture(for colorId: Int) -> SKTexture? {
-        guard let cg = rotatedCGImage(named: "tube-tilted-pouring",
-                                      angle: effectRotation(for: colorId)) else { return nil }
+        guard let cg = regradedCGImage(named: "tube-tilted-pouring",
+                                       colorId: colorId) else { return nil }
         return SKTexture(cgImage: cg)
     }
 
     static func streamTexture(for colorId: Int) -> SKTexture? {
-        guard let cg = rotatedCGImage(named: "pour-stream-blue",
-                                      angle: effectRotation(for: colorId)) else { return nil }
+        guard let cg = regradedCGImage(named: "pour-stream-blue",
+                                       colorId: colorId) else { return nil }
         return SKTexture(cgImage: cg)
     }
 
     static func splashTexture(for colorId: Int) -> SKTexture? {
-        guard let cg = rotatedCGImage(named: "splash-bubbles",
-                                      angle: effectRotation(for: colorId)) else { return nil }
+        guard let cg = regradedCGImage(named: "splash-bubbles",
+                                       colorId: colorId) else { return nil }
         return SKTexture(cgImage: cg)
     }
 
