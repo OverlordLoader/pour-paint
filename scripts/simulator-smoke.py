@@ -384,6 +384,15 @@ def main():
         time.sleep(10)
         if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
             raise RuntimeError("Game exited before pour screenshot")
+        # r4: poll the frozen-pour state before capturing — on a
+        # loaded runner the scene had not drawn after the fixed
+        # 10s (grey SpriteKit frame, canvas empty, run
+        # 48881519050) and the capture raced the state it claims.
+        wait_for_smoke_state(
+            container, "pour.png", ["--smoke-pour"],
+            {"displayedBands": 2, "displayedPours": 2,
+             "matchedPrefix": 2, "frozen": True, "won": False},
+            timeout=60)
         capture_settled(device_id, OUTPUT / "pour.png")
         # State assertion: 2 settled bands + 3rd incoming frozen
         # pre-commit, 2 chips/pours displayed, 2 matched.
@@ -486,12 +495,14 @@ def main():
             time.sleep(wait)
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError(f"Game exited before {name} screenshot")
-            # r4: result captures poll the semantic state instead
-            # of trusting the fixed wait — result-modal-50 must
-            # not fire until the modal is actually presented.
-            if name in ("result-50", "result-modal-50"):
+            # r4: state-asserted captures poll the semantic
+            # state instead of trusting the fixed wait —
+            # result-modal-50 must not fire until the modal is
+            # actually presented, and a loaded runner can lag
+            # the settled/reference states the same way.
+            if name in v2_expected:
                 wait_for_smoke_state(container, filename, args,
-                                     v2_expected[name])
+                                     v2_expected[name], timeout=60)
             capture_settled(device_id, OUTPUT / filename, attempts=3)
             entry = {"screen": name, "launch": launch,
                      "screenshot": filename, "process_alive": True}
