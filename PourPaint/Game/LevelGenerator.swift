@@ -167,7 +167,8 @@ enum PaintLevelGenerator {
     /// 44pt touch floor (PourLayout.rackGrid) — so the team
     /// decision is to keep the cap and NAME the limit: at
     /// 6 bands the rack is still the answer key by
-    /// construction. Decoys never enter the certified
+    /// construction — including 1/3 of Daily Paintings
+    /// (pseudoIndex 20-49, 6 bands from 40; r8 Claude N-6). Decoys never enter the certified
     /// solution, so solvability is untouched.
     static func addDecoys(supply: [Int], target: [Int], index: Int,
                           rng: inout SeededRNG) -> [Int] {

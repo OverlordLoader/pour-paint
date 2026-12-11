@@ -1176,7 +1176,8 @@ func utcDate(_ string: String) -> Date {
                           hueStops: [(Double, Double)],
                           dark: Double = 1.0, mirror: Bool = false,
                           clampValue: Bool = true, celSteps: Bool = false,
-                          stepHue: Bool = false)
+                          stepHue: Bool = false, sineHue: Bool = false,
+                          tStrobe: Bool = false)
             -> PaintMaterial.StreamStats {
             PaintMaterial.streamStats(body: body, otherHues: otherHues) { u, t in
                 var uu = mirror ? 1 - u : u
@@ -1207,6 +1208,12 @@ func utcDate(_ string: String) -> Date {
                 // Step hue: one hard jump at u=1/3 (r7 Claude —
                 // passed 9/10 pre-r4; smoothness gate must bite).
                 if stepHue { offset = uu < 1.0 / 3.0 ? -3.0 : 8.5 }
+                // Sine detour (r8 N-2): smooth ±6° wiggle that
+                // keeps third-medians — monotonicity must bite.
+                if sineHue { offset += 6 * sin(3 * Double.pi * uu) }
+                // Along-flow strobe (r8 N-3): ±4° hue banding
+                // along t — along-flow RMS must bite.
+                if tStrobe { offset += 4 * sin(20 * Double.pi * t) }
                 var h: Double = body.h
                     + PaintMaterial.hueDriftDirection(bodyHue: body.h) * offset
                 h = h.truncatingRemainder(dividingBy: 360)
@@ -1323,6 +1330,16 @@ func utcDate(_ string: String) -> Date {
                              stops: conceptStops, hueStops: conceptHue,
                              celSteps: true)),
                 "\(color.name) cel-3-step profile fails stream gates")
+            precondition(!PaintMaterial.streamGatePasses(
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops, hueStops: conceptHue,
+                             sineHue: true)),
+                "\(color.name) sine-hue profile fails stream gates")
+            precondition(!PaintMaterial.streamGatePasses(
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops, hueStops: conceptHue,
+                             tStrobe: true)),
+                "\(color.name) t-strobe profile fails stream gates")
             // Unclamped value (r4 D-2): concept shape with hard
             // V=100 clipping. For bodies with no headroom
             // (V≥0.93) the left half is a flat plateau — clipped
@@ -1336,7 +1353,7 @@ func utcDate(_ string: String) -> Date {
                     "\(color.name) unclamped profile fails stream gates")
             }
         }
-        print("PASS: stream gates pass concept fixture, fail hose/flat/dark/rainbow/inside-out/reversed-hue/step-hue/cel/unclamped (all pigments)")
+        print("PASS: stream gates pass concept fixture, fail hose/flat/dark/rainbow/inside-out/reversed-hue/step-hue/cel/sine-hue/t-strobe (all pigments), unclamped (V>=0.93 bodies)")
 
         // Stream texture slices (r4 Codex P2): segment i's slice is
         // its own [tail,head] sub-interval, increasing downstream,

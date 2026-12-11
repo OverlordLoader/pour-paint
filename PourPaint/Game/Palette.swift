@@ -530,17 +530,28 @@ enum PaintMaterial {
         /// profile (hue deg, S points, V points combined) —
         /// the smoothness gate (r4): step/cel profiles spike.
         var secondDifferenceRMS: Double
+        /// Max drawdown (deg) of the away-signed hue-offset
+        /// profile from its running maximum — monotonicity
+        /// gate (r8 Claude N-2): third-medians alone passed a
+        /// ±6° sinusoidal detour 10/10.
+        var hueDrawdown: Double
+        /// RMS second difference along t (flow) of the 42-bin
+        /// median profile — along-flow smoothness (r8 N-3):
+        /// the u-axis gate cannot see banding along the stream.
+        var alongFlowRMS: Double
     }
 
     /// Stats from explicit samples (u in streamHSV coordinates:
     /// 0 = concept-left). The scene check feeds rendered texture
     /// pixels through here after the orientation flip.
     static func streamStats(body: HSV, otherHues: [Double] = [],
-                            samples: [(u: Double, hsv: HSV)]) -> StreamStats {
+                            samples: [(u: Double, t: Double, hsv: HSV)]) -> StreamStats {
         var sats: [Double] = [], vals: [Double] = [], hues: [Double] = []
         var leftVals: [Double] = [], rightVals: [Double] = []
         var leftHueOffsets: [Double] = [], rightHueOffsets: [Double] = []
         var bins: [[(hue: Double, sat: Double, val: Double)]] =
+            Array(repeating: [], count: 42)
+        var tBins: [[(hue: Double, sat: Double, val: Double)]] =
             Array(repeating: [], count: 42)
         var counts: [Int: Int] = [:]
         var pale = 0, leftPale = 0, rightPale = 0
@@ -556,6 +567,9 @@ enum PaintMaterial {
             let bin = min(41, max(0, Int(sample.u * 42)))
             bins[bin].append((hue: offset, sat: hsv.s * 100,
                               val: hsv.v * 100))
+            let tBin = min(41, max(0, Int(sample.t * 42)))
+            tBins[tBin].append((hue: offset, sat: hsv.s * 100,
+                                val: hsv.v * 100))
             let isPale = hsv.s < 0.60 && hsv.v > 0.90
             if isPale { pale += 1 }
             if sample.u < 0.5 {
@@ -592,17 +606,18 @@ enum PaintMaterial {
         // second differences. Empty bins (sparse sample sets)
         // make the profile unjudgeable — report a failing RMS
         // rather than letting gaps hide a step.
-        var profile: [(hue: Double, sat: Double, val: Double)] = []
-        var binsComplete = true
-        for bin in bins {
-            if bin.isEmpty { binsComplete = false; break }
-            profile.append((
-                hue: pct(bin.map { $0.hue }.sorted(), 0.5),
-                sat: pct(bin.map { $0.sat }.sorted(), 0.5),
-                val: pct(bin.map { $0.val }.sorted(), 0.5)))
-        }
-        var secondDifferenceRMS = 999.0
-        if binsComplete, profile.count >= 3 {
+        func profileRMS(
+            _ bins: [[(hue: Double, sat: Double, val: Double)]]
+        ) -> (rms: Double, profile: [(hue: Double, sat: Double, val: Double)]) {
+            var profile: [(hue: Double, sat: Double, val: Double)] = []
+            for bin in bins {
+                if bin.isEmpty { return (999, []) }
+                profile.append((
+                    hue: pct(bin.map { $0.hue }.sorted(), 0.5),
+                    sat: pct(bin.map { $0.sat }.sorted(), 0.5),
+                    val: pct(bin.map { $0.val }.sorted(), 0.5)))
+            }
+            guard profile.count >= 3 else { return (999, profile) }
             var energy = 0.0
             for i in 1..<(profile.count - 1) {
                 let dh = profile[i + 1].hue - 2 * profile[i].hue
@@ -613,8 +628,21 @@ enum PaintMaterial {
                     + profile[i - 1].val
                 energy += dh * dh + ds * ds + dv * dv
             }
-            secondDifferenceRMS = sqrt(
-                energy / Double(profile.count - 2))
+            return (sqrt(energy / Double(profile.count - 2)), profile)
+        }
+        let (secondDifferenceRMS, uProfile) = profileRMS(bins)
+        let (alongFlowRMS, _) = profileRMS(tBins)
+        // Hue monotonicity: away-signed profile must not fall
+        // back more than the gate allows from its running max.
+        let direction = hueDriftDirection(bodyHue: body.h)
+        var runningMax = -Double.infinity, hueDrawdown = 999.0
+        if !uProfile.isEmpty {
+            hueDrawdown = 0
+            for point in uProfile {
+                let signed = direction * point.hue
+                runningMax = max(runningMax, signed)
+                hueDrawdown = max(hueDrawdown, runningMax - signed)
+            }
         }
         return StreamStats(
             sRange: pct(sats, 0.95) - pct(sats, 0.05),
@@ -637,19 +665,22 @@ enum PaintMaterial {
             leftClippedShare: Double(leftClipped)
                 / Double(max(leftCount, 1)),
             leftValueStdDev: leftStdDev,
-            secondDifferenceRMS: secondDifferenceRMS)
+            secondDifferenceRMS: secondDifferenceRMS,
+            hueDrawdown: hueDrawdown,
+            alongFlowRMS: alongFlowRMS)
     }
 
     /// Stats sampled on the 42×120 shaft grid (the concept
     /// transect's column count).
     static func streamStats(body: HSV, otherHues: [Double] = [],
                             sample: (Double, Double) -> HSV) -> StreamStats {
-        var samples: [(u: Double, hsv: HSV)] = []
+        var samples: [(u: Double, t: Double, hsv: HSV)] = []
         samples.reserveCapacity(42 * 120)
         for row in 0..<120 {
             for col in 0..<42 {
                 let u = (Double(col) + 0.5) / 42
-                samples.append((u: u, hsv: sample(u, (Double(row) + 0.5) / 120)))
+                let t = (Double(row) + 0.5) / 120
+                samples.append((u: u, t: t, hsv: sample(u, t)))
             }
         }
         return streamStats(body: body, otherHues: otherHues, samples: samples)
@@ -670,5 +701,13 @@ enum PaintMaterial {
             && stats.leftClippedShare <= 0.25
             && stats.leftValueStdDev >= 0.75
             && stats.secondDifferenceRMS <= 2.0
+            && stats.hueDrawdown <= 2.0
+            && stats.alongFlowRMS <= 2.0
     }
+    // Value budget (r8 Claude N-1): leftValueStdDev is the
+    // tightest gate — global value x0.97-x1.03 passes 10/10,
+    // x1.04 fails 5/10 on lstd alone (brightening pushes the
+    // left half into soft-clamp compression, flattening the
+    // variance it measures). Brighten within that budget or
+    // re-derive the gate; do not treat it as a mystery failure.
 }

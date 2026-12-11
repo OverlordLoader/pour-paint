@@ -1849,7 +1849,7 @@ final class PaintScene: SKScene {
                 guard streamDrawn else {
                     throw Failure(message: "Stream pixel read failed for \(color.name)")
                 }
-                var streamSamples: [(u: Double, hsv: PaintMaterial.HSV)] = []
+                var streamSamples: [(u: Double, t: Double, hsv: PaintMaterial.HSV)] = []
                 streamSamples.reserveCapacity(sw * sh)
                 for y in 0..<sh {
                     for x in 0..<sw {
@@ -1859,6 +1859,7 @@ final class PaintScene: SKScene {
                         let un = { (c: UInt8) in min(1, Double(c) / a) }
                         streamSamples.append((
                             u: 1 - (Double(x) + 0.5) / Double(sw),
+                            t: (Double(y) + 0.5) / Double(sh),
                             hsv: PaintMaterial.rgbToHSV(
                                 r: un(streamPixels[i]),
                                 g: un(streamPixels[i + 1]),
@@ -1882,7 +1883,9 @@ final class PaintScene: SKScene {
                           + "signedGrad \(shaft.signedHueGradient), "
                           + "leftClipped \(shaft.leftClippedShare), "
                           + "leftStdDev \(shaft.leftValueStdDev), "
-                          + "smoothRMS \(shaft.secondDifferenceRMS))")
+                          + "smoothRMS \(shaft.secondDifferenceRMS), "
+                          + "hueDrawdown \(shaft.hueDrawdown), "
+                          + "alongRMS \(shaft.alongFlowRMS))")
             }
             // Ink halo: no saturated pill pixel more than 25° from
             // its pigment hue (the baked crimson line, snapped by

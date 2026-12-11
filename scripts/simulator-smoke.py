@@ -41,16 +41,16 @@ def capture(device_id, path):
 
 
 def unique_colours(path):
-    """Distinct RGB colours in a PNG, or None if PIL is absent.
-
-    PIL is available on the CI runner image used for this lane;
-    the size-threshold fallback in capture_settled covers
-    environments without it.
-    """
+    """Distinct RGB colours in a PNG. Pillow is REQUIRED
+    (r8 Codex P2): silently returning None dropped the colour
+    check and left size alone, so a >100 KB near-blank frame
+    could pass. Missing Pillow fails CI loudly instead."""
     try:
         from PIL import Image
-    except ImportError:
-        return None
+    except ImportError as error:
+        raise RuntimeError(
+            "Pillow is required for blank-capture colour checks"
+        ) from error
     with Image.open(path) as image:
         colours = image.convert("RGB").getcolors(maxcolors=1 << 24)
     return len(colours) if colours is not None else 1 << 24
@@ -70,14 +70,19 @@ def capture_settled(device_id, path, wait=5, attempts=2):
     100 KB — BOTH checks, supplementing not replacing: r3's
     PIL path replaced the size check with <=1 colour, so a
     20 KB two-colour near-blank frame passed. Real renders
-    are 195k+ colours and 200 KB+ (win.png, the smallest).
+    are 200 KB+; non-modal renders are 195k+ colours, but
+    modal captures collapse to ~7.6-8k colours (win.png
+    7,632, result-modal 8,082 — r8 Claude N-4), so the true
+    margin over the 1000 floor is ~7.6x and the semantic
+    state polling is load-bearing for modal screens.
     """
     for attempt in range(attempts):
         capture(device_id, path)
         colours = unique_colours(path)
         size = path.stat().st_size
-        blank = size < 100_000 or (colours is not None and colours <= 1000)
+        blank = size < 100_000 or colours <= 1000
         detail = f"{colours} unique colour(s), {size} bytes"
+        print(f"capture {path.name}: {detail}")
         if not blank:
             return
         if attempt == attempts - 1:
