@@ -16,9 +16,9 @@ private func surfaceColor(body: Color) -> Color {
 /// not a lookalike gradient; the old cylinderGradient + shared
 /// gloss stripe reproduced the main stage's flat-body defect.
 private struct MaterialFill: View {
-    let body: Color
+    let pigment: Color
     var body: some View {
-        Image(uiImage: NodeTextures.liquidMaterialImage(body: UIColor(body)))
+        Image(uiImage: NodeTextures.liquidMaterialImage(body: UIColor(pigment)))
             .resizable()
     }
 }
@@ -562,7 +562,7 @@ struct BlendLabView: View {
                         // PaintMaterial field (Dec 11): the same
                         // pixels as the main stage's bands.
                         let ramp = rampForID(run.colorID)
-                        MaterialFill(body: ramp.body)
+                        MaterialFill(pigment: ramp.body)
                             .frame(height: unitHeight * CGFloat(run.units))
                     }
                     if filledH < height {
@@ -760,7 +760,7 @@ struct BlendLabView: View {
                     // settled runs (Dec 10 color lane parity).
                     if let blended {
                         let ramp = pigmentRamp(for: blended.colorID)
-                        MaterialFill(body: ramp.body)
+                        MaterialFill(pigment: ramp.body)
                             .frame(height: unitH * CGFloat(blended.units))
                     }
                     // Settled bands: the shared run column (one fill per
@@ -1008,7 +1008,7 @@ struct BlendLabView: View {
                         // S92–97 (r3 Codex). Empty stays dimmed — that
                         // is the disabled state, not the pigment.
                         .background(
-                            MaterialFill(body: tileColor.swiftUIColor)
+                            MaterialFill(pigment: tileColor.swiftUIColor)
                                 .opacity(remaining > 0 ? 1 : 0.25)
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 12))
