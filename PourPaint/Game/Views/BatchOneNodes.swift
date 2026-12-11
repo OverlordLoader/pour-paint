@@ -523,7 +523,7 @@ final class BeakerNode: BoardTubeNode {
         // pushed the matched bar ~1px outside the card plate at
         // peak. Compensating position keeps the centre fixed, and
         // the matched bar/badge insets absorb the residual growth.
-        let centre = CGPoint(x: 0, y: side / 2)
+        let centre = CGPoint(x: 0, y: height / 2)
         let peak: CGFloat = 1.04
         let grow = SKAction.group([
             .scale(to: peak, duration: 0.10),
