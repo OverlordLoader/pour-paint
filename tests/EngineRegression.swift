@@ -219,7 +219,10 @@ func utcDate(_ string: String) -> Date {
                          && Set(fallback.target).count == config.bands
                          && fallback.target.allSatisfy { (0..<config.colors).contains($0) }
                          && PaintLevelGenerator.adjacencyOK(fallback.target)
-                         && Set(fallback.supplyColors) == Set(fallback.target)
+                         && Set(fallback.target).isSubset(of: Set(fallback.supplyColors))
+                         && Set(fallback.supplyColors).count == fallback.supplyColors.count
+                         && fallback.supplyColors.count
+                             == (index >= 10 && config.bands < 6 ? 6 : config.bands)
                          && fallback.par == config.bands
                          && fallback.pourLimit == config.bands + config.slack,
                          "fallback level valid for index \(index)")
