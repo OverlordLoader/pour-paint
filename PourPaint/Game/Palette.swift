@@ -238,8 +238,10 @@ enum Studio {
 /// zero vertical ramp, against the locked concept's S range 47–66,
 /// V range 27–45 and no flat region at all (r3 reviews). This field
 /// lights each band the way the concept does:
-/// - vertical value ramp: bright top (1.18×) falling to a deep
-///   bottom (0.70×), nonlinear so the median stays at the body;
+/// - vertical value ramp: bright top (1.24×) falling to a deep
+///   bottom (0.66×), nonlinear so the median stays at the body
+///   (the first tuning's median sat ΔE 5.5 from the pill for Lime
+///   in the scene check; this center holds pill↔band ΔE ≤ ~3.5);
 /// - horizontal cylinder: lit center-left, dark right rim;
 /// - a gloss column at u≈0.20 plus a top-edge highlight that cut
 ///   saturation locally (that minority of pale pixels is what gives
@@ -333,7 +335,7 @@ enum PaintMaterial {
     /// Band material at (u, v): u 0=left wall … 1=right wall,
     /// v 0=top surface … 1=bottom of the run.
     static func bandHSV(body: HSV, u: Double, v: Double) -> HSV {
-        let verticalValue = 1.18 - 0.48 * pow(v, 1.6)
+        let verticalValue = 1.24 - 0.58 * pow(v, 1.6)
         let cylinder = 0.90 + 0.14 * exp(-pow((u - 0.30) / 0.38, 2))
             - 0.20 * pow(max(0, (u - 0.72) / 0.28), 2)
             - 0.06 * pow(max(0, (0.10 - u) / 0.10), 2)
