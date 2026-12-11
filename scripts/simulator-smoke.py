@@ -66,18 +66,18 @@ def capture_settled(device_id, path, wait=5, attempts=2):
     Retake up to ``attempts`` tries with ``wait`` seconds between
     attempts — and RAISE if the final attempt is still blank
     (r3): a blank capture must fail CI, never ship as evidence.
-    Blank = <=1 unique colour (PIL) or, without PIL, under the
-    100 KB size threshold a real render always clears.
+    Blank (r4, r7 Claude D-5) = <=1000 unique colours OR under
+    100 KB — BOTH checks, supplementing not replacing: r3's
+    PIL path replaced the size check with <=1 colour, so a
+    20 KB two-colour near-blank frame passed. Real renders
+    are 195k+ colours and 200 KB+ (win.png, the smallest).
     """
     for attempt in range(attempts):
         capture(device_id, path)
         colours = unique_colours(path)
-        if colours is not None:
-            blank = colours <= 1
-            detail = f"{colours} unique colour(s)"
-        else:
-            blank = path.stat().st_size < 100_000
-            detail = f"{path.stat().st_size} bytes (no PIL)"
+        size = path.stat().st_size
+        blank = size < 100_000 or (colours is not None and colours <= 1000)
+        detail = f"{colours} unique colour(s), {size} bytes"
         if not blank:
             return
         if attempt == attempts - 1:
@@ -105,6 +105,34 @@ def assert_capture_state(container, name, args, expected):
         if got != want:
             raise RuntimeError(f"{name}: state {key}={got!r}, expected {want!r}: {state}")
     return state
+
+
+def wait_for_smoke_state(container, name, args, expected, timeout=45):
+    """Poll smoke-state.json until it matches ``expected`` (r4).
+
+    The result-modal capture raced the 2.4s win celebration
+    under a fixed 16s wait and shipped confetti with no modal
+    (r7 Codex/Claude P2). Polling the semantic state the app
+    writes when the modal actually presents removes the race;
+    on timeout the last seen state is reported, not hidden.
+    """
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        state_file = container / "Documents/smoke-state.json"
+        if state_file.exists():
+            try:
+                last = json.loads(state_file.read_text())
+            except (ValueError, OSError):
+                last = None
+            if last is not None and all(
+                    arg in last.get("arguments", []) for arg in args) and all(
+                    last.get(key) == want for key, want in expected.items()):
+                return last
+        time.sleep(1)
+    raise RuntimeError(
+        f"{name}: smoke state never reached {expected} "
+        f"within {timeout}s; last={last}")
 
 
 def start_recording(device_id, path):
@@ -385,16 +413,14 @@ def main():
             # Cold start on the loaded Intel runner can exceed 5s (the
             # startup shot waits 8s for the same reason); three retention
             # shots came back as a near-uniform dark frame (~28 KB) because
-            # the app was still launching. Wait 8s, and retake once if the
-            # frame still looks blank (rendered shots are 250+ KB).
+            # the app was still launching. Wait 8s, then capture_settled
+            # (r4: these seven shots used raw capture() with a size
+            # retry that accepted the final frame unchecked — a
+            # permanently blank frame shipped as evidence).
             time.sleep(8)
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError(f"Game exited before {name} screenshot")
-            shot = OUTPUT / filename
-            capture(device_id, shot)
-            if shot.stat().st_size < 100_000:
-                time.sleep(5)
-                capture(device_id, shot)
+            capture_settled(device_id, OUTPUT / filename, attempts=3)
             proof["retention_screens"].append({"screen": name, "launch": launch,
                                                "screenshot": filename, "process_alive": True})
         # V2 pour visuals: Mix Lab fixtures (blend mid-swirl, 8-source
@@ -439,8 +465,10 @@ def main():
             "reference-settled": {"target": [4, 0, 3, 4, 5, 2],
                                   "displayedBands": 3, "displayedPours": 3,
                                   "matchedPrefix": 3, "won": False},
-            "result-50": {"displayedBands": 6, "matchedPrefix": 6, "won": True},
-            "result-modal-50": {"displayedBands": 6, "matchedPrefix": 6, "won": True},
+            "result-50": {"displayedBands": 6, "matchedPrefix": 6,
+                          "won": True, "resultModalVisible": False},
+            "result-modal-50": {"displayedBands": 6, "matchedPrefix": 6,
+                                "won": True, "resultModalVisible": True},
         }
         for name, args, filename, wait in v2:
             # No recording here: the old gameplay recording (simctl
@@ -458,6 +486,12 @@ def main():
             time.sleep(wait)
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError(f"Game exited before {name} screenshot")
+            # r4: result captures poll the semantic state instead
+            # of trusting the fixed wait — result-modal-50 must
+            # not fire until the modal is actually presented.
+            if name in ("result-50", "result-modal-50"):
+                wait_for_smoke_state(container, filename, args,
+                                     v2_expected[name])
             capture_settled(device_id, OUTPUT / filename, attempts=3)
             entry = {"screen": name, "launch": launch,
                      "screenshot": filename, "process_alive": True}
@@ -510,7 +544,9 @@ def main():
         probe_file = container / "Documents/liquid-probe.json"
         if probe_file.exists():
             (OUTPUT / "liquid-probe.json").write_text(probe_file.read_text())
-        capture(device_id, OUTPUT / "win.png")
+        # r4: win.png was the last raw capture() evidence site —
+        # no blank check at all (r7 D-5). Settled like the rest.
+        capture_settled(device_id, OUTPUT / "win.png", attempts=3)
         proof["scene_integration"] = result
         proof.update(status="scene_integration_passed", bundle_id=bundle, simulator=device["name"])
         subprocess.run(["python3", "scripts/prepare-ui-tests.py"], check=True)

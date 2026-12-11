@@ -152,12 +152,44 @@ enum PaintLevelGenerator {
         return true
     }
 
+    /// Decoy supplies (r4; A1.7 was index ≥ 30 only, which
+    /// fired on just 10 of 50 levels — r7 Claude D-4): from
+    /// index 10, fill the rack to its 6-tube cap with colors
+    /// NOT in the target, drawn from the FULL palette — the
+    /// config pool alone has no unused color at indices
+    /// 10–19 (bands = colors), so pool-only decoys cannot
+    /// exist there. Levels 11–40 then carry 1–2 decoys and a
+    /// tube on the rack no longer proves its color is in the
+    /// artwork. Indices 0–9 stay decoy-free (tutorial row).
+    /// 6-band levels (40–49, endless) already fill the cap
+    /// with target colors: a decoy there needs a 7-tube rack,
+    /// whose 44 DU tiles scale to ~37pt on an SE — below the
+    /// 44pt touch floor (PourLayout.rackGrid) — so the team
+    /// decision is to keep the cap and NAME the limit: at
+    /// 6 bands the rack is still the answer key by
+    /// construction. Decoys never enter the certified
+    /// solution, so solvability is untouched.
+    static func addDecoys(supply: [Int], target: [Int], index: Int,
+                          rng: inout SeededRNG) -> [Int] {
+        guard index >= 10 else { return supply }
+        var supply = supply
+        let decoys = Palette.all.map(\.id)
+            .filter { !target.contains($0) }
+            .shuffled(using: &rng)
+        for color in decoys where supply.count < 6 {
+            supply.append(color)
+        }
+        supply.shuffle(using: &rng)
+        return supply
+    }
+
     /// Deterministic fallback level (r3): greedy depth-first
     /// search over permutations of the config pool for a target
     /// that is all-distinct with adjacent ΔE76 ≥ 40 — the same
     /// constraints `attempt` enforces, so the fallback is a
-    /// legal, solvable level (supply = target shuffled with a
-    /// fixed seed, par = bands, pourLimit = bands + slack).
+    /// legal, solvable level (supply = target plus the same
+    /// decoy pass as `attempt`, shuffled with a fixed seed,
+    /// par = bands, pourLimit = bands + slack).
     /// Every config row is satisfiable (enumerated in review:
     /// 2/6 … 105072/151200), so the search always succeeds; the
     /// final guard is unreachable belt-and-braces that still
@@ -180,6 +212,8 @@ enum PaintLevelGenerator {
         var rng = SeededRNG(seed: 0xFA11_BAC0 ^ UInt64(index))
         var supply = target
         supply.shuffle(using: &rng)
+        supply = addDecoys(supply: supply, target: target,
+                           index: index, rng: &rng)
         return PaintLevel(index: index, target: target,
                           supplyColors: supply, par: bands,
                           pourLimit: bands + slack)
@@ -224,27 +258,16 @@ enum PaintLevelGenerator {
         guard adjacencyOK(target) else { return nil }
 
         // The supply rack holds the colors the target needs, shuffled
-        // so tube position carries no information. A1.7 — decoy supplies
-        // (index >= 30): append unused colors from the level's pool
-        // until the rack holds 6 tubes (the rack's 3x2 grid cap, Dec 10
-        // Codex+Claude pass — the 7–8-supply rack rendered 44 DU
-        // tiles, ~37pt on an SE, below the 44pt touch floor; the
-        // concept shows 3×2 larger), then re-shuffle. The rack stops
-        // being the answer key: a tube on the rack no longer proves
-        // its color is in the artwork. The target — and its certified
-        // solution, generated above — are unchanged: decoys are never
-        // poured by the solution, so the 50 deterministic solutions
-        // still exist.
+        // so tube position carries no information, plus decoys from
+        // index 10 (addDecoys — full-palette pool, 6-tube cap, the
+        // 6-band answer-key limit named there). The target — and its
+        // certified solution, generated above — are unchanged:
+        // decoys are never poured by the solution, so the 50
+        // deterministic solutions still exist.
         var supply = Array(Set(target)).sorted()
         supply.shuffle(using: &rng)
-        if index >= 30 {
-            let decoys = Array(0..<colorCount).filter { !supply.contains($0) }
-                .shuffled(using: &rng)
-            for color in decoys where supply.count < 6 {
-                supply.append(color)
-            }
-            supply.shuffle(using: &rng)
-        }
+        supply = addDecoys(supply: supply, target: target,
+                           index: index, rng: &rng)
 
         let par = target.count
         let pourLimit = par + slack

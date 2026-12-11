@@ -44,19 +44,25 @@ struct SettingsView: View {
                     } header: {
                         Text("Help").foregroundColor(.white.opacity(0.6))
                     }
-                    Section {
-                        removeAdsRow
-                        boosterRow
-                    } header: {
-                        Text("Pour Paint Plus").foregroundColor(.white.opacity(0.6))
-                    }
-                    Section {
-                        restoreRow
-                    }
-                    Section {
-                        if let message = store.statusMessage { Text(message) }
-                        Button("Refresh Store") { Task { await store.requestProducts() } }
-                            .disabled(store.loadingProducts || store.purchaseInProgress)
+                    // r4: while purchases are disabled the store
+                    // sections are not rendered at all — no
+                    // prices, no tappable dead rows advertising
+                    // unavailable products (r7 Claude D-11).
+                    if StoreManager.purchasesEnabled {
+                        Section {
+                            removeAdsRow
+                            boosterRow
+                        } header: {
+                            Text("Pour Paint Plus").foregroundColor(.white.opacity(0.6))
+                        }
+                        Section {
+                            restoreRow
+                        }
+                        Section {
+                            if let message = store.statusMessage { Text(message) }
+                            Button("Refresh Store") { Task { await store.requestProducts() } }
+                                .disabled(store.loadingProducts || store.purchaseInProgress)
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -82,7 +88,13 @@ struct SettingsView: View {
                     .foregroundColor(Color(hex: 0xFFD60A))
                 }
             }
-            .task { await store.requestProducts() }
+            // r4: skip the product-load task entirely while
+            // purchases are disabled (requestProducts also guards).
+            .task {
+                if StoreManager.purchasesEnabled {
+                    await store.requestProducts()
+                }
+            }
             .alert("Store", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
             } message: {

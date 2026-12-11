@@ -285,6 +285,9 @@ final class PaintScene: SKScene {
         engine?.setBusy(false)
         engine?.setPourInFlight(false)
         if engine?.won == true { engine?.celebrationFinished() }
+        #if DEBUG
+        writeSmokeState()
+        #endif
     }
 
     // MARK: - Background
@@ -699,6 +702,13 @@ final class PaintScene: SKScene {
             "pourInFlight": engine.pourInFlight,
             "won": engine.won,
             "showWinOverlay": engine.showWinOverlay,
+            // r4: the modal as actually PRESENTED — overlay up
+            // and not suppressed by --smoke-hide-result. The
+            // smoke script polls this for result-modal.png
+            // (r3's capture raced the celebration and showed
+            // confetti with no modal, yet passed on won=true).
+            "resultModalVisible": engine.showWinOverlay
+                && !args.contains("--smoke-hide-result"),
             "frozen": frozen,
         ]
         guard let data = try? JSONSerialization.data(
@@ -811,6 +821,9 @@ final class PaintScene: SKScene {
             if let engine { visualCanvas = engine.canvasColors }
             renderAll()
             if case .levelWon = event { engine?.celebrationFinished() }
+            #if DEBUG
+            writeSmokeState()
+            #endif
             engine?.setBusy(false)
             engine?.setPourInFlight(false)
             return
@@ -1232,7 +1245,18 @@ final class PaintScene: SKScene {
             quad.position = CGPoint(x: (a.point.x + b.point.x) / 2,
                                     y: (a.point.y + b.point.y) / 2)
             quad.zRotation = atan2(dy, dx) - .pi / 2
-            quad.size = CGSize(width: (a.width + b.width) / 2, height: length)
+            // r4 seam fix: adjacent quads OVERLAP along the flow
+            // (15% of segment length, at least 2pt) instead of
+            // butt-joining at height == length. The butt joint
+            // showed as periodic dark ticks across the upper
+            // bend in reference-pour (r7 Codex/Claude P2) —
+            // rasterization gaps at rotated shared edges that
+            // the texture-only gate cannot see. Each quad still
+            // shows its own texture slice; the overlap region
+            // double-draws the neighbouring slice edge, which
+            // is continuous material, not a gap.
+            quad.size = CGSize(width: (a.width + b.width) / 2,
+                               height: max(length * 1.15, length + 2))
         }
     }
 
@@ -1854,7 +1878,11 @@ final class PaintScene: SKScene {
                           + "rightPale \(shaft.rightPaleShare), "
                           + "leftMedV \(shaft.leftMedianValue), "
                           + "rightMedV \(shaft.rightMedianValue), "
-                          + "collision \(shaft.neighbourCollisionShare))")
+                          + "collision \(shaft.neighbourCollisionShare), "
+                          + "signedGrad \(shaft.signedHueGradient), "
+                          + "leftClipped \(shaft.leftClippedShare), "
+                          + "leftStdDev \(shaft.leftValueStdDev), "
+                          + "smoothRMS \(shaft.secondDifferenceRMS))")
             }
             // Ink halo: no saturated pill pixel more than 25° from
             // its pigment hue (the baked crimson line, snapped by

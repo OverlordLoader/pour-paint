@@ -73,19 +73,33 @@ func utcDate(_ string: String) -> Date {
                 precondition(PaintMaterial.deltaE76(rgb(a), rgb(b)) >= 40,
                              "level \(index + 1) adjacent bands \(a)-\(b) ΔE")
             }
-            // A1.7 — decoys (index >= 30): the rack is a SUPERSET of the
-            // target, capped at 6 tubes (Dec 10 Codex+Claude pass: the
-            // 7–8-supply rack rendered 44 DU tiles, ~37pt on an SE,
-            // below the 44pt touch floor; the concept shows 3×2
-            // larger); below 30 it is exactly the target's colors.
-            // Either way every target color is on the rack and no tube
-            // is duplicated.
-            if index < 30 {
-                precondition(Set(level.supplyColors) == Set(level.target))
-            } else {
+            // Decoys (r4, was index >= 30 only): from index 10 the
+            // rack fills to the 6-tube cap with decoy colors drawn
+            // from the full palette (the config pool alone has no
+            // unused color at indices 10–19), so levels 11–40 carry
+            // 1–2 decoys and the rack stops being the answer key.
+            // Indices 0–9 are the tutorial row: rack = target.
+            // Indices 40–49 (6 bands) fill the cap with target
+            // colors alone — no decoy fits without a 7-tube rack,
+            // whose 44 DU tiles scale to ~37pt on an SE, below the
+            // 44pt touch floor; that limit is named, not hidden
+            // (see LevelGenerator.addDecoys). Either way every
+            // target color is on the rack and no tube duplicates.
+            if index < 10 {
+                precondition(Set(level.supplyColors) == Set(level.target),
+                             "tutorial rack is exactly the target, index \(index)")
+            } else if index < 40 {
                 precondition(Set(level.target).isSubset(of: Set(level.supplyColors)))
-                precondition(level.supplyColors.count <= 6)
-                precondition(Set(level.supplyColors).count == level.supplyColors.count)
+                precondition(level.supplyColors.count == 6,
+                             "decoys fill the rack, index \(index)")
+                precondition(Set(level.supplyColors).count == 6)
+                precondition(Set(level.supplyColors).subtracting(level.target).count
+                             == 6 - level.target.count,
+                             "decoy count at index \(index)")
+            } else {
+                precondition(Set(level.supplyColors) == Set(level.target),
+                             "6-band rack cap leaves no decoy slot, index \(index)")
+                precondition(level.supplyColors.count == 6)
             }
             e.tapSupply(-1)
             precondition(e.canvas.isEmpty)
@@ -192,9 +206,11 @@ func utcDate(_ string: String) -> Date {
         defaults.set(Data("broken".utf8), forKey: "pourpaint.run.0")
         precondition(engine(0).canvas.isEmpty)
 
-        // Generator fallback (r3): bounded attempts + deterministic
-        // fallback must be a legal level for every config row —
-        // distinct target, adjacent ΔE ≥ 40, supply = target set,
+        // Generator fallback (r3, decoys r4): bounded attempts +
+        // deterministic fallback must be a legal level for every
+        // config row — distinct target, adjacent ΔE ≥ 40, supply
+        // a superset of the target with the same decoy rule as
+        // attempt (rack filled to 6 from index 10 while bands < 6),
         // par = bands, pourLimit = bands + slack.
         for index in [0, 5, 10, 15, 20, 25, 30, 35, 40, 49] {
             let fallback = PaintLevelGenerator.fallbackLevel(index: index)
@@ -309,13 +325,14 @@ func utcDate(_ string: String) -> Date {
         precondition(DailyPuzzle.dailySeed(for: dec8) == 20261208)
         precondition(DailyPuzzle.dailySeed(for: dec8) != DailyPuzzle.dailySeed(for: utcDate("2026-12-09")))
         precondition((4...6).contains(dailyA.target.count))
-        // A1.7 — the daily pseudo-index (20..<50) can be >= 30, so a
-        // daily rack may carry decoys too: target ⊆ supply, never the
-        // reverse assumption. (Dec 8, 2026's pseudo-index is 28, so
-        // this daily happens to be exact — the subset check covers
-        // both cases.)
+        // The daily pseudo-index (20..<50) is >= 10, so a daily
+        // rack carries decoys while bands < 6 and is exactly the
+        // 6 target colors at 6 bands — either way 6 tubes:
+        // target ⊆ supply, never the
+        // reverse assumption. (Dec 8, 2026's pseudo-index is 28:
+        // 4 bands, so r4 decoys fill its rack to 6.)
         precondition(Set(dailyA.target).isSubset(of: Set(dailyA.supplyColors)))
-        precondition(dailyA.supplyColors.count <= 6)
+        precondition(dailyA.supplyColors.count == 6)
         precondition(dailyA.pourLimit == dailyA.par + 1 || dailyA.pourLimit == dailyA.par + 2)
         // A daily win never touches the ladder's stars or unlocks.
         let dailyEngine = retentionEngine(mode: .daily(date: dec8))
@@ -1115,7 +1132,11 @@ func utcDate(_ string: String) -> Date {
                          + "rightPale \(stream.rightPaleShare), "
                          + "leftMedV \(stream.leftMedianValue), "
                          + "rightMedV \(stream.rightMedianValue), "
-                         + "collision \(stream.neighbourCollisionShare))")
+                         + "collision \(stream.neighbourCollisionShare), "
+                         + "signedGrad \(stream.signedHueGradient), "
+                         + "leftClipped \(stream.leftClippedShare), "
+                         + "leftStdDev \(stream.leftValueStdDev), "
+                         + "smoothRMS \(stream.secondDifferenceRMS))")
         }
         // Palette re-spacing (Dec 11, Henry approved): every pair of
         // pigments is now ΔE76 ≥ 30 apart (worst pair was
@@ -1150,10 +1171,15 @@ func utcDate(_ string: String) -> Date {
         func profileStats(body: PaintMaterial.HSV, otherHues: [Double],
                           stops: [(Double, Double, Double)],
                           hueStops: [(Double, Double)],
-                          dark: Double = 1.0, mirror: Bool = false)
+                          dark: Double = 1.0, mirror: Bool = false,
+                          clampValue: Bool = true, celSteps: Bool = false,
+                          stepHue: Bool = false)
             -> PaintMaterial.StreamStats {
             PaintMaterial.streamStats(body: body, otherHues: otherHues) { u, t in
-                let uu = mirror ? 1 - u : u
+                var uu = mirror ? 1 - u : u
+                // Cel 3-step: quantize the cross profile to three
+                // flat bands (r7 Claude D-3 — passed 8/10 pre-r4).
+                if celSteps { uu = [0.08, 0.5, 0.92][min(2, Int(uu * 3))] }
                 var sScale: Double = stops[stops.count - 1].1
                 var vScale: Double = stops[stops.count - 1].2
                 for i in 0..<(stops.count - 1)
@@ -1175,39 +1201,60 @@ func utcDate(_ string: String) -> Date {
                         + (hueStops[i + 1].1 - hueStops[i].1) * f
                     break
                 }
+                // Step hue: one hard jump at u=1/3 (r7 Claude —
+                // passed 9/10 pre-r4; smoothness gate must bite).
+                if stepHue { offset = uu < 1.0 / 3.0 ? -3.0 : 8.5 }
                 var h: Double = body.h
                     + PaintMaterial.hueDriftDirection(bodyHue: body.h) * offset
                 h = h.truncatingRemainder(dividingBy: 360)
                 if h < 0 { h += 360 }
+                // Same gamut behaviour as the shipped field
+                // (soft clamp), unless the case under test is
+                // precisely the unclamped plateau (r4 D-2).
+                let rawV = body.v * vScale
                 return PaintMaterial.HSV(
                     h: h, s: min(1, body.s * sScale),
-                    v: min(1, body.v * vScale))
+                    v: clampValue
+                        ? PaintMaterial.softClippedStreamValue(rawV)
+                        : min(1, rawV))
             }
         }
         // Concept fixture — INDEPENDENT of the shipped stops,
         // built from the 2026-12-11 sampled transect (see
         // streamHSV): per-u medians normalized to the concept
         // body (medS/97, medV/94) give sScale ≈0.74 left rim →
-        // 1.0 right, vScale ≈1.03 left → 0.84 right rim. Two
-        // documented adjustments: (1) the highlight core dips to
-        // 0.42 at u≈0.11 — the sampled S p05 is 38.4 (≈0.40×
-        // body), and median-only stops erase the within-transect
-        // spread the S-range gate measures (they cap S range at
-        // ~34 for every pigment); (2) value stops carry ~+0.05
-        // lift so V84 bodies (Lime/Lagoon) clear the absolute
-        // median-V ≥85 floor derived from the concept's V94
-        // body. Hue: 16° total (+14 pale-left → −2 saturated-
-        // right, asymmetric) directed away from the nearest
-        // palette hue — a symmetric ±8° drift puts Cherry's or
-        // Bubblegum's saturated rim (9.4° apart) inside the 6°
-        // neighbour window for ~15% of saturated pixels.
+        // 1.0 right, vScale ≈1.03 left → 0.84 right rim.
+        // Documented adjustments: (1) the highlight core dips
+        // to 0.42 at u≈0.11 — the sampled S p05 is 38.4
+        // (≈0.40× body), and median-only stops erase the
+        // within-transect spread the S-range gate measures
+        // (they cap S range at ~34 for every pigment), and the
+        // u=0 saturation stop dips to 0.55 so the pale rim's
+        // toward-neighbour hue offset stays unsaturated;
+        // (2) value stops carry ~+0.05 lift so V84 bodies
+        // (Lime/Lagoon) clear the absolute median-V ≥85 floor
+        // derived from the concept's V94 body, and the right
+        // rim darkens to 0.78 (concept right medV 79 ≈ 0.84×
+        // its V94 body; the soft clamp compresses the left
+        // peak, so contrast is recovered on the right);
+        // (3) hue runs in the concept's measured direction
+        // (r7 Claude re-sample: −4.3° pale-left → +8.5°
+        // saturated-right) with the negative excursion capped
+        // at −2.5° — at the raw −4.3°, Cherry's saturated
+        // left-third pixels land within 6° of Bubblegum
+        // (9.4° pair) at ~5% collision, over the 2% ceiling:
+        // palette separation overrides that part of concept
+        // fidelity, and the cap is stated, not hidden. The
+        // r3 fixture (+14 → −2) inverted this gradient and
+        // the sign-blind hueSpan gate could not see it.
         let conceptStops: [(Double, Double, Double)] = [
-            (0.0, 0.70, 1.04), (0.05, 0.46, 1.10), (0.11, 0.42, 1.13),
+            (0.0, 0.55, 1.04), (0.05, 0.46, 1.10), (0.11, 0.42, 1.13),
             (0.18, 0.60, 1.12), (0.27, 0.80, 1.11), (0.40, 0.95, 1.09),
-            (0.55, 1.00, 1.01), (0.75, 1.00, 0.92), (0.90, 1.02, 0.86),
-            (1.0, 0.93, 0.95)]
+            (0.55, 1.00, 1.01), (0.75, 1.00, 0.88), (0.90, 1.02, 0.80),
+            (1.0, 0.93, 0.78)]
         let conceptHue: [(Double, Double)] = [
-            (0.0, 14.0), (0.25, 8.0), (0.5, 3.0), (0.75, 0.0), (1.0, -2.0)]
+            (0.0, -2.5), (0.25, -0.2), (0.5, 2.4), (0.75, 5.4),
+            (1.0, 8.5)]
         // Plastic hose (pre-r5 profile): dark rims 0.55/0.65,
         // narrow center-right core, 11° hue span.
         let hoseStops: [(Double, Double, Double)] = [
@@ -1249,8 +1296,44 @@ func utcDate(_ string: String) -> Date {
                              stops: conceptStops, hueStops: conceptHue,
                              mirror: true)),
                 "\(color.name) inside-out profile fails stream gates")
+            // Reversed hue ramp (r4): concept shape, hue offsets
+            // negated — the r3 shipped/fixture direction. Passed
+            // 10/10 pre-r4 (sign-blind span); the signed
+            // directional gate must fail it for every pigment.
+            precondition(!PaintMaterial.streamGatePasses(
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops,
+                             hueStops: conceptHue.map { ($0.0, -$0.1) })),
+                "\(color.name) reversed-hue profile fails stream gates")
+            // Step hue (r4): one hard jump at u=1/3 — passed
+            // 9/10 pre-r4; second-difference smoothness must bite.
+            precondition(!PaintMaterial.streamGatePasses(
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops, hueStops: conceptHue,
+                             stepHue: true)),
+                "\(color.name) step-hue profile fails stream gates")
+            // Cel 3-step (r4): cross profile quantized to three
+            // flat bands — passed 8/10 pre-r4 on modal share;
+            // smoothness must bite.
+            precondition(!PaintMaterial.streamGatePasses(
+                profileStats(body: body, otherHues: otherHues,
+                             stops: conceptStops, hueStops: conceptHue,
+                             celSteps: true)),
+                "\(color.name) cel-3-step profile fails stream gates")
+            // Unclamped value (r4 D-2): concept shape with hard
+            // V=100 clipping. For bodies with no headroom
+            // (V≥0.93) the left half is a flat plateau — clipped
+            // share / stddev gates must fail it. Low-V bodies
+            // have real headroom and are exempt by construction.
+            if body.v >= 0.93 {
+                precondition(!PaintMaterial.streamGatePasses(
+                    profileStats(body: body, otherHues: otherHues,
+                                 stops: conceptStops, hueStops: conceptHue,
+                                 clampValue: false)),
+                    "\(color.name) unclamped profile fails stream gates")
+            }
         }
-        print("PASS: stream gates pass concept fixture, fail hose/flat/dark/rainbow/inside-out (all pigments)")
+        print("PASS: stream gates pass concept fixture, fail hose/flat/dark/rainbow/inside-out/reversed-hue/step-hue/cel/unclamped (all pigments)")
 
         // Stream texture slices (r4 Codex P2): segment i's slice is
         // its own [tail,head] sub-interval, increasing downstream,

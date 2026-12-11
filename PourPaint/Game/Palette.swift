@@ -378,18 +378,39 @@ enum PaintMaterial {
     /// highlight core; concept S p05 38.4 ≈ 0.40× its S97 body)
     /// and recovers to ≥0.96× by u=0.5, saturated through the
     /// right rim; value peaks 1.13× in the left third and falls
-    /// to 0.84× at the right rim (concept medV 97 left → 79
-    /// right, normalized ≈1.03 → 0.84, with extra lift so V84
-    /// bodies clear the median-V floor). Hue drift totals 11.5°
-    /// (+9 pale-left → −2.5 saturated-right, inside the concept's
-    /// ≈15.6° span) directed AWAY from the nearest other palette
-    /// hue: with a 9.4° neighbour pair, any fixed-direction drift
-    /// of this size puts one pigment's saturated rim within 6°
-    /// of its neighbour; away-direction keeps every saturated
-    /// pixel ≥6.9° from every other palette hue (verified in
-    /// EngineRegression + gate-proof). Along-length modulation
-    /// (±3% S, V 1.03→0.97) keeps clipped columns from being one
-    /// RGB down the shaft (anti-modal).
+    /// to 0.76× at the right rim (concept medV 97 left → 79
+    /// right; r4 darkened the right rim further because the
+    /// soft value clamp below compresses the left peak, and
+    /// the lost left/right contrast is recovered here rather
+    /// than by clipping). Hue drift totals 11.5° in the
+    /// concept's measured direction (r7 Claude: −4.3° at the
+    /// pale left → +8.5° at the saturated right, before the
+    /// away-sign): shipped stops cap the negative excursion
+    /// at −3° (the pale rim is where a toward-neighbour offset
+    /// is safe — saturation is dipped there) and put the full
+    /// +8.5° excursion on the saturated rim, directed AWAY
+    /// from the nearest other palette hue: with a 9.4°
+    /// neighbour pair, any fixed-direction drift of this size
+    /// puts one pigment's saturated rim within 6° of its
+    /// neighbour; away-direction keeps every saturated pixel
+    /// clear of every other palette hue (verified in
+    /// EngineRegression + gate-proof). The r3 stops (+9 →
+    /// −2.5) spatially inverted this gradient for half the
+    /// palette and no gate could see it; r4 adds a signed
+    /// directional gate. Along-length modulation (±3% S,
+    /// V 1.03→0.97) keeps columns from being one RGB down
+    /// the shaft (anti-modal).
+    ///
+    /// Value clamp (r4, r7 Claude D-2): the raw left peak
+    /// (1.13× × modulation) clipped at V=100 for every V100
+    /// body — the whole left half was a flat plateau and the
+    /// left/right median gate passed by clamping, not by
+    /// ramping. `softClippedStreamValue` compresses raw
+    /// values above 0.93 at 0.30× instead of hard-clipping
+    /// at 1.0, so the left third keeps measurable value
+    /// variance (gate: left stddev ≥ 0.75 points, clipped
+    /// share ≤ 25%) while pale (V>90) survives for V84
+    /// bodies, which a hard cap at 1/body.v would starve.
     ///
     /// Gates (concept-derived, r3): S range ≥40 (concept
     /// p95−p05 = 61.6); modal <2.5%; pale 6–30% (concept 14.4%);
@@ -400,14 +421,22 @@ enum PaintMaterial {
     /// (concept pale lives left, 0 right); left median V −
     /// right median V ≥6 (concept ≈97 vs ≈81); neighbour
     /// collision (saturated pixels within 6° of another palette
-    /// hue) ≤2%.
+    /// hue) ≤2%; signed hue gradient (right-third median
+    /// offset − left-third, × away-direction) ≥4° (concept
+    /// ≈+12.8 raw, ≈+7.4 in third-medians; a reversed ramp
+    /// measures ≈−8); left-half clipped (V≥99.9) share ≤25%
+    /// and left value stddev ≥0.75 (the unclamped profile
+    /// clips 78–100% of the left half for V≥93 bodies with
+    /// stddev ≤0.3); second-difference RMS across u ≤2.0
+    /// (shipped ≈1.2–1.5, concept fixture ≈1.0–1.3; a
+    /// step-hue profile ≈2.9 and a cel 3-step ≈10–12 fail).
     static func streamHSV(body: HSV, u: Double, t: Double) -> HSV {
         // (u, saturationScale, valueScale) — no two adjacent stops equal.
         let stops: [(Double, Double, Double)] = [
             (0.00, 0.60, 1.02), (0.06, 0.44, 1.10), (0.14, 0.52, 1.13),
             (0.24, 0.72, 1.12), (0.38, 0.88, 1.09), (0.50, 0.96, 1.06),
-            (0.65, 1.00, 0.98), (0.80, 1.02, 0.90), (0.92, 1.00, 0.86),
-            (1.00, 0.96, 0.84),
+            (0.65, 1.00, 0.92), (0.80, 1.02, 0.82), (0.92, 1.00, 0.78),
+            (1.00, 0.96, 0.76),
         ]
         var sScale = stops[stops.count - 1].1
         var vScale = stops[stops.count - 1].2
@@ -420,10 +449,11 @@ enum PaintMaterial {
         vScale *= 1.03 - 0.06 * t + 0.015 * sin(t * 9)
         sScale *= 1 + 0.03 * sin(t * 7 + u * 3)
         // Hue offset stops (u, degrees before direction sign):
-        // +9 at the pale rim falling to −2.5 at the saturated rim.
+        // −3 at the pale rim rising to +8.5 at the saturated
+        // rim — the concept's measured direction (see above).
         let hueStops: [(Double, Double)] = [
-            (0.0, 9.0), (0.2, 6.5), (0.4, 3.5), (0.6, 1.2),
-            (0.8, -1.0), (1.0, -2.5),
+            (0.0, -3.0), (0.2, -0.7), (0.4, 1.8), (0.6, 4.2),
+            (0.8, 6.8), (1.0, 8.5),
         ]
         var offset = hueStops[hueStops.count - 1].1
         for i in 0..<(hueStops.count - 1)
@@ -435,7 +465,18 @@ enum PaintMaterial {
         var h = body.h + hueDriftDirection(bodyHue: body.h) * offset
         h = h.truncatingRemainder(dividingBy: 360)
         if h < 0 { h += 360 }
-        return HSV(h: h, s: min(1, body.s * sScale), v: min(1, body.v * vScale))
+        return HSV(h: h, s: min(1, body.s * sScale),
+                   v: softClippedStreamValue(body.v * vScale))
+    }
+
+    /// Soft value clamp for the stream field (see streamHSV):
+    /// identity up to 0.93, then 0.30× compression, capped at
+    /// 0.995 so no stream pixel hard-clips at V=100. Shared
+    /// with the EngineRegression concept fixture, whose stops
+    /// are independent but which must model the same gamut
+    /// behaviour a rendered stream would have.
+    static func softClippedStreamValue(_ raw: Double) -> Double {
+        raw <= 0.93 ? raw : min(0.995, 0.93 + (raw - 0.93) * 0.30)
     }
 
     /// +1 / −1: drift away from the nearest other palette hue
@@ -473,6 +514,22 @@ enum PaintMaterial {
         /// Share of saturated (S>0.5) samples within 6° of any
         /// other palette hue passed to streamStats.
         var neighbourCollisionShare: Double
+        /// Median hue offset (deg from body) in u<1/3 / u>2/3,
+        /// their difference, and that difference signed by the
+        /// away-direction — the directional gate (r4). A
+        /// spatially reversed ramp flips the signed value.
+        var leftHueOffset: Double
+        var rightHueOffset: Double
+        var hueGradient: Double
+        var signedHueGradient: Double
+        /// Share of left-half samples at V≥99.9 (hard-clipped
+        /// plateau) and the left-half value stddev in points.
+        var leftClippedShare: Double
+        var leftValueStdDev: Double
+        /// RMS second difference across u of the 42-bin median
+        /// profile (hue deg, S points, V points combined) —
+        /// the smoothness gate (r4): step/cel profiles spike.
+        var secondDifferenceRMS: Double
     }
 
     /// Stats from explicit samples (u in streamHSV coordinates:
@@ -482,18 +539,28 @@ enum PaintMaterial {
                             samples: [(u: Double, hsv: HSV)]) -> StreamStats {
         var sats: [Double] = [], vals: [Double] = [], hues: [Double] = []
         var leftVals: [Double] = [], rightVals: [Double] = []
+        var leftHueOffsets: [Double] = [], rightHueOffsets: [Double] = []
+        var bins: [[(hue: Double, sat: Double, val: Double)]] =
+            Array(repeating: [], count: 42)
         var counts: [Int: Int] = [:]
         var pale = 0, leftPale = 0, rightPale = 0
-        var leftCount = 0, rightCount = 0
+        var leftCount = 0, rightCount = 0, leftClipped = 0
         var saturated = 0, collisions = 0
         for sample in samples {
             let hsv = sample.hsv
             sats.append(hsv.s * 100); vals.append(hsv.v * 100)
-            hues.append(hueDelta(from: body.h, to: hsv.h))
+            let offset = hueDelta(from: body.h, to: hsv.h)
+            hues.append(offset)
+            if sample.u < 1.0 / 3.0 { leftHueOffsets.append(offset) }
+            if sample.u > 2.0 / 3.0 { rightHueOffsets.append(offset) }
+            let bin = min(41, max(0, Int(sample.u * 42)))
+            bins[bin].append((hue: offset, sat: hsv.s * 100,
+                              val: hsv.v * 100))
             let isPale = hsv.s < 0.60 && hsv.v > 0.90
             if isPale { pale += 1 }
             if sample.u < 0.5 {
                 leftCount += 1; leftVals.append(hsv.v * 100)
+                if hsv.v >= 0.999 { leftClipped += 1 }
                 if isPale { leftPale += 1 }
             } else {
                 rightCount += 1; rightVals.append(hsv.v * 100)
@@ -510,8 +577,44 @@ enum PaintMaterial {
         }
         sats.sort(); vals.sort(); hues.sort()
         leftVals.sort(); rightVals.sort()
+        leftHueOffsets.sort(); rightHueOffsets.sort()
         func pct(_ a: [Double], _ q: Double) -> Double {
             a.isEmpty ? 0 : a[Int(q * Double(a.count - 1))]
+        }
+        let leftHue = pct(leftHueOffsets, 0.5)
+        let rightHue = pct(rightHueOffsets, 0.5)
+        let leftMean = leftVals.isEmpty ? 0
+            : leftVals.reduce(0, +) / Double(leftVals.count)
+        let leftStdDev = leftVals.isEmpty ? 0 : sqrt(
+            leftVals.reduce(0) { $0 + ($1 - leftMean) * ($1 - leftMean) }
+                / Double(leftVals.count))
+        // Smoothness: median profile per u-bin, then RMS of the
+        // second differences. Empty bins (sparse sample sets)
+        // make the profile unjudgeable — report a failing RMS
+        // rather than letting gaps hide a step.
+        var profile: [(hue: Double, sat: Double, val: Double)] = []
+        var binsComplete = true
+        for bin in bins {
+            if bin.isEmpty { binsComplete = false; break }
+            profile.append((
+                hue: pct(bin.map { $0.hue }.sorted(), 0.5),
+                sat: pct(bin.map { $0.sat }.sorted(), 0.5),
+                val: pct(bin.map { $0.val }.sorted(), 0.5)))
+        }
+        var secondDifferenceRMS = 999.0
+        if binsComplete, profile.count >= 3 {
+            var energy = 0.0
+            for i in 1..<(profile.count - 1) {
+                let dh = profile[i + 1].hue - 2 * profile[i].hue
+                    + profile[i - 1].hue
+                let ds = profile[i + 1].sat - 2 * profile[i].sat
+                    + profile[i - 1].sat
+                let dv = profile[i + 1].val - 2 * profile[i].val
+                    + profile[i - 1].val
+                energy += dh * dh + ds * ds + dv * dv
+            }
+            secondDifferenceRMS = sqrt(
+                energy / Double(profile.count - 2))
         }
         return StreamStats(
             sRange: pct(sats, 0.95) - pct(sats, 0.05),
@@ -525,7 +628,16 @@ enum PaintMaterial {
             leftMedianValue: pct(leftVals, 0.5),
             rightMedianValue: pct(rightVals, 0.5),
             neighbourCollisionShare: saturated == 0 ? 0
-                : Double(collisions) / Double(saturated))
+                : Double(collisions) / Double(saturated),
+            leftHueOffset: leftHue,
+            rightHueOffset: rightHue,
+            hueGradient: rightHue - leftHue,
+            signedHueGradient: hueDriftDirection(bodyHue: body.h)
+                * (rightHue - leftHue),
+            leftClippedShare: Double(leftClipped)
+                / Double(max(leftCount, 1)),
+            leftValueStdDev: leftStdDev,
+            secondDifferenceRMS: secondDifferenceRMS)
     }
 
     /// Stats sampled on the 42×120 shaft grid (the concept
@@ -554,5 +666,9 @@ enum PaintMaterial {
             && stats.rightPaleShare <= 0.05
             && stats.leftMedianValue - stats.rightMedianValue >= 6
             && stats.neighbourCollisionShare <= 0.02
+            && stats.signedHueGradient >= 4
+            && stats.leftClippedShare <= 0.25
+            && stats.leftValueStdDev >= 0.75
+            && stats.secondDifferenceRMS <= 2.0
     }
 }
