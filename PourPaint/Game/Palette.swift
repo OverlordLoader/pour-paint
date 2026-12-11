@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import SpriteKit
 
@@ -203,4 +204,160 @@ enum Studio {
     /// Text — primary / secondary on purple (V2 spec §2.4).
     static let textPrimary: UInt32 = 0xF5ECFF
     static let textSecondary: UInt32 = 0xD9C8EF
+}
+
+// MARK: - Wet-paint material field (Dec 11 material code lane)
+
+/// The paint material as a pure HSV field over a band/stream, derived
+/// from the body hex alone — so a palette re-spacing (hex changes in
+/// `Palette.all`) is a constants-only change: bands, stream, pills,
+/// bottles and Mix Lab all re-derive from the new hexes.
+///
+/// Why a field, not stops: at d393a1b the band texture's gradient
+/// stops 0.14 and 0.80 were both the flat body, so 50–56% of every
+/// band (and 45% of the stream) was literally one RGB value with
+/// zero vertical ramp, against the locked concept's S range 47–66,
+/// V range 27–45 and no flat region at all (r3 reviews). This field
+/// lights each band the way the concept does:
+/// - vertical value ramp: bright top (1.18×) falling to a deep
+///   bottom (0.70×), nonlinear so the median stays at the body;
+/// - horizontal cylinder: lit center-left, dark right rim;
+/// - a gloss column at u≈0.20 plus a top-edge highlight that cut
+///   saturation locally (that minority of pale pixels is what gives
+///   the S distribution its range while the median S holds at the
+///   body's 96–97);
+/// - chromatic modeling: hue drifts +9° toward the shadow side and
+///   +7° toward the bottom (the concept's cyan shifts 181°→196°
+///   across its stream; a flat hue reads as plastic).
+/// Gates (asserted in tests/EngineRegression.swift on this field and
+/// sampled from captures in evidence): per band S p5→p95 range ≥ 40,
+/// V range ≥ 27, modal-RGB share < 5%, median S within 2 of body.
+enum PaintMaterial {
+    struct HSV: Equatable {
+        var h: Double  // degrees 0..<360
+        var s: Double  // 0...1
+        var v: Double  // 0...1
+    }
+
+    static func hsv(ofHex hex: UInt32) -> HSV {
+        rgbToHSV(r: Double((hex >> 16) & 0xFF) / 255,
+                 g: Double((hex >> 8) & 0xFF) / 255,
+                 b: Double(hex & 0xFF) / 255)
+    }
+
+    static func rgbToHSV(r: Double, g: Double, b: Double) -> HSV {
+        let mx = max(r, g, b), mn = min(r, g, b), d = mx - mn
+        var h = 0.0
+        if d > 0 {
+            if mx == r { h = 60 * ((g - b) / d).truncatingRemainder(dividingBy: 6) }
+            else if mx == g { h = 60 * ((b - r) / d + 2) }
+            else { h = 60 * ((r - g) / d + 4) }
+        }
+        if h < 0 { h += 360 }
+        return HSV(h: h, s: mx == 0 ? 0 : d / mx, v: mx)
+    }
+
+    /// RGB channels 0...1.
+    static func rgb(from hsv: HSV) -> (r: Double, g: Double, b: Double) {
+        let h = hsv.h.truncatingRemainder(dividingBy: 360)
+        let c = hsv.v * hsv.s
+        let x = c * (1 - abs((h / 60).truncatingRemainder(dividingBy: 2) - 1))
+        let m = hsv.v - c
+        let (r, g, b): (Double, Double, Double)
+        switch h {
+        case ..<60: (r, g, b) = (c, x, 0)
+        case ..<120: (r, g, b) = (x, c, 0)
+        case ..<180: (r, g, b) = (0, c, x)
+        case ..<240: (r, g, b) = (0, x, c)
+        case ..<300: (r, g, b) = (x, 0, c)
+        default: (r, g, b) = (c, 0, x)
+        }
+        return (r + m, g + m, b + m)
+    }
+
+    static func rgb255(from hsv: HSV) -> (r: Int, g: Int, b: Int) {
+        let c = rgb(from: hsv)
+        return (Int((c.r * 255).rounded()), Int((c.g * 255).rounded()),
+                Int((c.b * 255).rounded()))
+    }
+
+    /// Shortest signed hue delta in degrees, in [-180, 180].
+    static func hueDelta(from: Double, to: Double) -> Double {
+        var d = (to - from).truncatingRemainder(dividingBy: 360)
+        if d > 180 { d -= 360 }
+        if d < -180 { d += 360 }
+        return d
+    }
+
+    /// CIELAB (D65) ΔE76 between two sRGB triples (0...255) — the
+    /// pill↔band same-pigment gate (≤ 5) is measured in this unit.
+    static func deltaE76(_ a: (r: Int, g: Int, b: Int),
+                         _ b: (r: Int, g: Int, b: Int)) -> Double {
+        func lab(_ c: (r: Int, g: Int, b: Int)) -> (Double, Double, Double) {
+            func lin(_ v: Int) -> Double {
+                let x = Double(v) / 255
+                return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+            }
+            let r = lin(c.r), g = lin(c.g), bl = lin(c.b)
+            let x = (r * 0.4124 + g * 0.3576 + bl * 0.1805) / 0.95047
+            let y = r * 0.2126 + g * 0.7152 + bl * 0.0722
+            let z = (r * 0.0193 + g * 0.1192 + bl * 0.9505) / 1.08883
+            func f(_ t: Double) -> Double {
+                t > 0.008856 ? pow(t, 1.0 / 3.0) : 7.787 * t + 16.0 / 116.0
+            }
+            return (116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z)))
+        }
+        let la = lab(a), lb = lab(b)
+        return sqrt(pow(la.0 - lb.0, 2) + pow(la.1 - lb.1, 2) + pow(la.2 - lb.2, 2))
+    }
+
+    /// Band material at (u, v): u 0=left wall … 1=right wall,
+    /// v 0=top surface … 1=bottom of the run.
+    static func bandHSV(body: HSV, u: Double, v: Double) -> HSV {
+        let verticalValue = 1.18 - 0.48 * pow(v, 1.6)
+        let cylinder = 0.90 + 0.14 * exp(-pow((u - 0.30) / 0.38, 2))
+            - 0.20 * pow(max(0, (u - 0.72) / 0.28), 2)
+            - 0.06 * pow(max(0, (0.10 - u) / 0.10), 2)
+        let gloss = exp(-pow((u - 0.20) / 0.085, 2)) * (1 - 0.45 * v)
+        let s = min(1, body.s * (1.01 + 0.03 * v)
+                    * (1 - 0.72 * gloss)
+                    * (1 - 0.30 * exp(-v / 0.10)))
+        let value = min(1, body.v * verticalValue * cylinder * (1 + 0.10 * gloss))
+        var h = body.h + 9 * (u - 0.35) + 7 * (v - 0.5)
+        h = h.truncatingRemainder(dividingBy: 360)
+        if h < 0 { h += 360 }
+        return HSV(h: h, s: s, v: value)
+    }
+
+    /// Stream material at (u, t): u 0=far rim … 1=light rim across
+    /// the flow, t 0=at the bottle … 1=at the splash along it. The
+    /// cross profile keeps the Dec 10 transect (saturated dark rims,
+    /// broad body, narrow pale core, median S≈97, pale ≈17%) but no
+    /// stop pair shares the flat body — the old ramp's 0.10…0.54
+    /// body plateau was 45% of the stream as one RGB. Along-length
+    /// shading (brighter at the bottle, darker at the splash, a
+    /// slight wobble) plus the same chromatic drift keep any single
+    /// RGB under the 5% modal gate over the shaft.
+    static func streamHSV(body: HSV, u: Double, t: Double) -> HSV {
+        // (u, saturationScale, valueScale) — no two adjacent stops equal.
+        let stops: [(Double, Double, Double)] = [
+            (0.00, 1.00, 0.55), (0.08, 1.00, 0.78), (0.22, 1.00, 0.95),
+            (0.45, 0.99, 1.02), (0.60, 0.82, 1.10), (0.70, 0.45, 1.15),
+            (0.78, 0.42, 1.15), (0.86, 0.75, 1.08), (0.94, 1.00, 0.92),
+            (1.00, 1.00, 0.65),
+        ]
+        var sScale = stops[stops.count - 1].1
+        var vScale = stops[stops.count - 1].2
+        for i in 0..<(stops.count - 1) where u >= stops[i].0 && u <= stops[i + 1].0 {
+            let f = (u - stops[i].0) / (stops[i + 1].0 - stops[i].0)
+            sScale = stops[i].1 + (stops[i + 1].1 - stops[i].1) * f
+            vScale = stops[i].2 + (stops[i + 1].2 - stops[i].2) * f
+            break
+        }
+        vScale *= 1.03 - 0.10 * t + 0.02 * sin(t * 9)
+        var h = body.h + 12 * (u - 0.5)
+        h = h.truncatingRemainder(dividingBy: 360)
+        if h < 0 { h += 360 }
+        return HSV(h: h, s: min(1, body.s * sScale), v: min(1, body.v * vScale))
+    }
 }

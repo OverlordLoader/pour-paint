@@ -102,22 +102,11 @@ enum LiquidNode {
             }
             startUnits += run.units
         }
-        // One shared gloss stripe over the whole column (upper-left
-        // light): the gloss lives on the column, not per band, so the
-        // stack reads as one glossy volume. Soft-edged on every side
-        // (NodeTextures.glossStripe — the old vertical-gradient
-        // sprite had hard left/right edges that cut through the
-        // paint as a rectangle, Dec 10 color lane).
-        if !bands.isEmpty {
-            let fillH = CGFloat(bands.count) * unitH
-            let stripe = SKSpriteNode(
-                texture: NodeTextures.glossStripe,
-                size: CGSize(width: frame.width * 0.16, height: fillH))
-            stripe.position = CGPoint(x: frame.minX + frame.width * 0.20,
-                                      y: floorY + fillH / 2)
-            stripe.zPosition = 2
-            node.addChild(stripe)
-        }
+        // No shared gloss stripe (Dec 11 material code lane): gloss
+        // is baked into each band's PaintMaterial texture, the way
+        // the concept lights each band separately. The old column
+        // stripe over flat bodies was half of why the stack read as
+        // flat stripes with a white rectangle through them.
         // Capacity line: the fill target, when it sits below full.
         if let line = capacityLineUnits, line > 0, line < capacity {
             let y = floorY + CGFloat(line) * unitH
@@ -178,12 +167,12 @@ enum LiquidNode {
             glow.zPosition = 0
             node.addChild(glow)
         }
-        // Wet-paint material (V2 spec §4.2): the run is one sprite
-        // with the flat-body texture — horizontal cylinder shading
-        // only, NO vertical ramp. The old liquidFill's 3-stop vertical
-        // ramp lit every run separately, so the stack read as
-        // separate pills; the column is lit ONCE by the shared gloss
-        // stripe above, and each run is a flat body. The sprite is
+        // Wet-paint material (Dec 11 material code lane): the run
+        // is one sprite with the PaintMaterial field texture —
+        // vertical value ramp, horizontal cylinder, gloss column,
+        // chromatic drift. The flat-body texture it replaces had
+        // gradient stops 0.14/0.80 both at the body, so half of
+        // every band was one RGB value (r3 reviews). The sprite is
         // centered in the run rect so the landing animation's yScale
         // grows it from the floor, and the meniscus rides with it as
         // a child.

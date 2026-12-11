@@ -108,52 +108,84 @@ enum NodeTextures {
         return texture
     }
 
-    /// Flat-body liquid texture (Dec 10 Codex+Claude pass): horizontal
-    /// cylinder shading ONLY — soft dark edges, plain body center —
-    /// with NO vertical ramp. The old liquidFill's 3-stop vertical
-    /// ramp lit every run separately, so the stack read as separate
-    /// pills with a dark hairline between them. The column is now lit
-    /// ONCE by the shared gloss stripe in LiquidNode.column, and each
-    /// run is a flat body. The portrait TubeNode keeps liquidFill.
-    ///
-    /// Dec 10 color lane: the edge shading is COLORED, not black.
-    /// The old texture darkened the edges with black alpha (the
-    /// shadow argument only fed the cache key — its RGB was never
-    /// drawn), so band edges greyed toward the glass. Now the left
-    /// edge is the body at 0.88× value, the center ~66% is the pure
-    /// body (a center sample reads the palette hex exactly), and
-    /// the right rim rolls into the authored shadow color — the
-    /// concept's bands keep saturated color to their edges.
+    /// Wet-paint band material (Dec 11 material code lane): the
+    /// PaintMaterial field rendered per pixel — vertical value ramp
+    /// (bright top → deep bottom), horizontal cylinder, gloss column
+    /// at u≈0.20, chromatic hue drift. Replaces the flat-body texture
+    /// whose gradient stops 0.14/0.80 were both the body, leaving
+    /// 50–56% of every band one RGB value with zero vertical ramp
+    /// (r3 reviews, sampled). The concept lights each band
+    /// separately; the old "column lit once by a shared gloss stripe"
+    /// model is retired — gloss is baked per band here, and
+    /// LiquidNode no longer overlays a column stripe.
+    /// 256×128, cached per body color; stretched to the run rect.
     private static var liquidBodyCache: [String: SKTexture] = [:]
+    private static var liquidImageCache: [String: UIImage] = [:]
+
+    /// The material as a UIImage (Mix Lab SwiftUI parity: the same
+    /// pixels as the SpriteKit band, not a lookalike gradient).
+    static func liquidMaterialImage(body: UIColor) -> UIImage {
+        let key = colorKey(body)
+        if let cached = liquidImageCache[key] { return cached }
+        let img = fieldImage(width: 256, height: 128) { u, v in
+            PaintMaterial.bandHSV(body: bodyHSV(body), u: u, v: v)
+        }
+        liquidImageCache[key] = img
+        return img
+    }
 
     static func liquidBody(body: UIColor, shadow: UIColor) -> SKTexture {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        body.getRed(&r, green: &g, blue: &b, alpha: &a)
-        let bKey = "\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
-        shadow.getRed(&r, green: &g, blue: &b, alpha: &a)
-        let sKey = "\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
-        let key = "body|\(bKey)|\(sKey)"
+        // `shadow` is retained in the signature for call-site
+        // stability; the field derives its own shadow side from the
+        // body (the authored shadow hexes predate the saturation
+        // re-grade and would grey the rim).
+        let key = "material|\(colorKey(body))"
         if let cached = liquidBodyCache[key] { return cached }
-        let s: CGFloat = 64
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: s, height: s))
-        let img = renderer.image { ctx in
-            let c = ctx.cgContext
-            let stops: [(CGFloat, UIColor)] = [
-                (0.00, body.adjusted(valueScale: 0.88)),
-                (0.14, body),
-                (0.80, body),
-                (1.00, shadow),
-            ]
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                     colors: stops.map { $0.1.cgColor } as CFArray,
-                                     locations: stops.map { $0.0 }) {
-                c.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0),
-                                     end: CGPoint(x: s, y: 0), options: [])
-            }
-        }
-        let texture = SKTexture(image: img)
+        let texture = SKTexture(image: liquidMaterialImage(body: body))
         liquidBodyCache[key] = texture
         return texture
+    }
+
+    static func colorKey(_ color: UIColor) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return "\(Int((r * 255).rounded()))-\(Int((g * 255).rounded()))-\(Int((b * 255).rounded()))"
+    }
+
+    static func bodyHSV(_ color: UIColor) -> PaintMaterial.HSV {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return PaintMaterial.rgbToHSV(r: Double(r), g: Double(g), b: Double(b))
+    }
+
+    /// Render an HSV field to an opaque sRGB image, row 0 = image
+    /// top. `field(u, v)`: u left→right, v top→bottom.
+    static func fieldImage(width: Int, height: Int,
+                           field: (Double, Double) -> PaintMaterial.HSV) -> UIImage {
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            let v = (Double(y) + 0.5) / Double(height)
+            for x in 0..<width {
+                let u = (Double(x) + 0.5) / Double(width)
+                let rgb = PaintMaterial.rgb255(from: field(u, v))
+                let i = (y * width + x) * 4
+                pixels[i] = UInt8(rgb.r); pixels[i + 1] = UInt8(rgb.g)
+                pixels[i + 2] = UInt8(rgb.b); pixels[i + 3] = 255
+            }
+        }
+        let cg = pixels.withUnsafeMutableBytes { buf -> CGImage? in
+            guard let ctx = CGContext(
+                data: buf.baseAddress, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return nil }
+            return ctx.makeImage()
+        }
+        if let cg { return UIImage(cgImage: cg) }
+        // Unreachable in practice; never crash the render path.
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height))
+            .image { _ in }
     }
 
     /// Soft-edged column gloss (Dec 10 color lane): white with
@@ -194,59 +226,28 @@ enum NodeTextures {
         return SKTexture(image: img)
     }()
 
-    /// 1-D cross-stream gradient ramp for the pour stream: ONE smooth
-    /// gradient across the flow, replacing the seven hard-edged
-    /// nested strips, which could never read as a gradient no matter
-    /// how they were rebalanced. The texture's u axis runs along the
-    /// sprite's width; the sprite is rotated so its width lies across
-    /// the flow, u=1 on the light (upper-left) side. Cached per body
-    /// color; the image is 128×8, stretched along the quad's length,
-    /// constant there.
-    ///
-    /// Dec 10 color lane — profile rebuilt to the concept's measured
-    /// transect (median saturation 95%, pale coverage ~16% where
-    /// pale = S<60% and V>90%; the old ramp measured median 63%,
-    /// pale 46%, with 58% of its width at S≤0.53 and nothing darker
-    /// than V≈0.69 — pale by construction, no saturated edge to
-    /// give the ribbon volume). Now: saturated dark rims at both
-    /// edges (body at 0.55–0.65× value, saturation kept), broad
-    /// body, and a NARROW pale core left of center (~17% of width
-    /// under the pale definition). All stops derive from the body
-    /// in HSV, so every pigment keeps its identity across the flow.
+    /// Pour-stream material (Dec 11 material code lane): the
+    /// PaintMaterial stream field rendered per pixel, 128 across ×
+    /// 128 along. The texture's u axis runs along the sprite's width
+    /// (u=1 on the light, upper-left side); image top is downstream
+    /// (t=1, at the splash), image bottom is at the bottle (t=0) —
+    /// the quad's local +y lies along the flow. Each of the 28
+    /// segment quads shows its own horizontal slice of this texture
+    /// (PaintScene assigns SKTexture(rect:) slices), so the
+    /// along-length shading is continuous instead of repeating per
+    /// segment. Replaces the 1-D ramp whose 0.10…0.54 body plateau
+    /// made 45% of the stream one RGB value (r3 reviews, sampled);
+    /// the cross profile itself (dark saturated rims, broad body,
+    /// narrow pale core, median S≈97) is preserved in the field.
     private static var streamRampCache: [String: SKTexture] = [:]
 
     static func streamRamp(body: UIColor) -> SKTexture {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        body.getRed(&r, green: &g, blue: &b, alpha: &a)
-        let key = "ramp|\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
+        let key = "stream|\(colorKey(body))"
         if let cached = streamRampCache[key] { return cached }
-        let rimFar = body.adjusted(valueScale: 0.55)
-        let rimLight = body.adjusted(valueScale: 0.65)
-        // Bright shoulder into the core: still saturated (S≈0.73 for
-        // a 0.97 body), value lifted toward the surface light.
-        let bright = body.adjusted(saturationScale: 0.75, valueScale: 1.12)
-        // Pale core: the narrow specular thread. S 0.42 at full
-        // value, hue kept — pale cyan, never white.
-        var h: CGFloat = 0, s0: CGFloat = 0, v0: CGFloat = 0, a0: CGFloat = 0
-        body.getHue(&h, saturation: &s0, brightness: &v0, alpha: &a0)
-        let core = UIColor(hue: h, saturation: 0.42, brightness: 1, alpha: 1)
-        let stops: [(CGFloat, UIColor)] = [
-            (0.00, rimFar), (0.10, body), (0.54, body),
-            (0.62, bright), (0.70, core), (0.78, core),
-            (0.86, bright), (0.93, body), (1.00, rimLight),
-        ]
-        let s: CGFloat = 128
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: s, height: 8))
-        let img = renderer.image { ctx in
-            let c = ctx.cgContext
-            let colors = stops.map { $0.1.cgColor }
-            let locations = stops.map { $0.0 }
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                     colors: colors as CFArray,
-                                     locations: locations) {
-                c.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0),
-                                     end: CGPoint(x: s, y: 0), options: [])
-            }
+        let base = bodyHSV(body)
+        let img = fieldImage(width: 128, height: 128) { u, v in
+            // v is image-top→bottom; downstream t is bottom→top.
+            PaintMaterial.streamHSV(body: base, u: u, t: 1 - v)
         }
         let texture = SKTexture(image: img)
         streamRampCache[key] = texture
@@ -404,10 +405,9 @@ final class TubeNode: BoardTubeNode {
         for (i, colorId) in bands.enumerated() {
             let color = palette[colorId % palette.count]
             let y = 13 + CGFloat(i) * segH
-            // Wet-paint material (Dec 10 color lane): the same
-            // liquidBody texture as the landscape column — pure body
-            // center, colored cylinder edges. The old liquidFill
-            // vertical highlight ramp washed every portrait band.
+            // Wet-paint material (Dec 11 material code lane): the
+            // same PaintMaterial field texture as the landscape
+            // column — vertical ramp, cylinder, gloss, hue drift.
             let seg = SKSpriteNode(texture: NodeTextures.liquidBody(body: color.skColor,
                                                                      shadow: color.shadowSK),
                                    size: CGSize(width: w - 26, height: segH))

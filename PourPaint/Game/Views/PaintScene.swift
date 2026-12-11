@@ -924,17 +924,16 @@ final class PaintScene: SKScene {
         drain.yScale = 0.01
         tilted.addChild(drain)
 
-        // The dynamic stream: ONE smooth cross-stream gradient, not
-        // nested strips (Dec 10 Codex+Claude pass — seven hard-edged
-        // strips can never be a gradient). The body outline (a filled
-        // SKShapeNode in the pure body color) is the saturated base
-        // and covers any hairline joint between quads; 28 textured
-        // quads — one per Bézier segment, each a slice of the 1-D
-        // ramp (saturated dark rims, broad body, narrow pale core —
-        // Dec 10 color lane, measured against the concept transect)
-        // — lay the gradient across the flow. The underlay is the
-        // body itself, not lightened: quad gaps must never show a
-        // paler color than the pigment. Rebuilt every frame by
+        // The dynamic stream: ONE smooth material field, not nested
+        // strips. The body outline (a filled SKShapeNode in the pure
+        // body color) is the saturated base and covers any hairline
+        // joint between quads; 28 textured quads — one per Bézier
+        // segment, each a slice of the PaintMaterial stream field
+        // (saturated dark rims, broad body, narrow pale core, plus
+        // along-length shading and hue drift — Dec 11 material code
+        // lane) — lay the material across the flow. The underlay is
+        // the body itself, not lightened: quad gaps must never show
+        // a paler color than the pigment. Rebuilt every frame by
         // updateStream.
         let stream = SKShapeNode()
         stream.fillColor = colorSK
@@ -943,8 +942,18 @@ final class PaintScene: SKScene {
         stream.alpha = 0
         let ramp = NodeTextures.streamRamp(body: colorSK)
         var quads: [SKSpriteNode] = []
-        for _ in 0..<28 {
-            let quad = SKSpriteNode(texture: ramp, size: .zero)
+        for i in 0..<28 {
+            // Each quad shows its own slice of the stream material
+            // (Dec 11): segment i of 28 along the flow, t=i/28 at
+            // the bottle side. Texture-rect origin is bottom-left
+            // and image top is downstream, so slice i sits at
+            // y = 1 - (i+1)/28. Without slices the along-length
+            // shading would repeat 28 times as stripes.
+            let slice = SKTexture(
+                rect: CGRect(x: 0, y: 1 - CGFloat(i + 1) / 28,
+                             width: 1, height: 1.0 / 28),
+                in: ramp)
+            let quad = SKSpriteNode(texture: slice, size: .zero)
             quad.zPosition = 41
             quad.alpha = 0
             quads.append(quad)
