@@ -10,7 +10,7 @@ swiftc PourPaint/Game/Models.swift PourPaint/Game/LevelGenerator.swift \
   PourPaint/Game/DailyPuzzle.swift PourPaint/Game/CoinRules.swift \
   PourPaint/Game/Cosmetics.swift PourPaint/Game/RetentionStore.swift \
   PourPaint/Game/PackageC.swift \
-  tests/EngineRegression.swift -o .ai/tmp/engine-regression
+  tests/EngineRegression.swift -o perl -e 'alarm 240; exec @ARGV' .ai/tmp/engine-regression
 .ai/tmp/engine-regression
 .ai/tmp/engine-regression --fingerprint > .ai/tmp/levels-first.txt
 .ai/tmp/engine-regression --fingerprint > .ai/tmp/levels-second.txt
