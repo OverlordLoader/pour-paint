@@ -642,17 +642,33 @@ func utcDate(_ string: String) -> Date {
         // Beaker inside the stage; nozzle clears the header band
         // (scene y-up: the header is the top 58pt).
         precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 557)
-        precondition(seLayout.nozzleCenter.y < 375 - 58)
-        // Closed end: the 96 DU bottle at the real 2.44 rad tilt puts
-        // its base at design y4.7 — inside the header band's vertical
-        // range, in the empty gap between the Level pill and the gear
-        // (no header control there; verified in pour.png) — so the old
-        // "< 375 - 58" bound no longer holds and is NOT re-asserted
-        // here. What the layout must guarantee instead: the base stays
-        // inside the stage and clear of the rack (top DU y156).
-        precondition(seLayout.closedEndCenter.x > 0 && seLayout.closedEndCenter.x < 557)
-        precondition(seLayout.closedEndCenter.y > 0 && seLayout.closedEndCenter.y < 375)
-        precondition(seLayout.closedEndCenter.y > (450 - 156) * seLayout.scale)
+        // Layout pass (Dec 10): the nozzle now sits 34 DU above the
+        // rim (design y64) so the fall reaches ~30% of image height.
+        // It must stay below the header band (design y58 — the Level
+        // pill's bottom is y51) and above the rim (design y98).
+        // Design y = 450 − sceneY / scale.
+        let nozzleDesignY = 450 - seLayout.nozzleCenter.y / seLayout.scale
+        precondition(nozzleDesignY > 58 && nozzleDesignY < 98)
+        // Visible bottle (Dec 10): `closedEndCenter` is the sprite's
+        // far edge, 1.49× beyond the opaque base (the anchor sits at
+        // 0.67 of the art height), so at the new pose it lands ~1 DU
+        // outside the stage top — transparent margin, not the bottle
+        // — and its old stage bounds no longer hold. What the layout
+        // must guarantee instead: the VISIBLE base stays inside the
+        // stage and clear of the rack (top DU y156), and the VISIBLE
+        // top corner stays inside the stage top and in the empty
+        // header gap (Level pill right edge ~x390 design, gear left
+        // edge ~x603, SE capture) — clear of both. The computed top
+        // corner is the opaque-bbox corner; the art's rounded shoulder
+        // sits a few DU lower, so the 1pt scene margin is conservative.
+        let visBase = seLayout.visibleBottleBaseCenter
+        precondition(visBase.x > 0 && visBase.x < 557)
+        precondition(visBase.y > 0 && visBase.y < 375)
+        precondition(visBase.y > (450 - 156) * seLayout.scale)
+        let visTop = seLayout.visibleBottleTopCorner
+        precondition(visTop.y > 0 && visTop.y < 375)
+        let visTopDesignX = visTop.x / seLayout.scale
+        precondition(visTopDesignX > 390 && visTopDesignX < 603)
         // Blend fixtures (§6.3): recipes, solver, conservation, undo.
         precondition(BlendRecipes.match(for: [Ingredient(5, 1), Ingredient(2, 1)])?.outputColorID == 3)
         precondition(BlendRecipes.match(for: [Ingredient(5, 2), Ingredient(2, 2)])?.outputUnits == 4)

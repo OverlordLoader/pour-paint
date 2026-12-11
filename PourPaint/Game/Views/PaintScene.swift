@@ -44,11 +44,11 @@ final class PaintScene: SKScene {
     private var streamRightRimNode: SKShapeNode?
     private var streamCenterNode: SKShapeNode?
     /// The pour pose (locked concept): the bottle rotates to
-    /// PourLayout.tiltAngle (2.44 rad, 140°), body ~50° above
+    /// PourLayout.tiltAngle (2.04 rad, 117°), body ~27° above
     /// horizontal, mouth at the nozzle. The tilted bottle is
-    /// PourLayout.tiltedSize (96 DU) tall — a hero pourer, ~1/3 the
-    /// beaker height — not the old 64 DU, which read as a tiny bottle
-    /// pouring a thin line. Both numbers live in PourLayout, the
+    /// PourLayout.tiltedSize (144 DU) tall — the concept's bottle at
+    /// our capture scale — not the old 96 DU, which read as a smaller
+    /// bottle than the concept's. Both numbers live in PourLayout, the
     /// single source of truth, so the stream's closed end
     /// (mouth + axis × size) always matches the real bottle.
     private var splashNode: SKNode?
@@ -812,10 +812,10 @@ final class PaintScene: SKScene {
         // rack, enlarged in the bay). Its anchor is the mouth, so the
         // sprite's position IS the mouth.
         // A3.1 — the bottle genuinely rotates: it starts UPRIGHT with
-        // the upright texture and zRotation 0, and rotates to +2.44 rad
-        // (140°) during the tilt phase, so the body ends up ~50° above
+        // the upright texture and zRotation 0, and rotates to +2.04 rad
+        // (117°) during the tilt phase, so the body ends up ~27° above
         // horizontal — mouth at the nozzle, base up-right toward the
-        // rack, the same pose the old pre-rotated thin tube carried.
+        // rack, the pose the locked concept shows (measured 27.3°).
         // No texture swap: the pre-rotated thin-tube art
         // (tube-tilted-pouring.png) is retired from the pour, so the
         // pouring vessel finally matches the rack. The tilt phase is
@@ -828,12 +828,13 @@ final class PaintScene: SKScene {
                                  y: fromNode.position.y + fromNode.tubeH / 2)
         // A3.2 — the pouring bottle scales with the layout, at true
         // 2:3 aspect (the old square size squashed the fat bottle).
-        // Hero size (see tiltAngle/tiltedSize above): 96 DU tall, so
+        // Hero size (see tiltAngle/tiltedSize above): 144 DU tall, so
         // the pourer reads as the big fat corked bottle from the
-        // concept, not a miniature. The bay fits it: the base lands at
-        // (center+128, 36) design — inside the header band's vertical
-        // range (DU y10–58) but in the empty gap between the Level pill
-        // and the gear, and clear of the rack.
+        // concept, not a miniature. The bay fits it: the visible base
+        // lands at (center+153, 32) design and the visible top corner
+        // ~1 DU inside the stage top — inside the header band's
+        // vertical range (DU y10–58) but in the empty gap between the
+        // Level pill and the gear, and clear of the rack.
         let tiltedSize = PourLayout.tiltedSize * layout.scale
         let tilted = SKSpriteNode(texture: uprightTex,
                                   size: CGSize(width: tiltedSize * 2 / 3, height: tiltedSize))
@@ -954,7 +955,7 @@ final class PaintScene: SKScene {
             .wait(forDuration: liftDur),
             .run {
                 // The bottle rotates about its mouth anchor to the
-                // locked tiltAngle, body ~50° above horizontal, base
+                // locked tiltAngle, body ~27° above horizontal, base
                 // up-right toward the rack. No texture swap — the fat
                 // bottle texture IS the pouring vessel now.
                 tilted.run(.group([
