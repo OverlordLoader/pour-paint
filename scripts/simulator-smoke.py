@@ -57,6 +57,27 @@ def capture_settled(device_id, path, wait=5, attempts=2):
         time.sleep(wait)
 
 
+def assert_capture_state(container, name, args, expected):
+    """Semantic state assertion for a capture (Dec 11 evidence
+    integrity): the app writes smoke-state.json on render/commit/
+    done/freeze; the capture must show the state it claims — band
+    and chip counts, matched prefix, frozen/won — not merely exist
+    at the right size after a fixed wait. Launch arguments are
+    echoed in the file so a stale state cannot pass."""
+    state_file = container / "Documents/smoke-state.json"
+    if not state_file.exists():
+        raise RuntimeError(f"{name}: no smoke-state.json written")
+    state = json.loads(state_file.read_text())
+    for arg in args:
+        if arg not in state.get("arguments", []):
+            raise RuntimeError(f"{name}: stale smoke state, missing {arg}: {state}")
+    for key, want in expected.items():
+        got = state.get(key)
+        if got != want:
+            raise RuntimeError(f"{name}: state {key}={got!r}, expected {want!r}: {state}")
+    return state
+
+
 def start_recording(device_id, path):
     """Start a simctl screen recording in the background.
 
@@ -250,6 +271,7 @@ def main():
             run("xcrun", "simctl", "boot", device_id)
         run("xcrun", "simctl", "bootstatus", device_id, "-b")
         run("xcrun", "simctl", "install", device_id, str(app))
+        container = Path(run("xcrun", "simctl", "get_app_container", device_id, bundle, "data").strip())
         proof["launch"] = run("xcrun", "simctl", "launch", device_id, bundle).strip()
         time.sleep(8)
         capture_settled(device_id, OUTPUT / "startup.png")
@@ -286,8 +308,15 @@ def main():
         if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
             raise RuntimeError("Game exited before pour screenshot")
         capture_settled(device_id, OUTPUT / "pour.png")
+        # State assertion: 2 settled bands + 3rd incoming frozen
+        # pre-commit, 2 chips/pours displayed, 2 matched.
+        pour_state = assert_capture_state(
+            container, "pour.png", ["--smoke-pour"],
+            {"displayedBands": 2, "displayedPours": 2, "matchedPrefix": 2,
+             "frozen": True, "won": False})
         proof["gameplay_screens"].append({"level": 50, "launch": launch,
-                                          "screenshot": "pour.png", "process_alive": True})
+                                          "screenshot": "pour.png", "process_alive": True,
+                                          "state": pour_state})
         # Package A retention screens: daily, reward track, shop, endless.
         proof["retention_screens"] = []
         retention = [
@@ -347,6 +376,23 @@ def main():
             ("result-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh", "--smoke-hide-result"], "result.png", 16),
             ("result-modal-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh"], "result-modal.png", 16),
         ]
+        # Expected semantic state per capture (Dec 11): reference
+        # pour = concept state (3 settled + 4th incoming frozen,
+        # 3 chips, 3 matched, DEBUG reference target disclosed in
+        # the state file); settled = 3/6 matched 3; result pair =
+        # won, 6/6, matched 6.
+        v2_expected = {
+            "settled-50": {"displayedBands": 3, "displayedPours": 3,
+                           "matchedPrefix": 3, "won": False},
+            "reference-pour": {"target": [4, 0, 3, 4, 5, 2],
+                               "displayedBands": 3, "displayedPours": 3,
+                               "matchedPrefix": 3, "frozen": True, "won": False},
+            "reference-settled": {"target": [4, 0, 3, 4, 5, 2],
+                                  "displayedBands": 3, "displayedPours": 3,
+                                  "matchedPrefix": 3, "won": False},
+            "result-50": {"displayedBands": 6, "matchedPrefix": 6, "won": True},
+            "result-modal-50": {"displayedBands": 6, "matchedPrefix": 6, "won": True},
+        }
         for name, args, filename, wait in v2:
             # No recording here: the old gameplay recording (simctl
             # recordVideo around the passive blend-settled launch)
@@ -356,13 +402,20 @@ def main():
             # UI test at the end of the run (record_gameplay_clip),
             # which keeps the screen changing for the whole 15–20s.
             run("xcrun", "simctl", "terminate", device_id, bundle)
+            stale = container / "Documents/smoke-state.json"
+            if stale.exists():
+                stale.unlink()
             launch = run("xcrun", "simctl", "launch", device_id, bundle, *args).strip()
             time.sleep(wait)
             if bundle not in run("xcrun", "simctl", "spawn", device_id, "launchctl", "list"):
                 raise RuntimeError(f"Game exited before {name} screenshot")
             capture_settled(device_id, OUTPUT / filename, attempts=3)
-            proof["v2_screens"].append({"screen": name, "launch": launch,
-                                        "screenshot": filename, "process_alive": True})
+            entry = {"screen": name, "launch": launch,
+                     "screenshot": filename, "process_alive": True}
+            if name in v2_expected:
+                entry["state"] = assert_capture_state(
+                    container, filename, args, v2_expected[name])
+            proof["v2_screens"].append(entry)
         # Package C: starter-grant pricing in both states (fresh = free
         # grant on the HUD; --smoke-pricing-paid = grant exhausted, coin
         # prices back), weekly race / Codex / achievements screens, and

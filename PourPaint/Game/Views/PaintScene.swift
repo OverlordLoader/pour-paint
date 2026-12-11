@@ -668,6 +668,42 @@ final class PaintScene: SKScene {
         targetNode.render(engine.level.target, palette: palette)
     }
 
+    #if DEBUG
+    /// Semantic capture state (Dec 11 evidence integrity): the smoke
+    /// script asserts the state each capture claims to show —
+    /// band/chip counts, matched prefix, frozen/won — from this file
+    /// instead of trusting fixed waits and file size (r3 Codex).
+    /// Written on render/commit/done/freeze for smoke launches only;
+    /// the launch arguments are echoed so a stale file from a
+    /// previous launch cannot pass a later capture's assertion.
+    private func writeSmokeState(frozen: Bool = false) {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains(where: { $0.hasPrefix("--smoke") }),
+              let engine else { return }
+        let state: [String: Any] = [
+            "arguments": args,
+            "target": engine.level.target,
+            "supply": engine.level.supplyColors,
+            "canvas": engine.canvasColors,
+            "visualCanvas": visualCanvas,
+            "matchedPrefix": (targetNode as? TargetCardNode)?.matchedPrefix ?? -1,
+            "displayedBands": engine.displayedBands,
+            "displayedPours": engine.displayedPours,
+            "pourInFlight": engine.pourInFlight,
+            "won": engine.won,
+            "showWinOverlay": engine.showWinOverlay,
+            "frozen": frozen,
+        ]
+        guard let data = try? JSONSerialization.data(
+                withJSONObject: state, options: [.prettyPrinted, .sortedKeys])
+        else { return }
+        let url = FileManager.default.urls(for: .documentDirectory,
+                                           in: .userDomainMask)[0]
+            .appendingPathComponent("smoke-state.json")
+        try? data.write(to: url, options: .atomic)
+    }
+    #endif
+
     private func renderAll() {
         guard let engine else { return }
         refreshTargetMatchedState()
@@ -680,6 +716,9 @@ final class PaintScene: SKScene {
         renderHintStrip()
         updateLessonRing()
         updateBeakerCaption()
+        #if DEBUG
+        writeSmokeState()
+        #endif
     }
 
     /// V3 §2 — while the first layering lesson is active, briefly
@@ -795,6 +834,9 @@ final class PaintScene: SKScene {
         // hint, win) — the canvas may have changed without a pour.
         // Same for the target's matched checks (win/undo paths).
         refreshTargetMatchedState()
+        #if DEBUG
+        writeSmokeState()
+        #endif
         renderHintStrip()
         updateLessonRing()
         updateBeakerCaption()
@@ -1073,6 +1115,9 @@ final class PaintScene: SKScene {
         // The matched checks flip at the same presentation commit as
         // the counters and history strip — not mid-feed, not never.
         refreshTargetMatchedState()
+        #if DEBUG
+        writeSmokeState()
+        #endif
         enterTail()
     }
 
@@ -1099,6 +1144,7 @@ final class PaintScene: SKScene {
         }
         pourPhase = .idle
         isPaused = true
+        writeSmokeState(frozen: true)
     }
     #endif
 
@@ -1623,6 +1669,134 @@ final class PaintScene: SKScene {
             try check(abs(targetInterior.minX - 88.0 / 1024.0) < 1e-9
                       && abs(targetInterior.minY - (1024.0 - 872.0) / 1024.0) < 1e-9,
                       "Target interior sits at the measured offset")
+
+            // Color gates on the RENDERED surfaces (Dec 11 material
+            // code lane; r3 reviews: 0 of the scene checks asserted
+            // any color). For every pigment: band material and stream
+            // texture distributions (S range ≥40, V range ≥27, modal
+            // share <5%), pill modal hue within 6° and pill↔band
+            // median ΔE76 ≤5 with no far-hue halo pixels, supply
+            // bottle modal hue within 6° of the palette hue.
+            func imageStats(_ image: UIImage, excludeTop: Double = 0)
+                -> (modalHue: Double, medianRGB: (Int, Int, Int),
+                    sRange: Double, vRange: Double, modalShare: Double,
+                    farHueShare: Double, targetHue: Double)? {
+                guard let cg = image.cgImage else { return nil }
+                let w = cg.width, h = cg.height
+                var pixels = [UInt8](repeating: 0, count: w * h * 4)
+                let ok = pixels.withUnsafeMutableBytes { buf -> Bool in
+                    guard let ctx = CGContext(
+                        data: buf.baseAddress, width: w, height: h,
+                        bitsPerComponent: 8, bytesPerRow: w * 4,
+                        space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    else { return false }
+                    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+                    return true
+                }
+                guard ok else { return nil }
+                var bins = [Int](repeating: 0, count: 360)
+                var sats: [Double] = [], vals: [Double] = []
+                var reds: [Int] = [], greens: [Int] = [], blues: [Int] = []
+                var counts: [Int: Int] = [:]
+                var total = 0
+                for y in Int(Double(h) * excludeTop)..<h {
+                    for x in 0..<w {
+                        let i = (y * w + x) * 4
+                        let a = Double(pixels[i + 3])
+                        guard a > 200 else { continue }
+                        let un = { (c: UInt8) in min(1, Double(c) / a) }
+                        let hsv = PaintMaterial.rgbToHSV(
+                            r: un(pixels[i]), g: un(pixels[i + 1]), b: un(pixels[i + 2]))
+                        total += 1
+                        sats.append(hsv.s * 100); vals.append(hsv.v * 100)
+                        let rgb = PaintMaterial.rgb255(from: hsv)
+                        counts[rgb.r << 16 | rgb.g << 8 | rgb.b, default: 0] += 1
+                        if hsv.s > 0.5, hsv.v > 0.25 {
+                            bins[Int(hsv.h) % 360] += 1
+                            reds.append(rgb.r); greens.append(rgb.g); blues.append(rgb.b)
+                        }
+                    }
+                }
+                guard total > 0, !reds.isEmpty else { return nil }
+                var modal = 0, best = -1
+                for bin in 0..<360 {
+                    var mass = 0
+                    for d in -2...2 { mass += bins[(bin + d + 360) % 360] }
+                    if mass > best { best = mass; modal = bin }
+                }
+                sats.sort(); vals.sort(); reds.sort(); greens.sort(); blues.sort()
+                func pct(_ a: [Double], _ q: Double) -> Double {
+                    a[Int(q * Double(a.count - 1))]
+                }
+                return (Double(modal),
+                        (reds[reds.count / 2], greens[greens.count / 2],
+                         blues[blues.count / 2]),
+                        pct(sats, 0.95) - pct(sats, 0.05),
+                        pct(vals, 0.95) - pct(vals, 0.05),
+                        Double(counts.values.max() ?? 0) / Double(total),
+                        0, 0)
+            }
+            for color in Palette.all {
+                let target = PaintMaterial.hsv(ofHex: color.hex)
+                let material = NodeTextures.liquidMaterialImage(body: color.skColor)
+                guard let band = imageStats(material),
+                      let pillImage = BatchOne.bandImage(for: color.id),
+                      let pill = imageStats(pillImage),
+                      let bottleImage = BatchOne.supplyImage(for: color.id),
+                      let bottle = imageStats(bottleImage, excludeTop: 0.35)
+                else { throw Failure(message: "Color stats missing for \(color.name)") }
+                try check(band.sRange >= 40 && band.vRange >= 27 && band.modalShare < 0.05,
+                          "\(color.name) band material S/V range and modal share")
+                try check(abs(PaintMaterial.hueDelta(from: target.h, to: pill.modalHue)) <= 6,
+                          "\(color.name) pill modal hue within 6 degrees")
+                try check(abs(PaintMaterial.hueDelta(from: target.h, to: bottle.modalHue)) <= 6,
+                          "\(color.name) bottle modal hue within 6 degrees")
+                try check(PaintMaterial.deltaE76(
+                            (pill.medianRGB.0, pill.medianRGB.1, pill.medianRGB.2),
+                            (band.medianRGB.0, band.medianRGB.1, band.medianRGB.2)) <= 5,
+                          "\(color.name) pill-band median deltaE within 5")
+                let stream = NodeTextures.streamRamp(body: color.skColor)
+                let streamImage = UIImage(cgImage: stream.cgImage())
+                guard let shaft = imageStats(streamImage)
+                else { throw Failure(message: "Stream stats missing for \(color.name)") }
+                try check(shaft.sRange >= 40 && shaft.vRange >= 27 && shaft.modalShare < 0.05,
+                          "\(color.name) stream material S/V range and modal share")
+            }
+            // Ink halo: no saturated pill pixel more than 25° from
+            // its pigment hue (the baked crimson line, snapped by the
+            // re-grade). Checked on the two worst r3 offenders' bases.
+            for color in Palette.all {
+                guard let pillImage = BatchOne.bandImage(for: color.id),
+                      let cg = pillImage.cgImage else { continue }
+                let target = PaintMaterial.hsv(ofHex: color.hex)
+                let w = cg.width, h = cg.height
+                var pixels = [UInt8](repeating: 0, count: w * h * 4)
+                _ = pixels.withUnsafeMutableBytes { buf -> Bool in
+                    guard let ctx = CGContext(
+                        data: buf.baseAddress, width: w, height: h,
+                        bitsPerComponent: 8, bytesPerRow: w * 4,
+                        space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    else { return false }
+                    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+                    return true
+                }
+                var halo = 0
+                for i in stride(from: 0, to: pixels.count, by: 4) {
+                    let a = Double(pixels[i + 3])
+                    guard a > 200 else { continue }
+                    let un = { (c: UInt8) in min(1, Double(c) / a) }
+                    let hsv = PaintMaterial.rgbToHSV(
+                        r: un(pixels[i]), g: un(pixels[i + 1]), b: un(pixels[i + 2]))
+                    if hsv.s > 0.5,
+                       abs(PaintMaterial.hueDelta(from: target.h, to: hsv.h)) > 25 {
+                        halo += 1
+                    }
+                }
+                try check(halo == 0, "\(color.name) pill has no far-hue ink halo")
+            }
+
             let first = engine.level.target[0]
             engine.tapSupply(engine.level.supplyColors.firstIndex(of: first)!)
             try check(engine.busy, "Pour locks input during animation")
@@ -1630,6 +1804,13 @@ final class PaintScene: SKScene {
             try check(engine.canvasUnitCount == 1, "Rapid second tap does not pour")
             try await settle()
             try check(visualCanvas == engine.canvasColors, "Animated canvas matches rules")
+            // Target matched state refreshes in animated play (Dec
+            // 11): one correct animated pour shows one check, with
+            // no renderAll in between.
+            if let card = targetNode as? TargetCardNode {
+                try check(card.matchedPrefix == 1,
+                          "Animated pour refreshes target matched state to 1")
+            }
             liquidProbe = dumpLiquid()
             // Persist the probe on its own file immediately: if anything
             // later in the regression (or the final report's JSON write)
@@ -1658,9 +1839,17 @@ final class PaintScene: SKScene {
             try check(supplyNodes.allSatisfy { $0.tubeW - 26 >= 12 }, "Small-screen supply paint remains visible")
             size = oldSize
             engine.restart()
-            for color in engine.level.target {
+            for (step, color) in engine.level.target.enumerated() {
                 engine.tapSupply(engine.level.supplyColors.firstIndex(of: color)!)
                 try await settle()
+                if let card = targetNode as? TargetCardNode {
+                    try check(card.matchedPrefix == step + 1,
+                              "Target matched state tracks animated pours")
+                }
+            }
+            if let card = targetNode as? TargetCardNode {
+                try check(card.matchedPrefix == engine.level.target.count,
+                          "Target matched state reaches full count at win")
             }
             try check(engine.won && engine.showWinOverlay && engine.lastStars == 3,
                       "Animated solution reaches three-star win overlay")

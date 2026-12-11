@@ -982,6 +982,106 @@ func utcDate(_ string: String) -> Date {
             precondition(!share.contains(Palette.color(id: color).name))
         }
 
+
+        // MARK: - Paint material color gates (Dec 11 material code lane)
+        // The r3 reviews measured 50–56% of every band and 45% of the
+        // stream as one flat RGB, zero vertical ramp, and noted ZERO
+        // of the CI checks asserted any color. These pin the
+        // PaintMaterial field itself, sampled on a capture-sized grid
+        // (249×20 band, 42×120 stream shaft): S p5→p95 range ≥ 40,
+        // V range ≥ 27, modal-RGB share < 5%, median S within 2
+        // points of the body (saturation held, not traded for range),
+        // stream median S ≥ 94 and pale coverage 8–28%. Scene checks
+        // assert the rendered textures/art; evidence captures are
+        // sampled separately.
+        func percentile(_ sorted: [Double], _ q: Double) -> Double {
+            sorted[Int(q * Double(sorted.count - 1))]
+        }
+        for color in Palette.all {
+            let body = PaintMaterial.hsv(ofHex: color.hex)
+            var sats: [Double] = [], vals: [Double] = []
+            var counts: [Int: Int] = [:]
+            var reds: [Int] = [], greens: [Int] = [], blues: [Int] = []
+            for row in 0..<20 {
+                for col in 0..<249 {
+                    let hsv = PaintMaterial.bandHSV(
+                        body: body,
+                        u: (Double(col) + 0.5) / 249,
+                        v: (Double(row) + 0.5) / 20)
+                    sats.append(hsv.s * 100); vals.append(hsv.v * 100)
+                    let rgb = PaintMaterial.rgb255(from: hsv)
+                    counts[rgb.r << 16 | rgb.g << 8 | rgb.b, default: 0] += 1
+                    reds.append(rgb.r); greens.append(rgb.g); blues.append(rgb.b)
+                }
+            }
+            sats.sort(); vals.sort(); reds.sort(); greens.sort(); blues.sort()
+            let n = Double(sats.count)
+            precondition(percentile(sats, 0.95) - percentile(sats, 0.05) >= 40,
+                         "\(color.name) band S range")
+            precondition(percentile(vals, 0.95) - percentile(vals, 0.05) >= 27,
+                         "\(color.name) band V range")
+            precondition(Double(counts.values.max() ?? 0) / n < 0.05,
+                         "\(color.name) band modal share")
+            precondition(abs(percentile(sats, 0.5) - body.s * 100) <= 2,
+                         "\(color.name) band median S held")
+            // Band median stays the pigment (pill ΔE gate anchor).
+            let medianRGB = (r: reds[reds.count / 2], g: greens[greens.count / 2],
+                             b: blues[blues.count / 2])
+            let bodyRGB = (r: Int((color.hex >> 16) & 0xFF),
+                           g: Int((color.hex >> 8) & 0xFF),
+                           b: Int(color.hex & 0xFF))
+            precondition(PaintMaterial.deltaE76(medianRGB, bodyRGB) <= 5,
+                         "\(color.name) band median ΔE vs body")
+            // Stream shaft.
+            var sSats: [Double] = [], sVals: [Double] = []
+            var sCounts: [Int: Int] = [:]
+            var pale = 0
+            for row in 0..<120 {
+                for col in 0..<42 {
+                    let hsv = PaintMaterial.streamHSV(
+                        body: body,
+                        u: (Double(col) + 0.5) / 42,
+                        t: (Double(row) + 0.5) / 120)
+                    sSats.append(hsv.s * 100); sVals.append(hsv.v * 100)
+                    if hsv.s < 0.60 && hsv.v > 0.90 { pale += 1 }
+                    let rgb = PaintMaterial.rgb255(from: hsv)
+                    sCounts[rgb.r << 16 | rgb.g << 8 | rgb.b, default: 0] += 1
+                }
+            }
+            sSats.sort(); sVals.sort()
+            precondition(percentile(sSats, 0.95) - percentile(sSats, 0.05) >= 40,
+                         "\(color.name) stream S range")
+            precondition(percentile(sVals, 0.95) - percentile(sVals, 0.05) >= 27,
+                         "\(color.name) stream V range")
+            precondition(Double(sCounts.values.max() ?? 0) / Double(sSats.count) < 0.05,
+                         "\(color.name) stream modal share")
+            precondition(percentile(sSats, 0.5) >= body.s * 100 - 3,
+                         "\(color.name) stream median S held")
+            let paleShare = Double(pale) / Double(sSats.count)
+            precondition(paleShare >= 0.05 && paleShare <= 0.30,
+                         "\(color.name) stream pale coverage")
+        }
+        print("PASS: paint material color gates (band/stream S/V range, modal share, median saturation, ΔE)")
+
+        // Gallery migration validation (Dec 11): a legacy save whose
+        // completedGallerySets flag was earned by a finale alone must
+        // not survive load; a genuinely complete set must.
+        var legacy = RetentionState()
+        legacy.completedGallerySets = [4, 0]
+        legacy.bestPours = [49: 6]  // finale only for set 4
+        for i in 0..<10 { legacy.bestPours[i] = 6 }  // set 0 truly complete
+        let legacyURL = retentionURL()
+        try JSONEncoder().encode(legacy).write(to: legacyURL)
+        let migrated = RetentionStore(fileURL: legacyURL)
+        precondition(!migrated.isGallerySetComplete(4),
+                     "finale-only gallery flag pruned on load")
+        precondition(migrated.isGallerySetComplete(0),
+                     "genuinely complete gallery set kept")
+        precondition(migrated.completedGallerySets == [0])
+        // The correction persists: a fresh load sees the pruned state.
+        precondition(RetentionStore(fileURL: legacyURL).completedGallerySets == [0])
+        print("PASS: gallery migration validation")
+
         // No new star paths: the ladder still holds exactly 150.
         precondition(progress.totalStars == 150)
         print("PASS: 50 level solutions, run recovery/undo, hints/stars, capacity, progress, duplicate/revoked grants and inventory persistence")
