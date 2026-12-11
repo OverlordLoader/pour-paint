@@ -250,7 +250,7 @@ def main():
     proof = {"status": "started", "scope": "native compile, simulator screens and scene integration",
              "signing": False, "purchases_tested": False, "full_playtest": False,
              "revision": revision,
-             "tree": git_out("rev-parse", f"{revision}^{{tree}}"),
+             "tree": git_out("rev-parse", "HEAD^{tree}"),
              "run_id": os.environ.get("GITHUB_RUN_ID")}
     proof["runner_architecture"] = platform.machine()
     device_id = None
