@@ -10,8 +10,8 @@ swiftc PourPaint/Game/Models.swift PourPaint/Game/LevelGenerator.swift \
   PourPaint/Game/DailyPuzzle.swift PourPaint/Game/CoinRules.swift \
   PourPaint/Game/Cosmetics.swift PourPaint/Game/RetentionStore.swift \
   PourPaint/Game/PackageC.swift \
-  tests/EngineRegression.swift -o python3 -c 'import subprocess,sys; sys.exit(subprocess.run(sys.argv[1:],timeout=240).returncode)' .ai/tmp/engine-regression
-.ai/tmp/engine-regression
+  tests/EngineRegression.swift -o .ai/tmp/engine-regression
+python3 -c 'import subprocess,sys; sys.exit(subprocess.run(sys.argv[1:],timeout=240).returncode)' .ai/tmp/engine-regression
 .ai/tmp/engine-regression --fingerprint > .ai/tmp/levels-first.txt
 .ai/tmp/engine-regression --fingerprint > .ai/tmp/levels-second.txt
 diff -u .ai/tmp/levels-first.txt .ai/tmp/levels-second.txt
