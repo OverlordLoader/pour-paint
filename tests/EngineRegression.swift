@@ -230,8 +230,8 @@ func utcDate(_ string: String) -> Date {
         migDefaults.set(Data("legacy-partial".utf8), forKey: "pourpaint.run.3")
         migDefaults.set(Data("legacy-daily".utf8),
                         forKey: "pourpaint.run.daily.2026-12-01")
-        let migrated = ProgressStore(defaults: migDefaults)
-        precondition(migrated.unlocked == 7 && migrated.totalStars == 5,
+        let genMigrated = ProgressStore(defaults: migDefaults)
+        precondition(genMigrated.unlocked == 7 && genMigrated.totalStars == 5,
                      "migration keeps stars/unlocked")
         precondition(migDefaults.data(forKey: "pourpaint.run.3") == nil
                      && migDefaults.data(forKey: "pourpaint.run.daily.2026-12-01") == nil,
