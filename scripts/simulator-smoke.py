@@ -446,7 +446,7 @@ def main():
             "--smoke-level", "0", "--scene-regression")
         container = Path(run("xcrun", "simctl", "get_app_container", device_id, bundle, "data").strip())
         result_file = container / "Documents/scene-regression.json"
-        deadline = time.monotonic() + 55
+        deadline = time.monotonic() + 180  # color checks regrade 10 pigments; 55s timed out Dec 11
         while not result_file.exists() and time.monotonic() < deadline:
             time.sleep(1)
         result = json.loads(result_file.read_text())
