@@ -139,6 +139,23 @@ enum PaintLevelGenerator {
         // (same seed sequence, more rejections).
         guard Set(target).count == bands else { return nil }
 
+        // Positional discriminability (r5): adjacent target bands
+        // must be ΔE76 ≥ 40 apart. The palette-wide gate (≥30) is
+        // global; the failure was positional — Level 1 shipped
+        // Tangerine/Lemon (ΔE 32.7, the tightest warm pair) as
+        // adjacent rows in the first puzzle. Tight pairs
+        // (Tangerine–Lemon 32.7, Blueberry–Grape 33.7,
+        // Cherry–Bubblegum 35.5) may still co-occur non-adjacently.
+        for (a, b) in zip(target, target.dropFirst()) {
+            let ca = Palette.color(id: a), cb = Palette.color(id: b)
+            func rgb(_ c: GameColor) -> (r: Int, g: Int, b: Int) {
+                (Int((c.hex >> 16) & 0xFF), Int((c.hex >> 8) & 0xFF),
+                 Int(c.hex & 0xFF))
+            }
+            guard PaintMaterial.deltaE76(rgb(ca), rgb(cb)) >= 40
+            else { return nil }
+        }
+
         // The supply rack holds the colors the target needs, shuffled
         // so tube position carries no information. A1.7 — decoy supplies
         // (index >= 30): append unused colors from the level's pool

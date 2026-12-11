@@ -1009,7 +1009,7 @@ final class PaintScene: SKScene {
         stream.alpha = 0
         let ramp = NodeTextures.streamRamp(body: colorSK)
         var quads: [SKSpriteNode] = []
-        for i in 0..<28 {
+        for i in 0..<PourStreamGeometry.segmentCount {
             // Each quad shows its own slice of the stream material:
             // segment i covers its [tail, head] sub-interval of the
             // field (PourStreamGeometry.sliceRect — increasing
@@ -1021,7 +1021,8 @@ final class PaintScene: SKScene {
             // backwards with a jump per quad (r4 Codex P2).
             let slice = SKTexture(
                 rect: PourStreamGeometry.sliceRect(
-                    segment: i, segments: 28, tail: 0, head: 1),
+                    segment: i, segments: PourStreamGeometry.segmentCount,
+                    tail: 0, head: 1),
                 in: ramp)
             let quad = SKSpriteNode(texture: slice, size: .zero)
             quad.zPosition = 41
@@ -1197,21 +1198,28 @@ final class PaintScene: SKScene {
         let samples = PourStreamGeometry.sample(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
+        let segmentCount = max(0, samples.count - 1)
         // Re-cut quad slices for the visible interval so a partial
         // stream shows its own sub-field, not the whole field
-        // compressed (r4 Codex P2).
-        if let ramp = streamRampTexture,
-           streamSliceInterval?.tail != tail || streamSliceInterval?.head != head {
+        // compressed (r4 Codex P2). Quantized to 1/256 steps and
+        // skipped when nothing is visible (r5 N6: head/tail animate
+        // continuously, so the exact-inequality check allocated 28
+        // SKTextures nearly every frame, including zero-height
+        // rects for quads about to hide).
+        let qTail = (tail * 256).rounded() / 256
+        let qHead = (head * 256).rounded() / 256
+        if segmentCount > 0, qHead > qTail, let ramp = streamRampTexture,
+           streamSliceInterval?.tail != qTail
+            || streamSliceInterval?.head != qHead {
             for (i, quad) in streamQuads.enumerated() {
                 quad.texture = SKTexture(
                     rect: PourStreamGeometry.sliceRect(
                         segment: i, segments: streamQuads.count,
-                        tail: tail, head: head),
+                        tail: qTail, head: qHead),
                     in: ramp)
             }
-            streamSliceInterval = (tail, head)
+            streamSliceInterval = (qTail, qHead)
         }
-        let segmentCount = max(0, samples.count - 1)
         for (i, quad) in streamQuads.enumerated() {
             guard i < segmentCount else { quad.isHidden = true; continue }
             let a = samples[i]
@@ -1712,7 +1720,7 @@ final class PaintScene: SKScene {
             func imageStats(_ image: UIImage, excludeTop: Double = 0)
                 -> (modalHue: Double, medianRGB: (Int, Int, Int),
                     sRange: Double, vRange: Double, modalShare: Double,
-                    farHueShare: Double, targetHue: Double)? {
+                    p05Value: Double, paleShare: Double)? {
                 guard let cg = image.cgImage else { return nil }
                 let w = cg.width, h = cg.height
                 var pixels = [UInt8](repeating: 0, count: w * h * 4)
@@ -1732,6 +1740,7 @@ final class PaintScene: SKScene {
                 var reds: [Int] = [], greens: [Int] = [], blues: [Int] = []
                 var counts: [Int: Int] = [:]
                 var total = 0
+                var pale = 0
                 for y in Int(Double(h) * excludeTop)..<h {
                     for x in 0..<w {
                         let i = (y * w + x) * 4
@@ -1741,6 +1750,7 @@ final class PaintScene: SKScene {
                         let hsv = PaintMaterial.rgbToHSV(
                             r: un(pixels[i]), g: un(pixels[i + 1]), b: un(pixels[i + 2]))
                         total += 1
+                        if hsv.s < 0.60 && hsv.v > 0.90 { pale += 1 }
                         sats.append(hsv.s * 100); vals.append(hsv.v * 100)
                         let rgb = PaintMaterial.rgb255(from: hsv)
                         counts[rgb.r << 16 | rgb.g << 8 | rgb.b, default: 0] += 1
@@ -1767,7 +1777,8 @@ final class PaintScene: SKScene {
                         pct(sats, 0.95) - pct(sats, 0.05),
                         pct(vals, 0.95) - pct(vals, 0.05),
                         Double(counts.values.max() ?? 0) / Double(total),
-                        0, 0)
+                        pct(vals, 0.05),
+                        Double(pale) / Double(total))
             }
             for color in Palette.all {
                 let target = PaintMaterial.hsv(ofHex: color.hex)
@@ -1792,11 +1803,20 @@ final class PaintScene: SKScene {
                 let streamImage = UIImage(cgImage: stream.cgImage())
                 guard let shaft = imageStats(streamImage)
                 else { throw Failure(message: "Stream stats missing for \(color.name)") }
-                // Stream V gate ≥18, not the band's ≥27: the locked
-                // concept's stream transect is V 71–100 (r4) — a
-                // ≥27 gate forces dark rims it does not have.
-                try check(shaft.sRange >= 40 && shaft.vRange >= 18 && shaft.modalShare < 0.05,
-                          "\(color.name) stream material S/V range and modal share")
+                // Concept-derived stream gates on the rendered
+                // texture (r5; derivation in PaintMaterial.streamHSV):
+                // darkness floor p05 V ≥ 62 (concept darkest ≈71),
+                // pale bracket 28–45% (concept core ~40%), S range
+                // anti-flat, modal <2.5% with headroom. V-range and
+                // median-S gates dropped — both forbade the concept
+                // ribbon they claimed to target.
+                try check(shaft.sRange >= 40 && shaft.p05Value >= 62
+                          && shaft.modalShare < 0.025
+                          && shaft.paleShare >= 0.28
+                          && shaft.paleShare <= 0.45,
+                          "\(color.name) stream concept gates "
+                          + "(sRange \(shaft.sRange), p05V \(shaft.p05Value), "
+                          + "modal \(shaft.modalShare), pale \(shaft.paleShare))")
             }
             // Ink halo: no saturated pill pixel more than 25° from
             // its pigment hue (the baked crimson line, snapped by

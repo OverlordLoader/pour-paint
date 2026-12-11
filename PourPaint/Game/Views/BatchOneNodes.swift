@@ -144,7 +144,7 @@ final class TargetCardNode: BoardTubeNode {
             // margin), so sprite-edge-relative placement still
             // landed on the backdrop in the first capture read.
             let barW = max(3, side * 0.02)
-            let bar = SKShapeNode(rect: CGRect(x: frame.minX + 2,
+            let bar = SKShapeNode(rect: CGRect(x: frame.minX + 4,
                                                y: rowY + unitH * 0.12,
                                                width: barW, height: unitH * 0.76),
                                   cornerRadius: barW / 2)
@@ -154,7 +154,7 @@ final class TargetCardNode: BoardTubeNode {
             bandLayer.addChild(bar)
             let badgeD = min(unitH * 0.82, 18)
             let badge = SKShapeNode(circleOfRadius: badgeD / 2)
-            badge.position = CGPoint(x: frame.maxX - badgeD / 2 - 4,
+            badge.position = CGPoint(x: frame.maxX - badgeD / 2 - 6,
                                      y: rowY + unitH / 2)
             badge.fillColor = UIColor(hex: 0xFFD60A)
             badge.strokeColor = UIColor(hex: 0x8A6D00)
@@ -176,10 +176,24 @@ final class TargetCardNode: BoardTubeNode {
     override func popTop() {
         bandLayer.removeAction(forKey: "pop")
         bandLayer.setScale(1.0)
-        let pop = SKAction.sequence([
-            .scale(to: 1.06, duration: 0.10),
-            .scale(to: 1.0, duration: 0.16),
+        bandLayer.position = .zero
+        // Scale about the card centre, not the node origin (r5
+        // win-pulse containment): scaling 1.06 about the origin
+        // pushed the matched bar ~1px outside the card plate at
+        // peak. Compensating position keeps the centre fixed, and
+        // the matched bar/badge insets absorb the residual growth.
+        let centre = CGPoint(x: 0, y: side / 2)
+        let peak: CGFloat = 1.04
+        let grow = SKAction.group([
+            .scale(to: peak, duration: 0.10),
+            .move(to: CGPoint(x: centre.x * (1 - peak),
+                              y: centre.y * (1 - peak)), duration: 0.10),
         ])
+        let shrink = SKAction.group([
+            .scale(to: 1.0, duration: 0.16),
+            .move(to: .zero, duration: 0.16),
+        ])
+        let pop = SKAction.sequence([grow, shrink])
         pop.timingMode = .easeInEaseOut
         bandLayer.run(pop, withKey: "pop")
     }
@@ -503,10 +517,24 @@ final class BeakerNode: BoardTubeNode {
     override func popTop() {
         bandLayer.removeAction(forKey: "pop")
         bandLayer.setScale(1.0)
-        let pop = SKAction.sequence([
-            .scale(to: 1.06, duration: 0.10),
-            .scale(to: 1.0, duration: 0.16),
+        bandLayer.position = .zero
+        // Scale about the card centre, not the node origin (r5
+        // win-pulse containment): scaling 1.06 about the origin
+        // pushed the matched bar ~1px outside the card plate at
+        // peak. Compensating position keeps the centre fixed, and
+        // the matched bar/badge insets absorb the residual growth.
+        let centre = CGPoint(x: 0, y: side / 2)
+        let peak: CGFloat = 1.04
+        let grow = SKAction.group([
+            .scale(to: peak, duration: 0.10),
+            .move(to: CGPoint(x: centre.x * (1 - peak),
+                              y: centre.y * (1 - peak)), duration: 0.10),
         ])
+        let shrink = SKAction.group([
+            .scale(to: 1.0, duration: 0.16),
+            .move(to: .zero, duration: 0.16),
+        ])
+        let pop = SKAction.sequence([grow, shrink])
         pop.timingMode = .easeInEaseOut
         bandLayer.run(pop, withKey: "pop")
     }

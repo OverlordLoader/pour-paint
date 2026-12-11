@@ -235,9 +235,23 @@ def record_gameplay_clip(device_id):
 
 def main():
     OUTPUT.mkdir(exist_ok=True)
+    # Evidence provenance (r5 D4): stamp the PR head commit the
+    # captures were built from, not GITHUB_SHA (the synthetic PR
+    # merge commit, which is not in the repository). Fall back to
+    # the local HEAD, then "local". Tree hash ties PNGs to content
+    # even if the commit is later rebased.
+    def git_out(*args):
+        try:
+            return run("git", *args).strip()
+        except Exception:  # noqa: BLE001 - provenance is best effort
+            return None
+    revision = (os.environ.get("HEAD_SHA") or git_out("rev-parse", "HEAD")
+                or "local")
     proof = {"status": "started", "scope": "native compile, simulator screens and scene integration",
              "signing": False, "purchases_tested": False, "full_playtest": False,
-             "revision": os.environ.get("GITHUB_SHA", "local")}
+             "revision": revision,
+             "tree": git_out("rev-parse", f"{revision}^{{tree}}"),
+             "run_id": os.environ.get("GITHUB_RUN_ID")}
     proof["runner_architecture"] = platform.machine()
     device_id = None
     try:
@@ -302,6 +316,12 @@ def main():
         # start on the loaded Intel runner + the 0.6s start delay +
         # two pours + the frozen third.
         run("xcrun", "simctl", "terminate", device_id, bundle)
+        # Stale-state guard (r5 D5): unlink the previous capture's
+        # smoke-state.json so assert_capture_state can never pass on
+        # a leftover file if this launch fails to write one.
+        stale = container / "Documents/smoke-state.json"
+        if stale.exists():
+            stale.unlink()
         launch = run("xcrun", "simctl", "launch", device_id, bundle,
                      "--smoke-level", "49", "--smoke-pour", "--smoke-fresh").strip()
         time.sleep(10)
@@ -442,10 +462,14 @@ def main():
             proof["package_c_screens"].append({"screen": name, "launch": launch,
                                                "screenshot": filename, "process_alive": True})
         run("xcrun", "simctl", "terminate", device_id, bundle)
-        run("xcrun", "simctl", "launch", device_id, bundle,
-            "--smoke-level", "0", "--scene-regression")
         container = Path(run("xcrun", "simctl", "get_app_container", device_id, bundle, "data").strip())
         result_file = container / "Documents/scene-regression.json"
+        # Stale-result guard (r5 D5): a leftover scene-regression.json
+        # from an earlier launch must not satisfy the wait below.
+        if result_file.exists():
+            result_file.unlink()
+        run("xcrun", "simctl", "launch", device_id, bundle,
+            "--smoke-level", "0", "--scene-regression")
         deadline = time.monotonic() + 180  # color checks regrade 10 pigments; 55s timed out Dec 11
         while not result_file.exists() and time.monotonic() < deadline:
             time.sleep(1)

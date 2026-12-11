@@ -10,6 +10,11 @@ import CoreGraphics
 // computes it in scene coords (y-up) with the spec formulas mirrored.
 
 enum PourStreamGeometry {
+    /// One shared segment count (r5 N5): quad construction, sampling
+    /// and texture slicing must agree or slice i silently stops
+    /// matching quad i's geometry.
+    static let segmentCount = 28
+
     /// P1 = P0 + nozzleDirection × 30 DU; P2 pulls the curve toward the
     /// surface while keeping it gravity-directed and monotonic.
     /// `unit` is DU per point (the layout scale), so control lengths
@@ -77,7 +82,7 @@ enum PourStreamGeometry {
     /// tapers instead.
     static func sample(p0: CGPoint, p1: CGPoint, p2: CGPoint, p3: CGPoint,
                        head: CGFloat, tail: CGFloat, time: CGFloat,
-                       unit: CGFloat, segments: Int = 28) -> [(point: CGPoint, width: CGFloat)] {
+                       unit: CGFloat, segments: Int = PourStreamGeometry.segmentCount) -> [(point: CGPoint, width: CGFloat)] {
         guard head > tail else { return [] }
         let count = max(2, segments)
         var out: [(CGPoint, CGFloat)] = []
@@ -96,7 +101,7 @@ enum PourStreamGeometry {
     /// the derivative vanishes (endpoints too close).
     static func outlinePath(p0: CGPoint, p1: CGPoint, p2: CGPoint, p3: CGPoint,
                             head: CGFloat, tail: CGFloat, time: CGFloat,
-                            unit: CGFloat, segments: Int = 28) -> CGPath? {
+                            unit: CGFloat, segments: Int = PourStreamGeometry.segmentCount) -> CGPath? {
         let samples = sample(p0: p0, p1: p1, p2: p2, p3: p3,
                              head: head, tail: tail, time: time, unit: unit, segments: segments)
         guard samples.count >= 2 else { return nil }

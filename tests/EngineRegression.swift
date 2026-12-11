@@ -63,6 +63,16 @@ func utcDate(_ string: String) -> Date {
             let e = engine(index)
             let level = e.level
             precondition(level.target.count <= canvasCapacity)
+            // Positional discriminability (r5): adjacent bands ΔE ≥ 40.
+            for (a, b) in zip(level.target, level.target.dropFirst()) {
+                func rgb(_ id: Int) -> (r: Int, g: Int, b: Int) {
+                    let hex = Palette.color(id: id).hex
+                    return (Int((hex >> 16) & 0xFF), Int((hex >> 8) & 0xFF),
+                            Int(hex & 0xFF))
+                }
+                precondition(PaintMaterial.deltaE76(rgb(a), rgb(b)) >= 40,
+                             "level \(index + 1) adjacent bands \(a)-\(b) ΔE")
+            }
             // A1.7 — decoys (index >= 30): the rack is a SUPERSET of the
             // target, capped at 6 tubes (Dec 10 Codex+Claude pass: the
             // 7–8-supply rack rendered 44 DU tiles, ~37pt on an SE,
@@ -1032,40 +1042,18 @@ func utcDate(_ string: String) -> Date {
                            b: Int(color.hex & 0xFF))
             precondition(PaintMaterial.deltaE76(medianRGB, bodyRGB) <= 5,
                          "\(color.name) band median ΔE vs body")
-            // Stream shaft.
-            var sSats: [Double] = [], sVals: [Double] = []
-            var sCounts: [Int: Int] = [:]
-            var pale = 0
-            for row in 0..<120 {
-                for col in 0..<42 {
-                    let hsv = PaintMaterial.streamHSV(
-                        body: body,
-                        u: (Double(col) + 0.5) / 42,
-                        t: (Double(row) + 0.5) / 120)
-                    sSats.append(hsv.s * 100); sVals.append(hsv.v * 100)
-                    if hsv.s < 0.60 && hsv.v > 0.90 { pale += 1 }
-                    let rgb = PaintMaterial.rgb255(from: hsv)
-                    sCounts[rgb.r << 16 | rgb.g << 8 | rgb.b, default: 0] += 1
-                }
+            // Stream shaft: concept-derived gates (see PaintMaterial
+            // .streamHSV for the derivation — darkness floor, pale
+            // bracket 28–45%, modal <2.5% with headroom, median V,
+            // hue span; median-S dropped as structurally anti-core).
+            let stream = PaintMaterial.streamStats(body: body) { u, t in
+                PaintMaterial.streamHSV(body: body, u: u, t: t)
             }
-            sSats.sort(); sVals.sort()
-            precondition(percentile(sSats, 0.95) - percentile(sSats, 0.05) >= 40,
-                         "\(color.name) stream S range")
-            // Stream V/median/pale gates recalibrated to the locked
-            // concept (r4): its transect is V 71–100 with a ~40%
-            // pale core, so V range ≥27 / median S ≥ body−3 /
-            // pale ≤30% forced dark rims and a narrow core the
-            // concept does not have. S range + modal share above
-            // remain the anti-flat guards.
-            precondition(percentile(sVals, 0.95) - percentile(sVals, 0.05) >= 18,
-                         "\(color.name) stream V range")
-            precondition(Double(sCounts.values.max() ?? 0) / Double(sSats.count) < 0.05,
-                         "\(color.name) stream modal share")
-            precondition(percentile(sSats, 0.5) >= body.s * 100 - 7,
-                         "\(color.name) stream median S held")
-            let paleShare = Double(pale) / Double(sSats.count)
-            precondition(paleShare >= 0.05 && paleShare <= 0.35,
-                         "\(color.name) stream pale coverage")
+            precondition(PaintMaterial.streamGatePasses(stream),
+                         "\(color.name) stream concept gates "
+                         + "(sRange \(stream.sRange), modal \(stream.modalShare), "
+                         + "pale \(stream.paleShare), p05V \(stream.p05Value), "
+                         + "medV \(stream.medianValue), hueSpan \(stream.hueSpan))")
         }
         // Palette re-spacing (Dec 11, Henry approved): every pair of
         // pigments is now ΔE76 ≥ 30 apart (worst pair was
@@ -1090,6 +1078,67 @@ func utcDate(_ string: String) -> Date {
         }
         print("PASS: paint material color gates (band/stream S/V range, modal share, median saturation, ΔE)")
 
+        // Gate falsification proof (r5): the concept-derived gate set
+        // must PASS a concept-faithful profile and FAIL flat, dark
+        // and plastic-hose profiles, for every pigment. The previous
+        // recalibrated gates did the opposite on concept/hose.
+        func profileField(_ stops: [(Double, Double, Double)],
+                          hueSpan: Double, dark: Double = 1)
+            -> (PaintMaterial.HSV) -> (Double, Double) -> PaintMaterial.HSV {
+            { body in
+                { u, t in
+                    var sScale = stops[stops.count - 1].1
+                    var vScale = stops[stops.count - 1].2
+                    for i in 0..<(stops.count - 1)
+                    where u >= stops[i].0 && u <= stops[i + 1].0 {
+                        let f = (u - stops[i].0) / (stops[i + 1].0 - stops[i].0)
+                        sScale = stops[i].1 + (stops[i + 1].1 - stops[i].1) * f
+                        vScale = stops[i].2 + (stops[i + 1].2 - stops[i].2) * f
+                        break
+                    }
+                    vScale *= (1.08 - 0.20 * t + 0.02 * sin(t * 9)) * dark
+                    sScale *= 1 + 0.03 * sin(t * 7 + u * 3)
+                    var h = body.h + hueSpan * (u - 0.5)
+                    h = h.truncatingRemainder(dividingBy: 360)
+                    if h < 0 { h += 360 }
+                    return PaintMaterial.HSV(
+                        h: h, s: min(1, body.s * sScale),
+                        v: min(1, body.v * vScale))
+                }
+            }
+        }
+        // Concept-faithful: rims V≈0.80, ~40% pale core, 42° hue span.
+        let conceptField = profileField([
+            (0, 1, 0.80), (0.07, 1, 0.92), (0.18, 1, 1.02),
+            (0.36, 0.95, 1.10), (0.50, 0.70, 1.18), (0.60, 0.47, 1.24),
+            (0.75, 0.45, 1.24), (0.85, 0.64, 1.14), (0.95, 0.94, 1.0),
+            (1, 1, 0.84)], hueSpan: 42)
+        // Plastic hose (pre-r5 profile): dark rims 0.55/0.65, narrow
+        // core, 11° hue span.
+        let hoseField = profileField([
+            (0, 1, 0.55), (0.10, 1, 0.72), (0.30, 1, 0.92),
+            (0.50, 0.92, 1.0), (0.62, 0.50, 1.06), (0.72, 0.50, 1.06),
+            (0.85, 0.92, 0.94), (1, 1, 0.65)], hueSpan: 11)
+        for color in Palette.all {
+            let body = PaintMaterial.hsv(ofHex: color.hex)
+            precondition(PaintMaterial.streamGatePasses(
+                PaintMaterial.streamStats(body: body, sample: conceptField(body))),
+                "\(color.name) concept profile passes stream gates")
+            precondition(!PaintMaterial.streamGatePasses(
+                PaintMaterial.streamStats(body: body, sample: hoseField(body))),
+                "\(color.name) hose profile fails stream gates")
+            precondition(!PaintMaterial.streamGatePasses(
+                PaintMaterial.streamStats(body: body) { _, _ in body }),
+                "\(color.name) flat profile fails stream gates")
+            precondition(!PaintMaterial.streamGatePasses(
+                PaintMaterial.streamStats(body: body,
+                    sample: profileField([(0, 1, 0.80), (0.5, 0.45, 1.24),
+                                          (1, 1, 0.84)],
+                                         hueSpan: 42, dark: 0.55)(body))),
+                "\(color.name) dark profile fails stream gates")
+        }
+        print("PASS: stream gates pass concept, fail flat/dark/hose (all pigments)")
+
         // Stream texture slices (r4 Codex P2): segment i's slice is
         // its own [tail,head] sub-interval, increasing downstream,
         // adjacent slices sharing an edge — the old 1−(i+1)/28
@@ -1097,9 +1146,21 @@ func utcDate(_ string: String) -> Date {
         // every assertion below.
         for (tail, head) in [(CGFloat(0), CGFloat(1)), (0.3, 1), (0, 0.55), (0.2, 0.8)] {
             var previousEnd: CGFloat? = nil
-            for i in 0..<28 {
+            for i in 0..<PourStreamGeometry.segmentCount {
                 let slice = PourStreamGeometry.sliceRect(
-                    segment: i, segments: 28, tail: tail, head: head)
+                    segment: i, segments: PourStreamGeometry.segmentCount,
+                    tail: tail, head: head)
+                // Endpoints + uniform height pinned (r5 Codex P3):
+                // zero-height and partial-coverage mappings passed
+                // the adjacency-only test.
+                precondition(abs(slice.height
+                                 - (head - tail)
+                                 / CGFloat(PourStreamGeometry.segmentCount)) < 1e-9,
+                             "stream slice \(i) uniform height")
+                if i == 0 {
+                    precondition(abs(slice.minY - tail) < 1e-9,
+                                 "first stream slice starts at tail")
+                }
                 precondition(slice.minY >= tail - 1e-9 && slice.maxY <= head + 1e-9,
                              "stream slice \(i) inside [\(tail),\(head)]")
                 if let previousEnd {

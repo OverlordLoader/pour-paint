@@ -352,25 +352,48 @@ enum PaintMaterial {
 
     /// Stream material at (u, t): u 0=far rim … 1=light rim across
     /// the flow, t 0=at the bottle … 1=at the splash along it.
-    /// Profile re-aimed at the locked concept (r4 Claude transect):
-    /// the concept's stream is a wide, uniformly bright ribbon —
-    /// darkest pixel V≈71, body V 90–100, pale core ~40% of width,
-    /// hue span 42° — where the previous profile invented dark
-    /// saturated rims (V scale 0.55/0.65, darkest V≈50), a pale
-    /// core a quarter of the concept's width, and 11° of hue span;
-    /// it read as a plastic hose. Rims now sit at 0.72/0.78, the
-    /// pale core spans u 0.55–0.88, and hue drift is ±10°. The
-    /// stream gates were recalibrated with it (EngineRegression):
-    /// V range ≥27 and median S ≥ body−3 forced the dark rims and
-    /// narrow core the concept does not have; S range/modal gates
-    /// still guard against flat paint.
+    /// Profile aimed at the locked concept transect (r4/r5): darkest
+    /// pixel V≈71, body V 90–100, pale core ~40% of width, hue span
+    /// 42°. Rims sit at value scale 0.80/0.84 (darkest rendered
+    /// V≈61–73 across the palette, p05 V ≥ 71), the pale core spans
+    /// u≈0.50–0.85, hue drift is ±21° (the concept's 42° span; the
+    /// previous ±10° measured 20°), and saturation carries a small
+    /// along-length modulation so V-clipped core columns are not
+    /// exactly one RGB down the whole shaft (r5 N2: modal share was
+    /// 4.76% against a <5% gate purely from clipped columns).
+    ///
+    /// Stream gates are derived FROM THE CONCEPT, not fitted to this
+    /// output (r5: the previous recalibration passed the old plastic-
+    /// hose profile 10/10 and failed a concept-faithful profile
+    /// 10/10). Derivation, from the concept transect numbers above:
+    /// - darkness floor p05 V ≥ 62: concept darkest ≈71; 62 allows
+    ///   the rim falloff + lower-V bodies (Lime/Lagoon V84) while
+    ///   rejecting the hose profile's p05 V 51–61 and any globally
+    ///   dark stream. (Replaces V-range ≥18, which a bright ribbon
+    ///   legitimately fails — concept V span is only ~29 total.)
+    /// - pale share (S<60, V>90) bracketed 28–45%: concept core
+    ///   ~40% of width; the floor rejects the hose's 5–26%, the
+    ///   ceiling rejects a washed-out stream. The old ≤35% cap
+    ///   rejected the concept itself.
+    /// - S p5→p95 range ≥ 40: anti-flat, concept band S range 47–66.
+    /// - modal-RGB share < 2.5%: anti-flat with real headroom (this
+    ///   profile measures ≤0.91%; flat paint is ~100%).
+    /// - median V ≥ 88: concept body V 90–100; 88 admits V84 bodies
+    ///   lifted by the field (measured 91.4) and rejects dark paint.
+    /// - hue span (p95−p05 of hue offset) ≥ 34°: concept 42°.
+    /// Median-S gate dropped: a 40% pale core necessarily costs
+    /// 12–18 median-S points, so `medS ≥ body−7` structurally
+    /// forbade the concept core it claimed to target. Saturation is
+    /// still bounded by the pale ceiling + S range.
+    /// EngineRegression proves this gate set passes a concept-
+    /// faithful profile and fails flat / dark / hose profiles.
     static func streamHSV(body: HSV, u: Double, t: Double) -> HSV {
         // (u, saturationScale, valueScale) — no two adjacent stops equal.
         let stops: [(Double, Double, Double)] = [
-            (0.00, 1.00, 0.72), (0.08, 1.00, 0.88), (0.22, 1.00, 0.99),
-            (0.42, 0.97, 1.05), (0.55, 0.76, 1.12), (0.66, 0.44, 1.16),
-            (0.80, 0.42, 1.16), (0.88, 0.72, 1.08), (0.95, 1.00, 0.94),
-            (1.00, 1.00, 0.78),
+            (0.00, 1.00, 0.80), (0.07, 1.00, 0.92), (0.18, 1.00, 1.02),
+            (0.36, 0.95, 1.10), (0.50, 0.70, 1.18), (0.60, 0.47, 1.24),
+            (0.75, 0.45, 1.24), (0.85, 0.64, 1.14), (0.95, 0.94, 1.00),
+            (1.00, 1.00, 0.84),
         ]
         var sScale = stops[stops.count - 1].1
         var vScale = stops[stops.count - 1].2
@@ -381,9 +404,62 @@ enum PaintMaterial {
             break
         }
         vScale *= 1.08 - 0.20 * t + 0.02 * sin(t * 9)
-        var h = body.h + 20 * (u - 0.5)
+        sScale *= 1 + 0.03 * sin(t * 7 + u * 3)
+        var h = body.h + 42 * (u - 0.5)
         h = h.truncatingRemainder(dividingBy: 360)
         if h < 0 { h += 360 }
         return HSV(h: h, s: min(1, body.s * sScale), v: min(1, body.v * vScale))
+    }
+
+    /// Distribution stats of a stream field sampled on the 42×120
+    /// shaft grid, and the concept-derived gate predicate above.
+    /// Shared by EngineRegression so the shipped profile and the
+    /// synthetic concept/flat/dark/hose profiles are judged by
+    /// exactly one gate definition.
+    struct StreamStats {
+        var sRange: Double
+        var modalShare: Double
+        var paleShare: Double
+        var p05Value: Double
+        var medianValue: Double
+        var hueSpan: Double
+    }
+
+    static func streamStats(body: HSV,
+                            sample: (Double, Double) -> HSV) -> StreamStats {
+        var sats: [Double] = [], vals: [Double] = [], hues: [Double] = []
+        var counts: [Int: Int] = [:]
+        var pale = 0
+        for row in 0..<120 {
+            for col in 0..<42 {
+                let hsv = sample((Double(col) + 0.5) / 42,
+                                 (Double(row) + 0.5) / 120)
+                sats.append(hsv.s * 100); vals.append(hsv.v * 100)
+                hues.append(hueDelta(from: body.h, to: hsv.h))
+                if hsv.s < 0.60 && hsv.v > 0.90 { pale += 1 }
+                let rgb = rgb255(from: hsv)
+                counts[rgb.r << 16 | rgb.g << 8 | rgb.b, default: 0] += 1
+            }
+        }
+        sats.sort(); vals.sort(); hues.sort()
+        func pct(_ a: [Double], _ q: Double) -> Double {
+            a[Int(q * Double(a.count - 1))]
+        }
+        return StreamStats(
+            sRange: pct(sats, 0.95) - pct(sats, 0.05),
+            modalShare: Double(counts.values.max() ?? 0) / Double(sats.count),
+            paleShare: Double(pale) / Double(sats.count),
+            p05Value: pct(vals, 0.05),
+            medianValue: pct(vals, 0.5),
+            hueSpan: pct(hues, 0.95) - pct(hues, 0.05))
+    }
+
+    static func streamGatePasses(_ stats: StreamStats) -> Bool {
+        stats.sRange >= 40
+            && stats.modalShare < 0.025
+            && stats.paleShare >= 0.28 && stats.paleShare <= 0.45
+            && stats.p05Value >= 62
+            && stats.medianValue >= 88
+            && stats.hueSpan >= 34
     }
 }

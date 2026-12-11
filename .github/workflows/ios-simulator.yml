@@ -34,6 +34,10 @@ jobs:
           mkdir -p simulator-output
           bash scripts/test-engine.sh | tee simulator-output/engine-tests.log
       - name: Build the game and test animations, real taps, recovery and navigation
+        env:
+          # PR head, not the synthetic merge commit GITHUB_SHA names
+          # (r5 D4: evidence.json revision was not a repo commit).
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/simulator-smoke.py
       - name: Preserve simulator app, startup screenshot and build log
         if: always()

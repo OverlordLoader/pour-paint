@@ -200,7 +200,7 @@ enum BatchOne {
                 // The second arm catches bases whose ink sits near
                 // the modal (pink art: crimson ink ~7° from modal
                 // 323° but ~30° from Bubblegum) — simulated on the
-                // source art, modal-only left 411 halo px there.
+                // source art, modal-only left 77 halo px there (r5 recount; an earlier 411 figure did not reproduce).
                 // Bright modeling pixels far from the pigment only
                 // because the base file is a neighbour hue (blue
                 // art for Lagoon) are NOT ink: they re-grade by

@@ -17,25 +17,41 @@ private func surfaceColor(body: Color) -> Color {
 /// gloss stripe reproduced the main stage's flat-body defect.
 private struct MaterialFill: View {
     let pigment: Color
-    @State private var image: UIImage?
+    /// Keyed result (r5 N1): the image is stored WITH the pigment key
+    /// it was rendered for and only rendered while that key is still
+    /// current. Previously an unkeyed @State image survived pigment
+    /// changes (old material shown until the new task landed) and a
+    /// slow stale task could land last and stick permanently — wrong
+    /// paint in the one screen whose purpose is colour.
+    @State private var rendered: (key: String, image: UIImage)?
 
     var body: some View {
+        let key = NodeTextures.colorKey(UIColor(pigment))
         // Cache hit renders immediately; a miss shows the flat
         // pigment for a frame while the field renders off-main —
         // the 32,768-pixel loop never runs inside body/layout
         // (r4 D7: first-launch Mix Lab generated ~1.5M pixel ops
         // synchronously on the main thread).
         Group {
-            if let image = image ?? NodeTextures.cachedLiquidMaterialImage(
-                body: UIColor(pigment)) {
+            if let image = (rendered?.key == key ? rendered?.image : nil)
+                ?? NodeTextures.cachedLiquidMaterialImage(
+                    body: UIColor(pigment)) {
                 Image(uiImage: image).resizable()
             } else {
                 pigment
             }
         }
-        .task(id: NodeTextures.colorKey(UIColor(pigment))) {
-            image = await NodeTextures.liquidMaterialImageAsync(
+        .task(id: key) {
+            let image = await NodeTextures.liquidMaterialImageAsync(
                 body: UIColor(pigment))
+            // Reject canceled/outdated completions: .task(id:)
+            // cancellation is cooperative and the detached render
+            // does not inherit it, so a stale completion must not
+            // overwrite a newer pigment.
+            guard !Task.isCancelled,
+                  NodeTextures.colorKey(UIColor(pigment)) == key
+            else { return }
+            rendered = (key, image)
         }
     }
 }
