@@ -522,10 +522,12 @@ struct BlendLabView: View {
         let width: CGFloat
         let height: CGFloat
         var showSurface: Bool = true
-        /// Wet-paint ramp per run id (highlight/body/shadow), so the
-        /// settled bands read as lit liquid, not flat swatches.
-        /// Defaults to the authored palette triple; custom blends (-1)
-        /// pass their mixed ramp.
+        /// Wet-paint ramp per run id (highlight/body/shadow) — only
+        /// the BODY is used for the run fill now (Dec 10 Codex+Claude
+        /// pass: flat body, the column lit once by the shared gloss
+        /// stripe + meniscus). The triple stays because callers pass
+        /// it and the blended/floor paths still use the highlight and
+        /// shadow; custom blends (-1) pass their mixed ramp.
         var rampForID: (Int) -> (highlight: Color, body: Color, shadow: Color) = {
             let c = Palette.color(id: $0)
             return (Color(hex: c.highlightHex), Color(hex: c.hex), Color(hex: c.shadowHex))
@@ -536,10 +538,16 @@ struct BlendLabView: View {
             return ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
                     ForEach(Array(runs.enumerated().reversed()), id: \.offset) { _, run in
+                        // Flat body (Dec 10 Codex+Claude pass): the old
+                        // per-run vertical ramp lit every run
+                        // separately, so the stack read as separate
+                        // pills. The column is lit ONCE by the shared
+                        // gloss stripe + meniscus (showSurface below),
+                        // and each run is a flat body — same as the
+                        // main stage's LiquidNode.liquidBody.
                         let ramp = rampForID(run.colorID)
                         Rectangle()
-                            .fill(LinearGradient(colors: [ramp.highlight, ramp.body, ramp.shadow],
-                                                 startPoint: .top, endPoint: .bottom))
+                            .fill(ramp.body)
                             .frame(height: unitHeight * CGFloat(run.units))
                     }
                     if filledH < height {
@@ -691,13 +699,21 @@ struct BlendLabView: View {
         let topInset = useGlass ? dispH * 0.03 : 0
         let liquidH = (useGlass ? dispH * interior.height : height) - topInset
         let bottomPad = useGlass ? (height - dispH) / 2 + dispH * interior.minY : 0
-        let unitH = liquidH / CGFloat(max(capacity, 1))
+        // Fill headroom (Dec 10 Codex+Claude pass, shared with the
+        // main stage): the liquid fills only the bottom 0.65 of the
+        // interior — the old full-interior unit made a full vessel end
+        // at the rim. BatchOne.fillHeadroom is the single source.
+        let unitH = liquidH * BatchOne.fillHeadroom / CGFloat(max(capacity, 1))
         let mixtureUnits = mixture.reduce(0) { $0 + $1.units }
         let columnTop = unitH * CGFloat(settled.unitCount + mixtureUnits + (blended?.units ?? 0))
-        // Magnitude constants (locked concept, Dec 10 magnitude pass),
-        // shared with the SpriteKit column (LiquidNode) so both stages
-        // match: meniscus rise ~9% of width, floor dip ~7%. The old
-        // 2% rise measured ~4px in a 1334px capture and was invisible
+        // Magnitude constants (locked concept, Dec 10 magnitude pass +
+        // Codex+Claude coordinated geometry), shared with the SpriteKit
+        // column (LiquidNode) so both stages match: meniscus rise ~9%
+        // of width, floor dip 17% (was 7% — the delivered beaker's
+        // interior floor sits 34–43 display px above the drawn floor's
+        // front edge, and the old dip left the bottom band floating on
+        // a straight line above the curved glass base).
+        // The old 2% rise measured ~4px in a 1334px capture and was invisible
         // at normal size. Magnitude pass 2 (Dec 10): the Mix Lab's
         // beaker is SMALLER than the main stage's (liquidW ~108pt vs
         // ~165pt), so the shared fractions give a smaller absolute
@@ -709,7 +725,7 @@ struct BlendLabView: View {
         // stage's 31px rise. The cap fill below is the ramp HIGHLIGHT
         // (pale lens), matching LiquidNode's lightSK cap.
         let meniscusRise = max(10, liquidW * 0.11)
-        let floorDip = max(10, liquidW * 0.09)
+        let floorDip = max(10, liquidW * 0.17)
         return ZStack(alignment: .bottom) {
             if useGlass {
                 Image("beaker-glass")
@@ -739,13 +755,14 @@ struct BlendLabView: View {
                             .frame(height: unitH * CGFloat(mixtureUnits))
                     }
                     // Blended cup result: a uniform fill of the blend
-                    // color — but as wet paint (the pigment ramp), not a
-                    // flat swatch.
+                    // color — flat body, not a vertical ramp (Dec 10
+                    // Codex+Claude pass: the column is lit ONCE by the
+                    // shared gloss stripe + meniscus cap, so a per-fill
+                    // ramp would light it twice).
                     if let blended {
                         let ramp = pigmentRamp(for: blended.colorID)
                         Rectangle()
-                            .fill(LinearGradient(colors: [ramp.highlight, ramp.body, ramp.shadow],
-                                                 startPoint: .top, endPoint: .bottom))
+                            .fill(ramp.body)
                             .frame(height: unitH * CGFloat(blended.units))
                     }
                     // Settled bands: the shared run column (one fill per
@@ -984,13 +1001,18 @@ struct BlendLabView: View {
     // MARK: - Supplies + controls
 
     private var supplyColumn: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // Compressed ~44pt (Dec 10 Codex+Claude pass): the PUZZLES
+        // picker row sat ~43pt below the fold. VStack spacing 8→4,
+        // tiles 56→52 with grid spacing 8→6, rack bottom padding
+        // 24→18, picker minHeight 44→40 with vertical padding 4→2.
+        // Tiles stay above the 44pt touch floor (52pt).
+        VStack(alignment: .leading, spacing: 4) {
             Text("PAINT SUPPLY — TAP TO POUR")
                 .font(.caption2.bold())
                 .foregroundColor(.white.opacity(0.6))
             // The supplies share one rack background (Studio panel), so
             // the bottles read as one rack, not loose tiles.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6)], spacing: 6) {
                 ForEach(Array(session.fixture.supplies.enumerated()), id: \.offset) { index, supply in
                     let remaining = session.state.supplies[index].units
                     let tileColor = Palette.color(id: supply.colorID)
@@ -1011,7 +1033,7 @@ struct BlendLabView: View {
                         // A soft text shadow: the ramp's light top would
                         // wash out white text on pale pigments (Lemon).
                         .shadow(color: .black.opacity(0.35), radius: 1, x: 0, y: 1)
-                        .frame(width: 56, height: 56)
+                        .frame(width: 52, height: 52)
                         // Wet-paint ramp, not a flat fill: the tile is a
                         // dollop of the same pigment as the main stage.
                         .background(
@@ -1033,10 +1055,10 @@ struct BlendLabView: View {
             }
             // The glass shelf (16pt, aligned to the rack's bottom)
             // must sit BELOW the supply cards, never through their
-            // text: the grid's bottom padding (24pt) clears the
-            // shelf's 16pt strip with 8pt to spare, so "Empty" /
+            // text: the grid's bottom padding (18pt) clears the
+            // shelf's 16pt strip with 2pt to spare, so "Empty" /
             // "×N left" never meet the shelf's bright edge.
-            .padding(EdgeInsets(top: 8, leading: 8, bottom: 24, trailing: 8))
+            .padding(EdgeInsets(top: 8, leading: 8, bottom: 18, trailing: 8))
             // Glossy pill rack, not a flat panel: two-violet gradient,
             // with the shared glass shelf as its base strip — the bottom
             // row sits on it.
@@ -1120,8 +1142,8 @@ struct BlendLabView: View {
                                 }
                             }
                             .foregroundColor(.white)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .padding(.vertical, 2)
                             .background(Color.white.opacity(fixture.id == session.fixture.id ? 0.18 : 0.08))
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }

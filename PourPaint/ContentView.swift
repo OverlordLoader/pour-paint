@@ -43,6 +43,15 @@ struct ContentView: View {
         if args.contains("--smoke-unlock-all") {
             ProgressStore.shared.debugUnlockAll()
         }
+        // Deterministic reference scenario (Dec 10 Codex+Claude pass):
+        // --smoke-reference makes every generated level the concept's
+        // recipe (6 supplies 3×2, target [4,0,3,4,5,2]) so the pour
+        // and settled captures are judged against the same state the
+        // locked concept shows — not Level 50's 8-supply state. Set
+        // here, before any GameView creates its engine.
+        if args.contains("--smoke-reference") {
+            PaintLevelGenerator.debugReferenceLevel = true
+        }
         // Package C seeding (DEBUG only, never production): exhaust the
         // starter grant for the paid-state capture; record today's daily
         // win for the share-card capture; seed the race/Codex/

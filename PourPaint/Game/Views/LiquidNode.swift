@@ -16,23 +16,29 @@ import UIKit
 /// run-length canvas (D6) renders. The capacity line marks the fill
 /// target (`target.count` units) when it sits below full.
 enum LiquidNode {
-    /// Magnitude constants (locked concept, Dec 10 magnitude pass):
-    /// the settled liquid must READ at normal size. Measured on the
-    /// rework captures (liquid ~327px wide in a 1334px frame): the old
-    /// meniscus (~2% of width, ~4px) and taper (6% total) were
-    /// invisible, and the floor arc (3%) did not read. These fractions
-    /// are shared by the SpriteKit column/mask and the Mix Lab SwiftUI
-    /// shapes so both stages match: meniscus rise ~9% of width
-    /// (~29px at main-stage scale), taper 5% per side (10% total),
-    /// floor dip ~7% of width (~23px). The glass art is straight-sided
-    /// (measured: 964px wide from y360 to y1200), so the taper is
-    /// deliberately stronger than the glass — the concept's glass
-    /// tapers and the build's does not; the taper is the liquid's
-    /// shape, and the top-corner gap it opens against the straight
-    /// glass is the known cost, watched in the captures.
+    /// Magnitude constants (locked concept, Dec 10 magnitude pass +
+    /// Codex+Claude coordinated geometry): the settled liquid must
+    /// READ at normal size. Measured on the rework captures (liquid
+    /// ~327px wide in a 1334px frame): the old meniscus (~2% of
+    /// width, ~4px) and taper (6% total) were invisible, and the
+    /// floor arc (3%) did not read. These fractions are shared by the
+    /// SpriteKit column/mask and the Mix Lab SwiftUI shapes so both
+    /// stages match: meniscus rise ~9% of width (~29px at main-stage
+    /// scale), taper 5% per side (10% total). The floor dip is 17%
+    /// of width (Dec 10 Codex+Claude pass): the delivered beaker's
+    /// interior floor (image y1075) sits 34–43 display px above the
+    /// drawn floor's front edge (y1235–1260) — the old 7% dip left
+    /// the bottom band floating on a straight line above the curved
+    /// glass base. 17% of the new liquid width (~165 DU) is ~28 DU,
+    /// landing the bottom edge on the floor arc. The glass art is
+    /// straight-sided (measured: 964px wide from y360 to y1200), so
+    /// the taper is deliberately stronger than the glass — the
+    /// concept's glass tapers and the build's does not; the taper is
+    /// the liquid's shape, and the top-corner gap it opens against
+    /// the straight glass is the known cost, watched in the captures.
     static let meniscusRiseFraction: CGFloat = 0.09
     static let taperFraction: CGFloat = 0.05
-    static let floorDipFraction: CGFloat = 0.07
+    static let floorDipFraction: CGFloat = 0.17
 
     /// Collapse adjacent equal colors into runs: [(colorID, units)].
     /// The empty canvas has no runs; a single unit is a run of one.
@@ -74,13 +80,23 @@ enum LiquidNode {
                                   palette: palette, finishID: finishID,
                                   isTop: isTop, scale: scale))
             if !isTop {
-                // Internal boundary between different colors: a hairline
-                // shade at the run's top edge — separate layers, no gap.
-                let seam = SKShapeNode(rect: CGRect(x: runFrame.minX,
-                                                    y: runFrame.maxY - 1.5,
-                                                    width: runFrame.width, height: 1.5))
-                seam.fillColor = UIColor(white: 0, alpha: 0.12)
-                seam.strokeColor = .clear
+                // Internal boundary between different colors: a BRIGHT
+                // arc following the meniscus curve (rising ~2% of the
+                // width at the walls, dipping at the center), not a
+                // dark flat hairline — the concept's boundaries follow
+                // the cylinder's ellipse with a bright edge, and the
+                // old black hairline is what made the stack read as
+                // separate rectangles.
+                let seamRise = max(2 * scale, runFrame.width * 0.02)
+                let seamPath = CGMutablePath()
+                seamPath.move(to: CGPoint(x: runFrame.minX, y: runFrame.maxY + seamRise))
+                seamPath.addQuadCurve(to: CGPoint(x: runFrame.maxX, y: runFrame.maxY + seamRise),
+                                      control: CGPoint(x: runFrame.minX + runFrame.width / 2,
+                                                       y: runFrame.maxY - seamRise))
+                let seam = SKShapeNode(path: seamPath)
+                seam.fillColor = .clear
+                seam.strokeColor = UIColor(white: 1, alpha: 0.4)
+                seam.lineWidth = max(1.5 * scale, 1.5)
                 seam.zPosition = 2
                 node.addChild(seam)
             }
@@ -113,7 +129,20 @@ enum LiquidNode {
             mark.zPosition = 2
             node.addChild(mark)
         }
-        // Match checks, one per matched unit row (A4a).
+        // Match checks, one per matched unit row (A4a), plus a
+        // row-wide match wash (Dec 10 Codex+Claude pass): a matched
+        // unit row reads as a gold wash across its full width, not
+        // just a 14pt glyph — the check mark stays, the wash makes
+        // the match readable at a glance.
+        for j in 0..<min(matchedPrefix, bands.count) {
+            let wash = SKShapeNode(rect: CGRect(x: frame.minX,
+                                                y: frame.minY + CGFloat(j) * unitH,
+                                                width: frame.width, height: unitH))
+            wash.fillColor = UIColor(hex: 0xFFD60A).withAlphaComponent(0.18)
+            wash.strokeColor = .clear
+            wash.zPosition = 2
+            node.addChild(wash)
+        }
         for j in 0..<min(matchedPrefix, bands.count) {
             let check = SKLabelNode(fontNamed: "AvenirNext-Bold")
             check.text = "✓"
@@ -149,13 +178,16 @@ enum LiquidNode {
             glow.zPosition = 0
             node.addChild(glow)
         }
-        // Wet-paint material (V2 spec §4.2): the run is one sprite with
-        // the cached 3-stop ramp + cylinder shading, not a flat fill.
-        // The sprite is centered in the run rect so the landing
-        // animation's yScale grows it from the floor, and the meniscus
-        // rides with it as a child.
-        let band = SKSpriteNode(texture: NodeTextures.liquidFill(highlight: color.highlightSK,
-                                                                 body: color.skColor,
+        // Wet-paint material (V2 spec §4.2): the run is one sprite
+        // with the flat-body texture — horizontal cylinder shading
+        // only, NO vertical ramp. The old liquidFill's 3-stop vertical
+        // ramp lit every run separately, so the stack read as
+        // separate pills; the column is lit ONCE by the shared gloss
+        // stripe above, and each run is a flat body. The sprite is
+        // centered in the run rect so the landing animation's yScale
+        // grows it from the floor, and the meniscus rides with it as
+        // a child.
+        let band = SKSpriteNode(texture: NodeTextures.liquidBody(body: color.skColor,
                                                                  shadow: color.shadowSK),
                                 size: CGSize(width: w, height: h))
         band.position = CGPoint(x: w / 2, y: h / 2)

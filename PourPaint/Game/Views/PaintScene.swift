@@ -24,33 +24,32 @@ final class PaintScene: SKScene {
     /// --smoke-settled / --smoke-solve auto-pour without the freeze.
     private var smokeHoldPour = false
     /// V2 pour presentation (§5.1): the dynamic Bézier stream, its
-    /// nested strips, and the impact splash. Rebuilt every frame of a
-    /// pour from the real nozzle marker and the moving surface — never a
-    /// static ribbon asset. The stream is SEVEN nested strips: the
-    /// pigment body, a lightened-pigment mid strip, a dark rim on EACH
-    /// edge and a soft bright center column — radial shading across
-    /// the width, so it reads as a wet 3D column, not a flat ribbon
-    /// with one stripe — plus a broad bright highlight toward the
-    /// upper-left third and a thin bright core line (§4.4). The rims
-    /// sit INSIDE the body outline (offset ±0.30, half-width 0.13):
-    /// the old shadow strip (offset +0.30, half-width 0.50, z39 under
-    /// the body) protruded 0.30 widths past the dark edge and read as
-    /// a separate dark fringe hanging off the ribbon.
+    /// cross-stream gradient, and the impact splash. Rebuilt every
+    /// frame of a pour from the real nozzle marker and the moving
+    /// surface — never a static ribbon asset. The stream is ONE
+    /// smooth gradient, not nested strips: the body outline (a
+    /// filled SKShapeNode from PourStreamGeometry.outlinePath) gives
+    /// the saturated body and covers any hairline joint, and a pool
+    /// of 28 textured quads — one per Bézier segment, each a slice
+    /// of NodeTextures.streamRamp (a 1-D horizontal ramp: thin rim,
+    /// saturated body, broad bright center, pale bulk, thin rim) —
+    /// lays the gradient across the flow. Seven hard-edged nested
+    /// strips could never be a gradient (Dec 10 Codex+Claude pass),
+    /// so they are deleted: no eighth rebalance fixes a strip.
     private var streamNode: SKShapeNode?
-    private var streamMidNode: SKShapeNode?
-    private var streamHighlightNode: SKShapeNode?
-    private var streamCoreNode: SKShapeNode?
-    private var streamLeftRimNode: SKShapeNode?
-    private var streamRightRimNode: SKShapeNode?
-    private var streamCenterNode: SKShapeNode?
+    /// Gradient quads: one SKSpriteNode per Bézier segment (28), each
+    /// rotated to the local tangent with the ramp texture across its
+    /// width. Reused per frame like the old strips; hidden when the
+    /// stream has fewer than two samples.
+    private var streamQuads: [SKSpriteNode] = []
     /// The pour pose (locked concept): the bottle rotates to
     /// PourLayout.tiltAngle (2.04 rad, 117°), body ~27° above
     /// horizontal, mouth at the nozzle. The tilted bottle is
-    /// PourLayout.tiltedSize (144 DU) tall — the concept's bottle at
-    /// our capture scale — not the old 96 DU, which read as a smaller
-    /// bottle than the concept's. Both numbers live in PourLayout, the
-    /// single source of truth, so the stream's closed end
-    /// (mouth + axis × size) always matches the real bottle.
+    /// PourLayout.tiltedSize (165 DU) tall — the concept's bottle at
+    /// our capture scale, sized by opaque extent — not the old 96 DU,
+    /// which read as a smaller bottle than the concept's. Both numbers
+    /// live in PourLayout, the single source of truth, so the stream's
+    /// closed end (mouth + axis × size) always matches the real bottle.
     private var splashNode: SKNode?
     /// The hint-revealed next color, shown dimmed in the history strip
     /// until the player pours (history shows ONLY committed moves plus
@@ -90,14 +89,14 @@ final class PaintScene: SKScene {
 
     /// A3.7 — the pour phases are driven by one state machine in
     /// update(_:), not by three per-frame customAction closures. The
-    /// stream is still rebuilt per frame (SKShapeNode.path), but the
-    /// phase transitions, the presentation commit and the timing all
-    /// live in one place, so a dropped frame can never double-fire a
-    /// transition. Lift/tilt/return stay SKAction-driven (they move
-    /// nodes, they do not rebuild paths). The sprite/SKShader stream
-    /// the review sketches is NOT done here: a single stretched sprite
-    /// would flatten the Bézier curve, and shader infra is explicitly
-    /// out of scope — this is the hybrid the review allows.
+    /// stream is still rebuilt per frame (body outline path + 28
+    /// gradient quads), but the phase transitions, the presentation
+    /// commit and the timing all live in one place, so a dropped frame
+    /// can never double-fire a transition. Lift/tilt/return stay
+    /// SKAction-driven (they move nodes, they do not rebuild paths).
+    /// The gradient is textured sprites (Dec 10 Codex+Claude pass),
+    /// not one stretched sprite (which would flatten the Bézier) and
+    /// not an SKShader — a quad per segment follows the curve.
     private enum PourPhase { case idle, travel, feed, tail }
     private var pourPhase: PourPhase = .idle
     private var pourPhaseStart: TimeInterval = 0
@@ -177,7 +176,11 @@ final class PaintScene: SKScene {
            smokePourStepsRemaining == 0, !reduceMotion {
             // Mid-pour capture: pour the first three target bands and
             // freeze the third mid-pour (stream + splash visible).
-            smokePourStepsRemaining = 3
+            // Reference scenario (--smoke-reference): the concept's
+            // recipe pours FOUR bands and freezes the fourth mid-pour
+            // (cyan incoming onto the cyan/red/green settled stack).
+            let isReference = ProcessInfo.processInfo.arguments.contains("--smoke-reference")
+            smokePourStepsRemaining = isReference ? 4 : 3
             smokeHoldPour = true
             run(.sequence([.wait(forDuration: 0.6), .run { [weak self] in self?.smokePourNext() }]))
         }
@@ -185,6 +188,8 @@ final class PaintScene: SKScene {
            smokePourStepsRemaining == 0, !reduceMotion {
             // Settled capture: pour the first three bands and let them
             // land (3/6, no freeze, no stream in the final frame).
+            // The reference scenario's settled stack IS the concept's
+            // (cyan/red/green), so the count is 3 either way.
             smokePourStepsRemaining = 3
             smokeHoldPour = false
             run(.sequence([.wait(forDuration: 0.6), .run { [weak self] in self?.smokePourNext() }]))
@@ -229,12 +234,7 @@ final class PaintScene: SKScene {
         eventQueue.removeAll()
         animating = false
         streamNode = nil
-        streamMidNode = nil
-        streamHighlightNode = nil
-        streamCoreNode = nil
-        streamLeftRimNode = nil
-        streamRightRimNode = nil
-        streamCenterNode = nil
+        streamQuads.removeAll()
         splashNode = nil
         pourCtx = nil
         pourPhase = .idle
@@ -828,17 +828,22 @@ final class PaintScene: SKScene {
                                  y: fromNode.position.y + fromNode.tubeH / 2)
         // A3.2 — the pouring bottle scales with the layout, at true
         // 2:3 aspect (the old square size squashed the fat bottle).
-        // Hero size (see tiltAngle/tiltedSize above): 144 DU tall, so
+        // Hero size (see tiltAngle/tiltedSize above): 165 DU tall, so
         // the pourer reads as the big fat corked bottle from the
         // concept, not a miniature. The bay fits it: the visible base
-        // lands at (center+153, 32) design and the visible top corner
-        // ~1 DU inside the stage top — inside the header band's
-        // vertical range (DU y10–58) but in the empty gap between the
-        // Level pill and the gear, and clear of the rack.
+        // lands at design (467, 412) and the visible top corner at
+        // (449, 448) — ~2 DU inside the stage top — in the empty gap
+        // between the Level pill and the gear, and clear of the rack.
         let tiltedSize = PourLayout.tiltedSize * layout.scale
         let tilted = SKSpriteNode(texture: uprightTex,
                                   size: CGSize(width: tiltedSize * 2 / 3, height: tiltedSize))
-        tilted.anchorPoint = BatchOne.bottleMouthUnit
+        // The pour anchor is the LIP (BatchOne.pourMouthUnit, 0.884),
+        // not the shared bottleMouthUnit (0.67, the cork's bottom
+        // edge): the stream leaves the bottle's open mouth. The
+        // shared anchor is NOT mutated — it is the documented neck
+        // anchor, retained so the neck anchor stays legible in one
+        // place. The sprite's position IS the mouth.
+        tilted.anchorPoint = BatchOne.pourMouthUnit
         tilted.zRotation = 0
         tilted.position = startMouth
         tilted.zPosition = 45
@@ -848,17 +853,23 @@ final class PaintScene: SKScene {
         // drains during the pour only. The rack vial stays full (ladder
         // supplies are infinite by design). The drain is a darkened
         // band of the poured color over the bottle's liquid column, in
-        // the bottle's own frame: the liquid spans local y [-0.50,
-        // -0.03] x tiltedSize below the mouth anchor (unit y 0.167-0.635
-        // of the 1024x1536 art, mouth at 0.67), so the rect's origin
-        // sits at the bottle's base end and scaleY grows it upward
-        // toward the mouth as the paint arrives. It is a child of
+        // the bottle's own frame: the liquid spans local y [−0.702,
+        // −0.249] × tiltedSize below the lip anchor (unit y 0.182–0.635
+        // of the 1024×1536 art, lip at 0.884), so the rect's origin
+        // sits at the bottle's opaque glass base and scaleY grows it
+        // upward toward the mouth as the paint arrives. The bottom
+        // lands EXACTLY at the opaque base — the old drain's bottom
+        // (local −0.50 × size, unit 0.17) poked 1.7 DU below the
+        // bottle's rounded glass base with square corners, the most
+        // eye-catching artifact in the frame. The corners are rounded
+        // (0.3 × width) to follow the glass. It is a child of
         // `tilted`, so it rotates with the bottle and leaves with it in
         // finishPour — nothing to restore.
         let drainW: CGFloat = 0.41 * tiltedSize
-        let drainH: CGFloat = 0.47 * tiltedSize
+        let drainH: CGFloat = 0.453 * tiltedSize
         let drain = SKShapeNode(rect: CGRect(x: -drainW / 2, y: 0,
-                                             width: drainW, height: drainH))
+                                             width: drainW, height: drainH),
+                                cornerRadius: drainW * 0.3)
         // Follow-up (Package C pour.png): near-opaque deep indigo read
         // as a solid black censor bar across the tilted tube in a frozen
         // pour frame. The drain is the liquid receding, so tint it with
@@ -866,89 +877,42 @@ final class PaintScene: SKScene {
         // of liquid, not a black bar.
         drain.fillColor = colorSK.darkened(0.4).withAlphaComponent(0.55)
         drain.strokeColor = .clear
-        drain.position = CGPoint(x: 0, y: -0.50 * tiltedSize)
+        drain.position = CGPoint(x: 0, y: -0.702 * tiltedSize)
         drain.zPosition = 1
         drain.yScale = 0.01
         tilted.addChild(drain)
 
-        // The dynamic stream: the pigment body DOMINATES (the old
-        // 0.68-wide lightened mid at 0.85 alpha washed the body out to
-        // a pale ribbon — the "just lines" complaint), a narrower
-        // lightened mid strip, dark rims on BOTH edges and a soft
-        // bright center column — radial shading, so the stream reads
-        // as a wet 3D column — a BROAD bright highlight toward the
-        // upper-left third, and a thin bright core line. Seven nested
-        // strips, rebuilt every frame — the locked concept's glossy
-        // wet paint.
-        //
-        // Strip rebalance (measured against the locked concept):
-        // the concept's stream is luminous end to end — no region
-        // darker than v≈0.71, the pale cyan bulk covers the left
-        // ~half and saturated BRIGHT teal (v≈0.95) the right half,
-        // with only a thin darker edge at the far right. The old
-        // strips gave the opposite: a DARK left rim, darkened(0.35),
-        // at v=0.49 over ~30% of the width (measured in pour.png),
-        // so the column read as a dark teal bar with a white stripe
-        // instead of a luminous cyan pour. So: the body itself is
-        // lifted +0.10 (lit falling paint, still the pigment's hue),
-        // the rims are thin (±0.37, 0.06 half-width, 12% of the
-        // width) and mild (darkened 0.18, v≈0.66 — never past the
-        // outline: 0.37+0.06+0.06 wobble = 0.49), and the pale
-        // bulk is lightened pigment (mid, lightened 0.35, 0.52 of
-        // the width, offset toward the light) rather than white
-        // overlay — the wide white is confined to the highlight
-        // band, so the column stays cyan-tinted, not a white ribbon.
+        // The dynamic stream: ONE smooth cross-stream gradient, not
+        // nested strips (Dec 10 Codex+Claude pass — seven hard-edged
+        // strips can never be a gradient). The body outline (a filled
+        // SKShapeNode, lightened body color) is the saturated base and
+        // covers any hairline joint between quads; 28 textured quads
+        // — one per Bézier segment, each a slice of the 1-D ramp
+        // (thin rim, saturated body, broad bright center, pale bulk,
+        // thin rim) — lay the gradient across the flow. The ramp is
+        // built from the pour color's own highlight/body/shadow, so
+        // the column stays cyan-tinted, never a white ribbon, and
+        // luminous end to end (no region darker than v≈0.71, the
+        // concept's floor — the old strips put a v=0.49 dark bar over
+        // ~30% of the width). Rebuilt every frame by updateStream.
         let stream = SKShapeNode()
         stream.fillColor = colorSK.lightened(0.10)
         stream.strokeColor = .clear
         stream.zPosition = 40
         stream.alpha = 0
-        let mid = SKShapeNode()
-        mid.fillColor = colorSK.lightened(0.35)
-        mid.strokeColor = .clear
-        mid.zPosition = 40
-        mid.alpha = 0
-        // Thin mild rims, inside the body outline (offset ±0.37,
-        // half-width 0.06 — never past the edge: 0.37 + 0.06 +
-        // 0.06 wobble = 0.49 widths): the shaded edges of the
-        // cylinder, on both sides so the column has roundness
-        // from any angle, without the old wide dark band.
-        let leftRim = SKShapeNode()
-        leftRim.fillColor = colorSK.darkened(0.18)
-        leftRim.strokeColor = .clear
-        leftRim.zPosition = 40
-        leftRim.alpha = 0
-        let rightRim = SKShapeNode()
-        rightRim.fillColor = colorSK.darkened(0.18)
-        rightRim.strokeColor = .clear
-        rightRim.zPosition = 40
-        rightRim.alpha = 0
-        // Soft bright center column: the light wrapping the front of
-        // the cylinder, between the rims. Wide now (0.32 of the
-        // width, offset toward the light) — the pale glossy bulk
-        // the concept shows, still cyan-tinted white, not a stripe.
-        let center = SKShapeNode()
-        center.fillColor = UIColor(white: 1, alpha: 0.35)
-        center.strokeColor = .clear
-        center.zPosition = 41
-        center.alpha = 0
-        let highlight = SKShapeNode()
-        highlight.fillColor = UIColor(white: 1, alpha: 0.55)
-        highlight.strokeColor = .clear
-        highlight.zPosition = 41
-        highlight.alpha = 0
-        let core = SKShapeNode()
-        core.fillColor = UIColor(white: 1, alpha: 0.85)
-        core.strokeColor = .clear
-        core.zPosition = 41
-        core.alpha = 0
+        let ramp = NodeTextures.streamRamp(
+            highlight: palette[color % palette.count].highlightSK,
+            body: colorSK,
+            shadow: palette[color % palette.count].shadowSK)
+        var quads: [SKSpriteNode] = []
+        for _ in 0..<28 {
+            let quad = SKSpriteNode(texture: ramp, size: .zero)
+            quad.zPosition = 41
+            quad.alpha = 0
+            quads.append(quad)
+        }
         streamNode = stream
-        streamMidNode = mid
-        streamHighlightNode = highlight
-        streamCoreNode = core
-        streamLeftRimNode = leftRim
-        streamRightRimNode = rightRim
-        streamCenterNode = center
+        streamQuads = quads
 
         pourCtx = PourContext(
             supplyIndex: supplyIndex, color: color, colorSK: colorSK,
@@ -997,27 +961,11 @@ final class PaintScene: SKScene {
     /// (phase .travel); no customAction closure.
     private func runTravel() {
         guard let ctx = pourCtx,
-              let stream = streamNode,
-              let mid = streamMidNode,
-              let highlight = streamHighlightNode,
-              let core = streamCoreNode,
-              let leftRim = streamLeftRimNode,
-              let rightRim = streamRightRimNode,
-              let center = streamCenterNode else { return }
+              let stream = streamNode else { return }
         addChild(stream)
-        addChild(mid)
-        addChild(leftRim)
-        addChild(rightRim)
-        addChild(center)
-        addChild(highlight)
-        addChild(core)
+        for quad in streamQuads { addChild(quad) }
         stream.alpha = 1
-        mid.alpha = 0.9
-        leftRim.alpha = 1
-        rightRim.alpha = 1
-        center.alpha = 0.9
-        highlight.alpha = 1
-        core.alpha = 1
+        for quad in streamQuads { quad.alpha = 1 }
         pourPhase = .travel
         pourPhaseStart = 0
     }
@@ -1085,17 +1033,10 @@ final class PaintScene: SKScene {
         pourPhaseStart = 0
     }
 
-    /// Rebuild the stream outline + nested strips for the current
+    /// Rebuild the stream outline + gradient quads for the current
     /// head/tail interval and surface point (§4.4).
     private func updateStream(head: CGFloat, tail: CGFloat, time: CGFloat, end: CGPoint) {
-        guard let ctx = pourCtx,
-              let stream = streamNode,
-              let mid = streamMidNode,
-              let highlight = streamHighlightNode,
-              let core = streamCoreNode,
-              let leftRim = streamLeftRimNode,
-              let rightRim = streamRightRimNode,
-              let center = streamCenterNode else { return }
+        guard let ctx = pourCtx, let stream = streamNode else { return }
         let unit = layout.scale
         let dir = CGVector(dx: ctx.mouth.x - ctx.closedEnd.x,
                            dy: ctx.mouth.y - ctx.closedEnd.y)
@@ -1104,94 +1045,33 @@ final class PaintScene: SKScene {
         stream.path = PourStreamGeometry.outlinePath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
-        // Mid strip: offset toward the light (−0.10), 0.52 of the
-        // stream width — the pale cyan bulk of the concept's stream
-        // (left ~half pale, right half saturated-bright), lightened
-        // pigment rather than white overlay, so the column stays
-        // cyan-tinted. Narrower than the old 0.68-wide mid that
-        // washed the body out to a white ribbon, wider than the
-        // 0.44 of magnitude pass 2 that left the dark rims
-        // dominating the read.
-        mid.path = highlightPath(
-            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
-            head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: -0.10, halfWidthFactor: 0.26)
-        // Thin mild rims on both edges, inside the outline
-        // (offset ±0.37, half-width 0.06 — the wobble is ±0.06,
-        // so the outer edge never passes 0.49 widths): the
-        // cylinder's shaded edges, not the old 0.26-wide dark
-        // band at v=0.49.
-        leftRim.path = highlightPath(
-            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
-            head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: -0.37, halfWidthFactor: 0.06)
-        rightRim.path = highlightPath(
-            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
-            head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.37, halfWidthFactor: 0.06)
-        // Soft bright center column: the light wrapping the front of
-        // the cylinder, between the rims. Wide now (0.32 of the
-        // width, offset toward the light) — the concept's broad
-        // pale glossy center, not a thin stripe down the middle.
-        center.path = highlightPath(
-            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
-            head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: -0.05, halfWidthFactor: 0.16)
-        // Broad bright highlight toward the upper-left third (§4.4):
-        // 0.20 of the width at 0.55 white, so the gloss reads as a
-        // band of light, not a hairline — and not a white ribbon:
-        // it sits inside the pale-cyan mid, and the saturated-bright
-        // body still frames the column on the right.
-        highlight.path = highlightPath(
-            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
-            head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.08, halfWidthFactor: 0.10)
-        // Thin bright core line near the centerline: the wettest,
-        // brightest thread of the flow.
-        core.path = highlightPath(
-            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
-            head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.0, halfWidthFactor: 0.03)
-    }
-
-    /// The lit strip: a thin outline along the stream's upper-left
-    /// third, offset toward the key light (§4.4). The same builder
-    /// makes the centered mid strip (offset 0, half-width 0.26) and the
-    /// core line (offset 0.05, half-width 0.04). The offset wobbles
-    /// gently along the stream (0.06 widths at 3 cycles), so the gloss
-    /// twists as it falls — liquid texture, not a painted stripe.
-    private func highlightPath(p0: CGPoint, p1: CGPoint, p2: CGPoint, p3: CGPoint,
-                               head: CGFloat, tail: CGFloat, time: CGFloat,
-                               unit: CGFloat,
-                               offsetFactor: CGFloat = 0.22,
-                               halfWidthFactor: CGFloat = 0.11) -> CGPath? {
+        // Gradient quads: one sprite per Bézier segment, its width
+        // across the flow and its length along it. The texture's u
+        // axis runs along the sprite's width (u=1 on the light,
+        // upper-left side), so the sprite's local +y must lie along
+        // the segment: rotation = segment angle − 90°. The width is
+        // the mean of the two endpoint widths, so the quads meet
+        // without steps as the ribbon narrows. The body outline
+        // underneath covers any hairline joint on the outside of a
+        // curve. Quads past the visible segment count hide.
         let samples = PourStreamGeometry.sample(
-            p0: p0, p1: p1, p2: p2, p3: p3,
+            p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
-        guard samples.count >= 2 else { return nil }
-        var left: [CGPoint] = []
-        var right: [CGPoint] = []
-        var normal = CGVector(dx: 0, dy: 1)
-        for (index, sample) in samples.enumerated() {
-            let u = tail + (head - tail) * CGFloat(index) / CGFloat(max(samples.count - 1, 1))
-            let d = PourStreamGeometry.derivative(p0: p0, p1: p1, p2: p2, p3: p3, at: u)
-            let len = hypot(d.dx, d.dy)
-            if len > 0.001 { normal = CGVector(dx: -d.dy / len, dy: d.dx / len) }
-            let wobble = 0.06 * sin(2 * .pi * (3 * u - 2 * time))
-            let center = CGPoint(x: sample.point.x + normal.dx * sample.width * (offsetFactor + wobble),
-                                 y: sample.point.y + normal.dy * sample.width * (offsetFactor + wobble))
-            let half = sample.width * halfWidthFactor
-            left.append(CGPoint(x: center.x + normal.dx * half,
-                                y: center.y + normal.dy * half))
-            right.append(CGPoint(x: center.x - normal.dx * half,
-                                 y: center.y - normal.dy * half))
+        let segmentCount = max(0, samples.count - 1)
+        for (i, quad) in streamQuads.enumerated() {
+            guard i < segmentCount else { quad.isHidden = true; continue }
+            let a = samples[i]
+            let b = samples[i + 1]
+            let dx = b.point.x - a.point.x
+            let dy = b.point.y - a.point.y
+            let length = hypot(dx, dy)
+            guard length > 0.001 else { quad.isHidden = true; continue }
+            quad.isHidden = false
+            quad.position = CGPoint(x: (a.point.x + b.point.x) / 2,
+                                    y: (a.point.y + b.point.y) / 2)
+            quad.zRotation = atan2(dy, dx) - .pi / 2
+            quad.size = CGSize(width: (a.width + b.width) / 2, height: length)
         }
-        let path = CGMutablePath()
-        path.move(to: left[0])
-        for point in left.dropFirst() { path.addLine(to: point) }
-        for point in right.reversed() { path.addLine(to: point) }
-        path.closeSubpath()
-        return path
     }
 
     /// Impact splash (§4.5): a broad crown with lobes, airborne
@@ -1217,8 +1097,11 @@ final class PaintScene: SKScene {
         // Five irregular lobes (§4.5: 3–5, never a symmetric row) —
         // varied offsets, radii and heights so the crown reads as a
         // splash, not a sticker. Tall now: the center lobe reaches
-        // 18 up the stream. Scaled to the 34 DU stream (magnitude
-        // pass 2): the old 72-wide crown belonged to the 28 DU stream.
+        // 18 up the stream. The crown is a primitive approximation
+        // (Dec 10 Codex+Claude pass: 15 convex primitives can never
+        // be a crown — the real crown is the commissioned splash art,
+        // not this lane's); it stays at this size until that art
+        // lands.
         for (dx, r, dy) in [(-28, 8.0, 7.0), (-14, 10.5, 13.0), (0, 9.5, 18.0), (14, 10.5, 13.0), (28, 8.0, 7.0)] as [(CGFloat, CGFloat, CGFloat)] {
             let lobe = SKShapeNode(circleOfRadius: r * s)
             lobe.position = CGPoint(x: dx * s, y: dy * s)
@@ -1251,12 +1134,21 @@ final class PaintScene: SKScene {
     }
 
     /// The fresh paint's landing point: the current liquid surface,
-    /// slightly right of center (the spec's default impact point).
-    /// Unit-based (fill model): the surface after `count` units is the
-    /// interior floor plus count unit heights.
+    /// LEFT of center (Dec 10 Codex+Claude pass — the concept pours
+    /// into the LEFT half of the vessel; the old canvas center +
+    /// tubeW × 0.12 put the impact ~90–110 px too far right). The
+    /// offset is 0.12 × the actual LIQUID width, not the wider layout
+    /// box. Unit-based (fill model): the surface after `count` units
+    /// is the interior floor plus count unit heights.
     private func surfacePoint(forCount count: Int) -> CGPoint {
         let cx = canvasNode.position.x
-        let x = cx + canvasNode.tubeW * 0.12
+        let liquidW: CGFloat
+        if let beaker = canvasNode as? BeakerNode {
+            liquidW = beaker.liquidFrame.width
+        } else {
+            liquidW = canvasNode.tubeW
+        }
+        let x = cx - liquidW * 0.12
         if let beaker = canvasNode as? BeakerNode {
             return CGPoint(x: x, y: canvasNode.position.y + beaker.liquidSurfaceY(forUnits: count))
         }
@@ -1338,12 +1230,9 @@ final class PaintScene: SKScene {
         // The stream, splash and tilted tube leave; the supply tube
         // returns from its ghost to its slot, full.
         streamNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        streamMidNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        streamHighlightNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        streamCoreNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        streamLeftRimNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        streamRightRimNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
-        streamCenterNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        for quad in streamQuads {
+            quad.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
+        }
         splashNode?.run(.sequence([.fadeAlpha(to: 0, duration: returnDur), .removeFromParent()]))
         // A3.1 (mirror) — the bottle rights itself before it leaves:
         // rotate back to upright over the first half of the return
@@ -1358,12 +1247,7 @@ final class PaintScene: SKScene {
         pourCtx = nil
         pourPhase = .idle
         streamNode = nil
-        streamMidNode = nil
-        streamHighlightNode = nil
-        streamCoreNode = nil
-        streamLeftRimNode = nil
-        streamRightRimNode = nil
-        streamCenterNode = nil
+        streamQuads.removeAll()
         splashNode = nil
         run(.sequence([
             .wait(forDuration: returnDur),
@@ -1615,12 +1499,13 @@ final class PaintScene: SKScene {
             guard let engine else { throw Failure(message: "Missing engine") }
             engine.restart()
             // Fill model (§B.1): unit-based fill — the interior height
-            // is capacity unit heights, fills stack from the floor with
-            // no gaps, and runs merge adjacent equal colors. (Epsilon,
-            // not ==: the heights come from divisions, so adjacent
-            // edges can differ by 1 ulp; a real gap is ~0.007+.)
+            // × fillHeadroom is capacity unit heights, fills stack
+            // from the floor with no gaps, and runs merge adjacent
+            // equal colors. (Epsilon, not ==: the heights come from
+            // divisions, so adjacent edges can differ by 1 ulp; a real
+            // gap is ~0.007+.)
             let interior = BatchOne.beakerInteriorRect()
-            let unitH = interior.height / 6
+            let unitH = interior.height * BatchOne.fillHeadroom / 6
             for j in 0..<6 {
                 let fill = BatchOne.fillHeight(forUnits: j, capacity: 6)
                 try check(abs(fill.height - CGFloat(j) * unitH) < 1e-9,
@@ -1629,8 +1514,19 @@ final class PaintScene: SKScene {
                           "Fill starts at the interior floor")
             }
             try check(abs(BatchOne.fillHeight(forUnits: 6, capacity: 6).height
-                          - interior.height) < 1e-9,
-                      "A full fill reaches the interior top")
+                          - interior.height * BatchOne.fillHeadroom) < 1e-9,
+                      "A full fill reaches fillHeadroom of the interior")
+            // A three-band target card has three rows, not six slots:
+            // the rows share boundaries and are twice as tall as the
+            // six-row rows (Dec 10 Codex+Claude pass).
+            for j in 0..<2 {
+                try check(abs(BatchOne.targetContiguousRect(band: j, rows: 3).maxY
+                              - BatchOne.targetContiguousRect(band: j + 1, rows: 3).minY) < 1e-9,
+                          "Three-row target rows share boundaries")
+            }
+            try check(abs(BatchOne.targetContiguousRect(band: 0, rows: 3).height
+                          - BatchOne.targetContiguousRect(band: 0).height * 2) < 1e-9,
+                      "Three-row target rows are twice as tall as six-row rows")
             let merged = LiquidNode.runs(for: [3, 3, 2, 2, 2])
             try check(merged.count == 2 && merged[0].colorID == 3 && merged[0].units == 2
                       && merged[1].colorID == 2 && merged[1].units == 3,

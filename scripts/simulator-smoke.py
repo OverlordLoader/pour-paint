@@ -320,7 +320,12 @@ def main():
         # V2 pour visuals: Mix Lab fixtures (blend mid-swirl, 8-source
         # density, inventory), the settled 3/6 Level 50, and the solved
         # Level 50 result. The solve capture waits 14s: 0.6s start delay
-        # + six ~0.95s pours + the 2.4s win celebration.
+        # + six ~0.95s pours + the 2.4s win celebration. The REFERENCE
+        # captures (Dec 10 Codex+Claude pass) run the deterministic
+        # reference scenario — the locked concept's recipe (6 supplies
+        # 3x2, cyan/red/green settled stack with cyan incoming) — so
+        # the pour and settled frames are judged against the SAME state
+        # the concept shows, not Level 50's 8-supply state.
         proof["v2_screens"] = []
         v2 = [
             ("blend", ["--smoke-blend"], "blend.png", 8),
@@ -331,6 +336,8 @@ def main():
             ("density", ["--smoke-density"], "density.png", 8),
             ("inventory", ["--smoke-inventory"], "inventory.png", 8),
             ("settled-50", ["--smoke-level", "49", "--smoke-settled", "--smoke-fresh"], "settled.png", 8),
+            ("reference-pour", ["--smoke-level", "49", "--smoke-reference", "--smoke-pour", "--smoke-fresh"], "reference-pour.png", 8),
+            ("reference-settled", ["--smoke-level", "49", "--smoke-reference", "--smoke-settled", "--smoke-fresh"], "reference-settled.png", 8),
             ("result-50", ["--smoke-level", "49", "--smoke-solve", "--smoke-fresh"], "result.png", 14),
         ]
         for name, args, filename, wait in v2:

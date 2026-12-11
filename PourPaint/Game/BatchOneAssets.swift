@@ -109,16 +109,65 @@ enum BatchOne {
         return SKTexture(cgImage: cg)
     }
 
-    // MARK: - Supply tubes (named files only, no rotation — the cork stays tan)
+    // MARK: - Supply tubes (hue-rotated with the cork masked tan)
 
-    /// Supply-tube file for a game color id. Colliding colors share a file;
-    /// the number badge on the tube tells them apart.
+    /// Supply-tube file for a game color id. Colliding colors share a
+    /// file as the BASE — the texture below rotates it to the exact
+    /// game hue, so Mint/Sky/Blueberry/Lagoon no longer look
+    /// identical in normal play.
     static func supplyImageName(for colorId: Int) -> String {
         "supply-tube-\(bandBase[colorId % bandBase.count])"
     }
 
+    /// Hue-rotated supply-tube texture with the cork masked back to
+    /// the original: the cork spans image y178–503 of the 1024×1536
+    /// art (y down), i.e. unit y 0.672–0.884 from the bottom, so a
+    /// plain rotation would recolor the tan cork (a blue bottle's
+    /// cork turns green for Mint). The pigment below the cork rotates
+    /// to the exact game hue; the white gloss highlights have no
+    /// saturation, so they stay white. Cached per (file, angle).
     static func supplyTexture(for colorId: Int) -> SKTexture? {
-        SKTexture(imageNamed: supplyImageName(for: colorId))
+        let base = bandBase[colorId % bandBase.count]
+        let angle = rotation(for: colorId, base: base)
+        guard let cg = maskedRotatedCGImage(named: "supply-tube-\(base)", angle: angle) else { return nil }
+        return SKTexture(cgImage: cg)
+    }
+
+    /// Hue-rotated CGImage with the cork region composited from the
+    /// ORIGINAL image over the rotated one (CIBlendWithMask: the
+    /// foreground shows where the mask is white). The mask is white
+    /// above the cork's bottom edge — image y503, i.e. CI y =
+    /// 0.6725 × extent.height from the bottom (the art is 1536 tall;
+    /// the fraction keeps it right if the asset is re-rendered at
+    /// another height) — and black below. The mask is a full-extent
+    /// opaque image (white rect composited over black), so the blend
+    /// reads the same whether it samples luminance or alpha.
+    private static func maskedRotatedCGImage(named name: String, angle: CGFloat) -> CGImage? {
+        let key = "masked:\(name):\(Int(angle * 1000))"
+        if let cached = imageCache[key] { return cached }
+        guard let uiImage = UIImage(named: name),
+              let input = CIImage(image: uiImage) else { return nil }
+        let filter = CIFilter(name: "CIHueAdjust")
+        filter?.setValue(input, forKey: kCIInputImageKey)
+        filter?.setValue(angle, forKey: kCIInputAngleKey)
+        guard let rotated = filter?.outputImage?.cropped(to: input.extent) else { return nil }
+        let corkBottomY = input.extent.height * (1 - 503.0 / 1536.0)
+        let black = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1))
+            .cropped(to: input.extent)
+        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1))
+            .cropped(to: CGRect(x: input.extent.minX, y: corkBottomY,
+                                width: input.extent.width,
+                                height: input.extent.maxY - corkBottomY))
+        let mask = white.composited(over: black)
+        let blend = CIFilter(name: "CIBlendWithMask")
+        blend?.setValue(rotated, forKey: kCIInputBackgroundImageKey)
+        blend?.setValue(input, forKey: kCIInputImageKey)
+        blend?.setValue(mask, forKey: kCIInputMaskImageKey)
+        guard let output = blend?.outputImage else { return nil }
+        let cropped = output.cropped(to: input.extent)
+        guard let cg = context.createCGImage(cropped, from: cropped.extent) else { return nil }
+        imageCache[key] = cg
+        return cg
     }
 
     // MARK: - Pour moment (blue-based images, rotated to the game color)
@@ -184,16 +233,20 @@ enum BatchOne {
     // MARK: - Geometry (unit coordinates, origin bottom-left, 0...1)
 
     /// Contiguous target slots (V2 spec §4.2): the same band area
-    /// x [88,936], y [135,872] split into six equal rows with NO gaps —
-    /// the delivered pills have 7–22px gaps between them, which is the
-    /// pill look. Band j (bottom -> top) is row j of six; adjacent rows
-    /// share a boundary, and only the top band gets a meniscus.
-    static func targetContiguousRect(band: Int) -> CGRect {
+    /// x [88,936], y [135,872] split into `rows` equal rows with NO
+    /// gaps — the delivered pills have 7–22px gaps between them,
+    /// which is the pill look. Band j (bottom -> top) is row j of
+    /// `rows`; adjacent rows share a boundary, and only the top band
+    /// gets a meniscus. Default 6 (the campaign capacity); a
+    /// three-band level passes rows: 3 so the card shows three rows,
+    /// not six slots for three bands (Dec 10 Codex+Claude pass).
+    static func targetContiguousRect(band: Int, rows: Int = 6) -> CGRect {
+        let rows = max(rows, 1)
         let top: CGFloat = 135
         let total: CGFloat = 872 - 135
-        let row = total / 6
-        // Band j (0 = bottom) starts row (5 - j) from the top.
-        let bandTop = top + CGFloat(5 - (band % 6)) * row
+        let row = total / CGFloat(rows)
+        // Band j (0 = bottom) starts row (rows - 1 - j) from the top.
+        let bandTop = top + CGFloat(rows - 1 - (band % rows)) * row
         // NOTE: the x/width divisions MUST be floating-point literals
         // (88.0 / 1024.0): bare `88 / 1024` is integer division in Swift
         // and evaluates to 0, which zeroed the whole liquid column —
@@ -241,20 +294,38 @@ enum BatchOne {
                width: (1027.0 - 95.0) / 1122.0, height: (1075.0 - 360.0) / 1402.0)
     }
 
+    /// Fill headroom (Codex+Claude coordinated geometry, Dec 10):
+    /// the liquid fills only the bottom 0.65 of the beaker interior.
+    /// The old model filled the full interior, so a 6-band vessel
+    /// ended at the rim and the climax pour fell 127 px with the
+    /// splash eating 42% of the frame — the worst frame was the
+    /// endgame. At 0.65 the 6/6 surface sits at ~352 px (SE capture)
+    /// and the fall is ~202 px; the 3-band surface is at ~420 px,
+    /// the fall ~240 px = 32% of the frame vs the concept's ~30.7%.
+    /// Claude's 0.80 was derived against the OLD beaker (interior
+    /// 255 px, floor 488 px); Codex's vessel resize lowers the
+    /// surface too, so doing both fully overshoots — 0.65 is the
+    /// reconciled value WITH the resized vessel (interior 126.5 DU
+    /// tall, floor design y293.2, unitH 13.7 DU). Must move together
+    /// with the vessel resize in PourLayout and the Mix Lab unitH in
+    /// BlendLabView — never change one alone.
+    static let fillHeadroom: CGFloat = 0.65
+
     /// Vertical extent of the liquid occupying `units` of `capacity` —
     /// the decided fill model (Claude review §B.1 / D6): UNIT-BASED
     /// with a visible capacity line. Bands are a fixed unit height
-    /// (interior height / capacity); the beaker shows a target line at
-    /// `target.count` units. This keeps target comparison, kills the
-    /// dead space above short targets visually, and is the only model
-    /// that survives Mix Lab's 12-unit canvas — the old
-    /// `beakerBandRect(band:)` hardcoded six equal rows and `band % 6`,
-    /// so a 12-unit canvas wrapped band 6 onto band 0. Returns
-    /// (minY, height) in the same unit space as beakerInteriorRect();
-    /// the fill always starts at the interior floor.
+    /// (interior height × fillHeadroom / capacity); the beaker shows
+    /// a target line at `target.count` units. This keeps target
+    /// comparison, kills the dead space above short targets visually,
+    /// and is the only model that survives Mix Lab's 12-unit canvas —
+    /// the old `beakerBandRect(band:)` hardcoded six equal rows and
+    /// `band % 6`, so a 12-unit canvas wrapped band 6 onto band 0.
+    /// Returns (minY, height) in the same unit space as
+    /// beakerInteriorRect(); the fill always starts at the interior
+    /// floor.
     static func fillHeight(forUnits units: Int, capacity: Int) -> (minY: CGFloat, height: CGFloat) {
         let interior = beakerInteriorRect()
-        let unitH = interior.height / CGFloat(max(capacity, 1))
+        let unitH = interior.height * fillHeadroom / CGFloat(max(capacity, 1))
         return (interior.minY, CGFloat(max(units, 0)) * unitH)
     }
 
@@ -269,7 +340,23 @@ enum BatchOne {
     /// is symmetric, x 0.5). The pouring bottle rotates about this
     /// point, so its mouth stays on the nozzle while the body swings
     /// up-right toward the rack.
+    ///
+    /// KEPT at 0.67 ONLY as the documented neck anchor (the cork's
+    /// bottom edge) — do NOT move it. The POUR anchor is
+    /// `pourMouthUnit` below: the old 0.67 anchor sat at the cork's
+    /// BOTTOM edge, 27.5 DU inside the cork at the old size, so the
+    /// bottle poured "through" its cork. (The rack "∞" badges use
+    /// hardcoded offsets in SupplyTubeNode, not this constant — it is
+    /// retained so the neck anchor stays legible in one place.)
     static let bottleMouthUnit = CGPoint(x: 0.5, y: 0.67)
+
+    /// Pour anchor (the LIP), in bottle-unit coords (0...1, origin
+    /// bottom-left): the top of the cork, image y 178, unit y =
+    /// 1 - 178/1536 = 0.884. The tilted pouring bottle anchors HERE,
+    /// so the stream leaves the bottle's open mouth — the concept's
+    /// bottle pours from its lip, not from inside its cork. Pour-only:
+    /// the rack bottles and their badges keep `bottleMouthUnit`.
+    static let pourMouthUnit = CGPoint(x: 0.5, y: 0.884)
 
     /// Pour-stream tip (source) and blob (landing), in the FLIPPED image:
     /// the stream enters at top-right and lands at bottom-left.

@@ -13,12 +13,13 @@ import UIKit
 /// V2 spec §4.2) in the palette's exact colors — no hue rotation is
 /// needed for them. The hue-rotated band image still serves the small
 /// SwiftUI thumbnails (MiniPaintTube) via `BatchOne.bandImage`, and
-/// the supply tubes use the six named files directly (rotating them
-/// would recolor their tan corks), so each carries a number pill below
-/// it — the color id + 1, the same number the bands carry — to tell
-/// the colliding blues apart. Every texture accessor returns nil when
-/// an asset is missing; the nodes then fall back to a procedural shape
-/// in the game's flat color, so the game stays playable.
+/// the supply tubes are hue-rotated per game color with the cork
+/// masked back to tan (BatchOne.supplyTexture, Dec 10 Codex+Claude
+/// pass) — Mint/Sky/Blueberry/Lagoon no longer share one blue file.
+/// The number pill below a tube is color-ID accessibility mode only.
+/// Every texture accessor returns nil when an asset is missing; the
+/// nodes then fall back to a procedural shape in the game's flat
+/// color, so the game stays playable.
 ///
 /// The target artwork card: the liquid column (LiquidNode) inside the
 /// card's measured interior, with a gold check on each slot the player
@@ -74,7 +75,10 @@ final class TargetCardNode: BoardTubeNode {
         var pillsDrawn = true
         for (j, colorId) in bands.enumerated() {
             guard let tex = BatchOne.bandTexture(for: colorId) else { pillsDrawn = false; break }
-            let row = BatchOne.targetContiguousRect(band: j)
+            // Sized to the target's own row count (Dec 10 Codex+Claude
+            // pass): a three-band level shows three rows, not six
+            // slots for three bands.
+            let row = BatchOne.targetContiguousRect(band: j, rows: bands.count)
             let rect = CGRect(x: (row.minX - 0.5) * side, y: row.minY * side,
                               width: row.width * side, height: row.height * side)
             let pill = SKSpriteNode(texture: tex, size: rect.size)
@@ -90,8 +94,21 @@ final class TargetCardNode: BoardTubeNode {
                                                  matchedPrefix: matchedPrefix, scale: 1))
             return
         }
-        // Match checks, one per matched unit row (A4a).
-        let unitH = frame.height / CGFloat(max(canvasCapacity, 1))
+        // Match state, one per matched unit row (A4a): a gold wash
+        // across the row's full width plus the check — the check alone
+        // was a 14pt glyph that did not read at a glance. The rows
+        // are the target's own count, so the wash and the check sit
+        // in the same row the pill does.
+        let unitH = frame.height / CGFloat(max(bands.count, 1))
+        for j in 0..<min(matchedPrefix, bands.count) {
+            let wash = SKShapeNode(rect: CGRect(x: frame.minX,
+                                                y: frame.minY + CGFloat(j) * unitH,
+                                                width: frame.width, height: unitH))
+            wash.fillColor = UIColor(hex: 0xFFD60A).withAlphaComponent(0.18)
+            wash.strokeColor = .clear
+            wash.zPosition = 2
+            bandLayer.addChild(wash)
+        }
         for j in 0..<min(matchedPrefix, bands.count) {
             let check = SKLabelNode(fontNamed: "AvenirNext-Bold")
             check.text = "✓"
@@ -139,7 +156,7 @@ final class BeakerNode: BoardTubeNode {
     var capacityLineUnits: Int?
     /// The letterboxed glass sprite's frame in node coords (A2.2), and
     /// the liquid interior derived from it — the liquid never uses the
-    /// whole node rect, because the rect is 0.40 × stageWidth wide
+    /// whole node rect, because the rect is 0.33 × stageWidth wide
     /// while the glass is 0.80 aspect.
     private var glassFrame: CGRect = .zero
     var liquidFrame: CGRect = .zero
@@ -154,9 +171,13 @@ final class BeakerNode: BoardTubeNode {
 
     /// Node-local y of the liquid surface after `units` units have
     /// landed (the interior floor when 0) — the stream and splash aim
-    /// here. Unit-based: one unit is liquidFrame.height / capacity.
+    /// here. Unit-based: one unit is liquidFrame.height ×
+    /// fillHeadroom / capacity (Dec 10 Codex+Claude pass: the liquid
+    /// fills only the bottom 0.65 of the interior, so the fall keeps
+    /// room at every state — the old full-interior unit made a 6/6
+    /// vessel end at the rim).
     func liquidSurfaceY(forUnits units: Int) -> CGFloat {
-        let unitH = liquidFrame.height / CGFloat(max(canvasCapacity, 1))
+        let unitH = liquidFrame.height * BatchOne.fillHeadroom / CGFloat(max(canvasCapacity, 1))
         return liquidFrame.minY + CGFloat(max(units, 0)) * unitH
     }
 
@@ -195,9 +216,9 @@ final class BeakerNode: BoardTubeNode {
         // layout box: the sprite's height is the box height (or the
         // width-implied height, whichever fits) and it is centered.
         // The liquid interior is derived from this frame, never from
-        // the node rect — drawing the 0.80-aspect art into the 0.40×300
-        // box would stretch it wide. On SE the glass is 240 DU wide
-        // (was 200 with the old 2:3 glass).
+        // the node rect — drawing the 0.80-aspect art into the 0.33×248
+        // box would stretch it wide. On SE the glass is 198 DU wide
+        // (was 240 with the old 0.40×300 box).
         let artSize = BatchOne.beakerImageSize
         let spriteH = min(height, width * artSize.height / artSize.width)
         let spriteW = spriteH * artSize.width / artSize.height
@@ -233,14 +254,20 @@ final class BeakerNode: BoardTubeNode {
         addChild(tint)
         emptyTint = tint
         // Foreground glass (z 5, above the fill, so reflections overlay
-        // the paint, §4.1): the curved glass floor, a warm bottom
-        // reflection and a faint right-edge highlight — all mapped to
-        // the letterboxed glass frame. A2.3: the six procedural ticks
-        // and the left highlight + glint are GONE — the asset already
-        // bakes its own ticks and left highlight, and the procedural
-        // copies sat offset from them as a double column. The three
-        // glass layers are: the rear glass (the Batch 1 beaker texture,
-        // z 0), the liquid (z 1), and this foreground glass (z 5).
+        // the paint, §4.1): the curved glass floor and a warm bottom
+        // reflection — both mapped to the letterboxed glass frame.
+        // A2.3: the six procedural ticks and the left highlight + glint
+        // are GONE — the asset already bakes its own ticks and left
+        // highlight, and the procedural copies sat offset from them as
+        // a double column. The procedural RIGHT highlight is gone too
+        // (Dec 10 Codex+Claude pass): the asset bakes its own right
+        // frosted wall + rainbow rim highlight, and the procedural
+        // rect doubled it into the strong vertical edge at ≈x730 in
+        // the captures. The baked wall highlight itself remains — it
+        // is the glass rim in the art, not removable in code. The
+        // three glass layers are: the rear glass (the Batch 1 beaker
+        // texture, z 0), the liquid (z 1), and this foreground glass
+        // (z 5).
         let glassLayer = SKNode()
         glassLayer.zPosition = 5
         // Curved glass floor: the front edge of the beaker's base, a
@@ -261,13 +288,6 @@ final class BeakerNode: BoardTubeNode {
         warm.fillColor = UIColor(hex: 0xFFD9A0).withAlphaComponent(0.08)
         warm.strokeColor = .clear
         glassLayer.addChild(warm)
-        // Faint right-edge highlight, balancing the asset's baked left one.
-        let rightHighlight = SKShapeNode(rect: CGRect(x: spriteFrame.maxX - 11, y: spriteFrame.minY + 14,
-                                                      width: 3, height: spriteFrame.height - 28),
-                                         cornerRadius: 1.5)
-        rightHighlight.fillColor = UIColor(white: 1, alpha: 0.08)
-        rightHighlight.strokeColor = .clear
-        glassLayer.addChild(rightHighlight)
         addChild(glassLayer)
         bandLayer = SKNode()
         // The liquid is clipped to the glass's real interior shape
@@ -323,10 +343,19 @@ final class BeakerNode: BoardTubeNode {
     /// contiguous colour run inside the letterboxed interior, a single
     /// free top meniscus, one shared gloss stripe, and the capacity
     /// line at the fill target (set by the scene in capacityLineUnits).
+    /// The column frame is the interior shortened to the fill
+    /// headroom (Dec 10 Codex+Claude pass): the liquid fills only the
+    /// bottom 0.65 of the interior, so the fall keeps room at every
+    /// state. The mask still uses the full liquidFrame — the shorter
+    /// column sits inside it, and the floor dip still shapes the
+    /// bottom edge.
     override func render(_ bands: [Int], palette: [GameColor]) {
         bandLayer.removeAllChildren()
         emptyTint.isHidden = !bands.isEmpty
-        bandLayer.addChild(LiquidNode.column(frame: liquidFrame, capacity: canvasCapacity,
+        let columnFrame = CGRect(x: liquidFrame.minX, y: liquidFrame.minY,
+                                 width: liquidFrame.width,
+                                 height: liquidFrame.height * BatchOne.fillHeadroom)
+        bandLayer.addChild(LiquidNode.column(frame: columnFrame, capacity: canvasCapacity,
                                              bands: bands, palette: palette,
                                              finishID: finish.id,
                                              capacityLineUnits: capacityLineUnits,
@@ -345,7 +374,7 @@ final class BeakerNode: BoardTubeNode {
     /// two units of the same color merge into one run with no seam.
     func landBand(colorId: Int, palette: [GameColor], bandIndex: Int, duration: TimeInterval,
                   previousColorID: Int? = nil) {
-        let unitH = liquidFrame.height / CGFloat(max(canvasCapacity, 1))
+        let unitH = liquidFrame.height * BatchOne.fillHeadroom / CGFloat(max(canvasCapacity, 1))
         var frame = CGRect(x: liquidFrame.minX,
                            y: liquidFrame.minY + CGFloat(bandIndex) * unitH,
                            width: liquidFrame.width, height: unitH)
@@ -360,15 +389,23 @@ final class BeakerNode: BoardTubeNode {
         }
         // The previous top band's meniscus is now an internal boundary:
         // remove it (recursively — the meniscus rides inside its band)
-        // and draw the hairline seam in its place (not under the first
+        // and draw the bright arc seam in its place (not under the first
         // band: there is no boundary below it; not when the colors
-        // match: same-color units merge into one run).
+        // match: same-color units merge into one run). The arc follows
+        // the meniscus curve — bright edge, not the old dark flat
+        // hairline that made the stack read as rectangles.
         bandLayer.enumerateChildNodes(withName: "//meniscus") { node, _ in node.removeFromParent() }
         if bandIndex > 0, previousColorID != colorId {
-            let seam = SKShapeNode(rect: CGRect(x: frame.minX, y: frame.minY - 1.5,
-                                                width: frame.width, height: 1.5))
-            seam.fillColor = UIColor(white: 0, alpha: 0.12)
-            seam.strokeColor = .clear
+            let seamRise = max(2 * scale, frame.width * 0.02)
+            let seamPath = CGMutablePath()
+            seamPath.move(to: CGPoint(x: frame.minX, y: frame.minY + seamRise))
+            seamPath.addQuadCurve(to: CGPoint(x: frame.maxX, y: frame.minY + seamRise),
+                                  control: CGPoint(x: frame.minX + frame.width / 2,
+                                                   y: frame.minY - seamRise))
+            let seam = SKShapeNode(path: seamPath)
+            seam.fillColor = .clear
+            seam.strokeColor = UIColor(white: 1, alpha: 0.4)
+            seam.lineWidth = max(1.5 * scale, 1.5)
             seam.zPosition = 2
             bandLayer.addChild(seam)
         }
@@ -524,8 +561,12 @@ final class SupplyTubeNode: BoardTubeNode {
         alpha = ghost ? 0.35 : 1.0
         if ghost {
             if ghostNode == nil {
-                let rect = CGRect(x: -imageSize / 2 - 4, y: -4,
-                                  width: imageSize + 8, height: tubeH + 8)
+                // Exact tile bounds (Dec 10 Codex+Claude pass): the
+                // old rect expanded 4 DU beyond the tile on every
+                // side, so its top (design y171) collided with the
+                // "PAINT SUPPLY" heading (bottom ~y172).
+                let rect = CGRect(x: -imageSize / 2, y: 0,
+                                  width: imageSize, height: tubeH)
                 let base = CGPath(rect: rect, transform: nil)
                 let dashed = base.copy(dashingWithPhase: 0, lengths: [6, 5]) ?? base
                 let outline = SKShapeNode(path: dashed)

@@ -76,23 +76,26 @@ struct PourLayout {
     /// the height is the art's, not the spec's 225 DU.
     var targetCardRect: CGRect { rect(x: 20, 100, 142, 142) }
 
-    /// Main beaker: 0.40 × stageWidth wide (A1.2 — the real beaker was
-    /// 18–19% of screen width vs the V2/V3 40–45%) and 300 DU tall,
-    /// filling the vertical band between the header (y58) and the
-    /// history strip (y369). Center-anchored on the stage.
+    /// Main beaker: 0.33 × stageWidth wide (Codex+Claude coordinated
+    /// geometry, Dec 10 — the old 0.40 vessel measured ~45px too wide
+    /// against the locked concept, its rim ~43px too high and its
+    /// center ~22px too far right) and 248 DU tall, filling the
+    /// vertical band between the header (y58) and the history strip
+    /// (y369) with its bottom at y351. Center-anchored on the stage
+    /// at 0.475 × stageWidth (the concept pours into the LEFT half of
+    /// the vessel; the old center put the impact right of center).
     ///
-    /// Aspect note (A2.2): 0.40 × stageWidth at 300 tall is NOT 2:3 —
-    /// a 2:3 beaker 0.40 wide would need 459 DU of height in a 450 DU
-    /// stage, so the three numbers cannot all hold. The RECT is
-    /// 0.40 × 300; the GLASS is letterboxed to its true 2:3 aspect
-    /// inside it by BeakerNode, and the liquid interior is derived
-    /// from the letterboxed glass frame, never from this rect. The
-    /// visible glass is ~200 DU wide (~33% of the SE stage) — the
-    /// honest maximum at 2:3 in this vertical band.
+    /// Aspect note (A2.2): 0.33 × stageWidth at 248 tall is NOT the
+    /// glass's 0.80 aspect — the GLASS is letterboxed to its true 0.80
+    /// aspect inside it by BeakerNode, and the liquid interior is
+    /// derived from the letterboxed glass frame, never from this rect.
+    /// The visible glass is ~198 DU wide (~30% of the SE stage) and
+    /// ~248 DU tall, matching the concept's glass height; its width is
+    /// the concept's width within the art's fixed 0.80 aspect.
     var beakerRect: CGRect {
-        rect(x: 0.30 * stageWidth, 63, 0.40 * stageWidth, 300)
+        rect(x: 0.31 * stageWidth, 103, 0.33 * stageWidth, 248)
     }
-    var beakerMouthCenter: CGPoint { point(x: stageWidth / 2, 98) }
+    var beakerMouthCenter: CGPoint { point(x: 0.475 * stageWidth, 103) }
 
     /// Pour pose (locked concept): the bottle rotates to 2.04 rad
     /// (117°), body ~27° above horizontal, mouth at the nozzle. The
@@ -100,27 +103,47 @@ struct PourLayout {
     /// bottle's glass: 27.3° above horizontal) — the old 2.44 rad /
     /// 50° never matched the concept's bottle, and the steep tilt is
     /// what capped the fall: at 50° a big bottle's top leaves the
-    /// stage before the mouth can rise. The tilted bottle is 144 DU
+    /// stage before the mouth can rise. The tilted bottle is 165 DU
     /// tall: the concept's bottle is ~239 px long at our capture
-    /// scale (1334×750), i.e. ~144 DU — the old 96 DU was 2/3 the
-    /// concept's size. Both numbers live HERE, the single source of
-    /// truth: PaintScene reads them, and `closedEndCenter` below
-    /// derives from them, so the stream's closed end can never drift
-    /// from the real bottle again.
+    /// scale (1334×750), and the bottle is sized by OPAQUE EXTENT,
+    /// not sprite rect — ~32% of the current jar sprite's height is
+    /// transparent neon-bloom halo, so the visible glass is 0.679 ×
+    /// tiltedSize = 112 DU ≈ 187 px on an SE capture, 78% of the
+    /// concept's 239 px. The remaining 22% plus the long-necked
+    /// silhouette needs the new art (separate commission — not code).
+    /// The old 144 DU sprite gave only 163 px (68%). 165 is the
+    /// largest sprite whose top corner still fits the scene: its
+    /// offset from the nozzle is 0.5334 × 165 = 88 DU, so the top
+    /// corner lands at design y2 with the nozzle at y90. The 212 DU
+    /// value (tiltedSize / 0.679) does NOT fit even with the lip
+    /// anchor — it needs the nozzle 31 DU below the rim. Do not raise
+    /// this without re-running the visibleBottleTopCorner check.
+    /// Both numbers live HERE, the single source of truth: PaintScene
+    /// reads them, and `closedEndCenter` below derives from them, so
+    /// the stream's closed end can never drift from the real bottle
+    /// again.
     static let tiltAngle: CGFloat = 2.04
-    static let tiltedSize: CGFloat = 144
+    static let tiltedSize: CGFloat = 165
 
     /// The bottle art's opaque fractions (measured Dec 10 from
-    /// supply-tube-blue.png, 1024×1536, anchor at (0.5, 0.67)):
-    /// the opaque body extends 48.8% of the art height BELOW the
-    /// mouth anchor (toward the base) and 19.1% ABOVE it (the cork),
-    /// and the opaque width is 72.3% of the art width. The sprite is
-    /// tiltedSize tall × (2/3) tiltedSize wide, so these fractions
-    /// give the VISIBLE bottle geometry — the sprite rect's corners
-    /// are transparent margin and must never be pinned as if they
-    /// were the bottle.
-    static let bottleBaseFraction: CGFloat = 0.488
-    static let bottleCorkFraction: CGFloat = 0.191
+    /// supply-tube-blue.png, 1024×1536, lip anchor at (0.5, 0.884)):
+    /// the cork spans image y178–503, i.e. unit y 0.672–0.884 from
+    /// the bottom, so the LIP (the pour exit, top of the cork) is at
+    /// 0.884 and the opaque glass base is at 0.182. From the lip
+    /// anchor the visible glass runs 0.702 of the art height down
+    /// the axis to the base, and the opaque width is 72.3% of the art
+    /// width. The sprite is tiltedSize tall × (2/3) tiltedSize wide,
+    /// so these fractions give the VISIBLE bottle geometry — the
+    /// sprite rect's corners are transparent margin and must never
+    /// be pinned as if they were the bottle. The old anchor (0.5,
+    /// 0.67) sat at the cork's BOTTOM edge, 27.5 DU inside the cork
+    /// at the old size — the bottle poured "through" its cork.
+    /// `BatchOne.pourMouthUnit` is the lip anchor; the shared
+    /// `BatchOne.bottleMouthUnit` (0.5, 0.67) is NOT changed — it is
+    /// the documented neck anchor (the cork's bottom edge), retained
+    /// so the neck anchor stays legible in one place.
+    static let bottleVisibleGlassFraction: CGFloat = 0.702
+    static let bottleBaseUnit: CGFloat = 0.182
     static let bottleWidthFraction: CGFloat = 0.723
 
     /// The bottle's long axis in scene coords (mouth → base):
@@ -130,10 +153,16 @@ struct PourLayout {
     }
 
     /// The VISIBLE closed end (the bottle's base center): mouth +
-    /// axis × the art's opaque base extent. This is the real bottle.
+    /// axis × the art's opaque base extent from the LIP anchor.
+    /// The lip anchor is 0.884 of the sprite height from the bottom
+    /// and the opaque base is at 0.182, so the visible base sits
+    /// 0.702 × tiltedSize along the axis from the mouth. This is the
+    /// real bottle. The drain's bottom must land HERE (its local y
+    /// is −0.702 × spriteSize), not 1.7 DU below it as the old drain
+    /// did.
     var visibleBottleBaseCenter: CGPoint {
         let axis = tiltAxisScene
-        let d = Self.bottleBaseFraction * Self.tiltedSize * scale
+        let d = Self.bottleVisibleGlassFraction * Self.tiltedSize * scale
         return CGPoint(x: nozzleCenter.x + axis.dx * d,
                        y: nozzleCenter.y + axis.dy * d)
     }
@@ -152,42 +181,40 @@ struct PourLayout {
                        y: base.y + perpUp.dy * halfW)
     }
 
-    /// Pouring bay: nozzle center 90 DU right of the beaker center
-    /// and 34 DU above the rim plane (locked concept: the mouth sits
-    /// outside the glass with a long graceful arc, not right at the
-    /// rim — the old bay put the mouth 11 DU BELOW the rim, so the
-    /// fall was ~90px in a 750px capture; the magnitude passes raised
-    /// it to 13 DU, then 20 DU above, and this layout pass to 34 DU
-    /// above, design y64). The mouth can rise this far because the
-    /// tilt flattened to ~27° (the concept's angle): the bottle's
-    /// visible top corner lands ~1 DU inside the stage top, in the
+    /// Pouring bay: nozzle center 30 DU right of the beaker center
+    /// and 13 DU above the rim plane (locked concept: the mouth sits
+    /// outside the glass with a long graceful arc — the old bay put
+    /// the mouth 11 DU BELOW the rim, so the fall was ~90px in a
+    /// 750px capture; the magnitude passes raised it to 13 DU, then
+    /// 20 DU above, and this coordinated pass to 13 DU above the
+    /// LOWERED rim, design y90). The mouth can rise this far because
+    /// the tilt flattened to ~27° (the concept's angle): the bottle's
+    /// visible top corner lands ~2 DU inside the stage top, in the
     /// empty header gap between the Level pill (right edge ~x390
     /// design, SE capture) and the gear (left edge ~x603) — clear of
-    /// both. The fall at the 3-band state is ~149 DU geometric
-    /// (mouth→surface) and ~137 DU visible (the cork hides ~12 DU
-    /// of the stream's start), ~30% of image height vs the
-    /// concept's ~31%. The longer fall is the Dec 10 layout pass.
-    var nozzleCenter: CGPoint { point(x: stageWidth / 2 + 90, 64) }
+    /// both. The fall at the 3-band state is ~162 DU geometric
+    /// (mouth→surface) and ~150 DU visible (the cork hides ~12 DU
+    /// of the stream's start), ~32% of image height vs the concept's
+    /// ~31%. The longer fall is the Dec 10 Codex+Claude pass.
+    var nozzleCenter: CGPoint { point(x: stageWidth / 2 + 30, 90) }
 
     /// The bottle's closed end, computed from the REAL rotation axis
-    /// — mouth + axis × tiltedSize, axis = (sin θ, −cos θ) in scene
-    /// coords — never a hardcoded point. The old hardcoded closed end
-    /// pointed 19° below horizontal while the mouth points 50° down,
-    /// so the stream left at the wrong angle ("doesn't fit the angles").
-    ///
-    /// NOTE (layout pass, Dec 10): this point is the SPRITE's far
-    /// edge, not the visible bottle — the anchor sits at 0.67 of the
-    /// art height, so the sprite extends 1.49× further along the axis
-    /// than the opaque base (see `visibleBottleBaseCenter`). At the
-    /// new pose it lands ~1 DU outside the stage top, which is
-    /// transparent margin, not the bottle. It is kept as the stream
-    /// direction (PaintScene normalizes it) and is NOT a bound: the
-    /// tests pin `visibleBottleBaseCenter` and
-    /// `visibleBottleTopCorner` instead.
+    /// — mouth + axis × (lip anchor × tiltedSize), axis = (sin θ,
+    /// −cos θ) in scene coords — never a hardcoded point. The old
+    /// hardcoded closed end pointed 19° below horizontal while the
+    /// mouth points 50° down, so the stream left at the wrong angle
+    /// ("doesn't fit the angles"). The lip anchor is 0.884 of the
+    /// sprite height from the bottom, so the sprite's far edge (its
+    /// base end) sits 0.884 × tiltedSize along the axis from the
+    /// mouth — the old code used the full tiltedSize, 0.116 × size
+    /// past the sprite. It is kept as the stream direction
+    /// (PaintScene normalizes it) and is NOT a bound: the tests pin
+    /// `visibleBottleBaseCenter` and `visibleBottleTopCorner`
+    /// instead.
     var closedEndCenter: CGPoint {
         let axis = CGVector(dx: sin(Self.tiltAngle), dy: -cos(Self.tiltAngle))
-        return CGPoint(x: nozzleCenter.x + axis.dx * Self.tiltedSize * scale,
-                       y: nozzleCenter.y + axis.dy * Self.tiltedSize * scale)
+        return CGPoint(x: nozzleCenter.x + axis.dx * BatchOne.pourMouthUnit.y * Self.tiltedSize * scale,
+                       y: nozzleCenter.y + axis.dy * BatchOne.pourMouthUnit.y * Self.tiltedSize * scale)
     }
 
     /// Target label center, above the card.
@@ -217,10 +244,14 @@ struct PourLayout {
     /// Returns tile rects in supply order (row-major), plus paging info.
     ///
     /// Known limit: the 44 DU tiles of the 7–8 grid scale to ~37pt on
-    /// an SE (below the 44pt touch floor). The rack cannot go wider
-    /// without overflowing the stage (target 142 + beaker 0.40×stageW
-    /// + rack 186 already fill it), so the densest grid stays 44 DU —
-    /// verify with the Accessibility Inspector on device.
+    /// an SE (below the 44pt touch floor). The ladder never reaches
+    /// it now — LevelGenerator caps supplies at 6 (Dec 10 Codex+Claude
+    /// pass, the concept shows 3×2 larger) — but the function still
+    /// supports 8 and the regression still pins its geometry. The rack
+    /// cannot go wider without overflowing the stage (target 142 +
+    /// beaker 0.33×stageW + rack 186 already fill it), so the densest
+    /// grid stays 44 DU — verify with the Accessibility Inspector on
+    /// device.
     func rackGrid(count: Int) -> (tiles: [CGRect], cols: Int, rows: Int, pageSize: Int) {
         let rows: Int
         let cols: Int

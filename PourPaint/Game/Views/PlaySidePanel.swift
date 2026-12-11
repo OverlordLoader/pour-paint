@@ -21,16 +21,20 @@ struct PlaySidePanel: View {
         // in the single HUD hierarchy. The reclaimed ~50pt goes to the
         // beaker. The panel must still fit the 375pt landscape height
         // at first paint with Blobbi FULLY visible (v2 spec §2.2).
-        // The dock's lower half read as an empty violet slab: Blobbi
-        // anchors to the BOTTOM (the Spacer takes the middle gap), so
-        // the panel reads as quest on top, Blobbi at the foot, instead
-        // of content plus a void. The ScrollView stays as the safety
-        // net for taller quest states; the minHeight frame gives the
-        // Spacer a definite height to fill.
+        // The dock's middle read as an empty violet slab (~85pt): the
+        // small Watching card sits between the quest card and the big
+        // bottom Blobbi (the locked concept shows BOTH), and Blobbi
+        // anchors to the BOTTOM (the Spacer takes the remaining gap),
+        // so the panel reads as quest on top, Watching mid-panel,
+        // Blobbi at the foot, instead of content plus a void. The
+        // ScrollView stays as the safety net for taller quest states;
+        // the minHeight frame gives the Spacer a definite height to
+        // fill.
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     questCard
+                    watchingCard
                     Spacer()
                     blobbiRow
                 }
@@ -219,6 +223,30 @@ struct PlaySidePanel: View {
         (0..<PaintLevelGenerator.totalLevels).filter { progress.stars(for: $0) > 0 }.count
     }
 
+    /// The small horizontal Watching card (Dec 10 Codex+Claude pass):
+    /// the locked concept shows BOTH a small Blobbi-face card
+    /// mid-panel AND the big bottom Blobbi — the build's mid-panel
+    /// read as an empty violet slab (~85pt) without it. Same
+    /// mood/status as the bottom row, compact: a 36pt face beside
+    /// one status line, in a raised card.
+    private var watchingCard: some View {
+        let mood = blobbiMood(for: engine)
+        return HStack(spacing: 6) {
+            BlobbiFace(mood: mood, size: 36, anticipating: engine.busy,
+                       matchedBands: correctPrefixLength(canvas: engine.canvas,
+                                                       target: engine.level.target))
+            Text(mood.statusText)
+                .font(.caption2)
+                .foregroundColor(.white.opacity(0.75))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: Studio.raised).opacity(0.65))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
     private var blobbiRow: some View {
         let mood = blobbiMood(for: engine)
         // Blobbi at ~one-fifth of the 375pt screen height: the 90pt
@@ -252,12 +280,22 @@ struct PlaySidePanel: View {
 // MARK: - Bottom control strip (A1.5 / A4d)
 //
 // The panel's former contents — Undo/Hint/+2/Restart, streak, coins +
-// price, Gallery — live here, pinned to the bottom of the play field as
-// a SwiftUI overlay (buttons stay in SwiftUI for accessibility, not in
-// the scene). 30pt visual height, 44pt hit area, over the scene's empty
-// bottom band (y413–450 DU). The panel keeps quest + Blobbi only.
+// price, Gallery — live here, in normal flow below the play field as
+// a SwiftUI view (buttons stay in SwiftUI for accessibility, not in
+// the scene). 30pt visual height, 44pt hit area. GameView reserves
+// its 36pt footprint from the SpriteView frame, so it never overlays
+// the scene's history strip (Dec 10 Codex+Claude pass — the old
+// overlay clipped ~26% of every "YOUR POURS" chip). The panel keeps
+// quest + Blobbi only.
 
 struct PlayBottomStrip: View {
+    /// Total vertical footprint: 30pt visual + 6pt bottom padding.
+    /// GameView reserves this from the SpriteView frame so the strip
+    /// never overlays the scene's history strip (Dec 10 Codex+Claude
+    /// pass — the old overlay clipped ~26% of every "YOUR POURS"
+    /// chip under the bar).
+    static let totalHeight: CGFloat = 36
+
     @ObservedObject var engine: PaintEngine
     @ObservedObject private var retention = RetentionStore.shared
     @ObservedObject private var progress = ProgressStore.shared

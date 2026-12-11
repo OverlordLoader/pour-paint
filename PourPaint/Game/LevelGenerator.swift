@@ -26,6 +26,19 @@ struct SeededRNG: RandomNumberGenerator {
 enum PaintLevelGenerator {
     static let totalLevels = 50
 
+    /// DEBUG smoke only (--smoke-reference): the deterministic
+    /// reference scenario matching the locked concept's recipe — 6
+    /// supplies 3×2, target [4, 0, 3, 4, 5, 2] (Mint/Cherry/Lime/
+    /// Mint/Sky/Lemon, bottom→top) with the concept's settled stack
+    /// [4, 0, 3] and cyan (4) incoming as the 4th pour. Set by
+    /// ContentView from the launch arg, before any engine is created.
+    /// The EngineRegression never sets it, so its per-level
+    /// preconditions are unaffected. The reference bypasses `attempt`
+    /// (and its distinctness guard) on purpose: the concept's own
+    /// target has cyan twice (positions 0 and 3) — the reference
+    /// reproduces the concept exactly, including the duplicate.
+    static var debugReferenceLevel = false
+
     /// Difficulty ramp: more bands (3->6), bigger color pool (3->10), and the
     /// pour slack tightens (3->2->1) as levels progress. The pool reaches
     /// all 10 palette colors at index >= 40 (A2.5): ids 8 (Bubblegum) and
@@ -51,6 +64,12 @@ enum PaintLevelGenerator {
     }
 
     static func generate(index: Int) -> PaintLevel {
+        if debugReferenceLevel {
+            return PaintLevel(index: index,
+                              target: [4, 0, 3, 4, 5, 2],
+                              supplyColors: [2, 5, 4, 7, 0, 3],
+                              par: 6, pourLimit: 7)
+        }
         var salt: UInt64 = 0
         while true {
             var rng = SeededRNG(seed: UInt64(index &+ 1) &* 0x9E3779B97F4A7C15 &+ salt &+ 0xBEEF_1234)
@@ -111,21 +130,33 @@ enum PaintLevelGenerator {
         }
         let target = solution
 
+        // Distinctness (Dec 10 Codex+Claude pass): every band a
+        // different color — Level 50 shipped three of six bands as
+        // the same teal (level data, not art), and a stack of
+        // identical bands reads as a bug. Always satisfiable: bands
+        // ≤ colors in every config row (3/3, 4/4, 4/5, 5/6, 6/10).
+        // Reject and re-roll otherwise; determinism is preserved
+        // (same seed sequence, more rejections).
+        guard Set(target).count == bands else { return nil }
+
         // The supply rack holds the colors the target needs, shuffled
         // so tube position carries no information. A1.7 — decoy supplies
         // (index >= 30): append unused colors from the level's pool
-        // until the rack holds 8 tubes (the rack's 4x2 grid cap), then
-        // re-shuffle. The rack stops being the answer key: a tube on the
-        // rack no longer proves its color is in the artwork. The target
-        // — and its certified solution, generated above — are unchanged:
-        // decoys are never poured by the solution, so the 50
-        // deterministic solutions still exist.
+        // until the rack holds 6 tubes (the rack's 3x2 grid cap, Dec 10
+        // Codex+Claude pass — the 7–8-supply rack rendered 44 DU
+        // tiles, ~37pt on an SE, below the 44pt touch floor; the
+        // concept shows 3×2 larger), then re-shuffle. The rack stops
+        // being the answer key: a tube on the rack no longer proves
+        // its color is in the artwork. The target — and its certified
+        // solution, generated above — are unchanged: decoys are never
+        // poured by the solution, so the 50 deterministic solutions
+        // still exist.
         var supply = Array(Set(target)).sorted()
         supply.shuffle(using: &rng)
         if index >= 30 {
             let decoys = Array(0..<colorCount).filter { !supply.contains($0) }
                 .shuffled(using: &rng)
-            for color in decoys where supply.count < 8 {
+            for color in decoys where supply.count < 6 {
                 supply.append(color)
             }
             supply.shuffle(using: &rng)

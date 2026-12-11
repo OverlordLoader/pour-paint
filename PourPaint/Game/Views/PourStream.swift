@@ -5,7 +5,7 @@ import CoreGraphics
 //
 // Cubic Bézier from the real nozzle marker (P0) to the actual moving
 // liquid surface (P3), sampled 24–32 segments, width
-// w(u) = 28(1−u) + 12u + 2.5·sin(2π(2u − 3t)), clamped 12–28 DU.
+// w(u) = 20 + 6·(1−u)^1.2 + 0.09·base·sin(2π(2u − 3t)), clamped 18–27 DU.
 // All geometry here is in the caller's coordinate space; the scene
 // computes it in scene coords (y-up) with the spec formulas mirrored.
 
@@ -40,30 +40,27 @@ enum PourStreamGeometry {
             dy: 3 * v * v * (p1.y - p0.y) + 6 * v * u * (p2.y - p1.y) + 3 * u * u * (p3.y - p2.y))
     }
 
-    /// Stream FULL-width function in DU (spec §4.4), clamped 10–34.
-    /// The concept (Henry's locked target) shows a THICK glossy stream
-    /// that narrows HARD as it falls: ~34 DU at the mouth thinning to
-    /// ~10 DU at the landing, a 71% reduction. The old linear 34→15 DU
-    /// held ~77% of the mouth width at mid-fall (measured ~43 px
-    /// saturated core through y180–260) and read as a uniform column;
-    /// the concept's core is ~69% of the mouth at 1/4 fall, ~50% at
-    /// mid-fall, ~38% near the landing (hue-core, scaled). So the base
-    /// profile is a power curve, 10 + 24·(1−u)^1.4: 34 → 26.0 → 19.1 →
-    /// 13.4 → 10 DU at u = 0 / .25 / .5 / .75 / 1, i.e. fractions
-    /// .76 / .56 / .39 of the mouth at the quarter points — inside the
-    /// concept's measured band. The wobble amplitude now scales with
-    /// the local width (0.09× base: ~3.1 DU at the mouth, ~0.9 DU at
-    /// the landing) instead of a flat ±3.0 DU, so the thin landing
-    /// stays steady instead of lumping ±30% frame to frame; the mouth
-    /// keeps the same ±3 DU texture it had. (An earlier comment called
-    /// this a half-width; it is not: outlinePath halves it — `let half
-    /// = sample.width / 2` — and highlightPath treats it as the full
-    /// width too. The rendering was always self-consistent; only the
-    /// doc was wrong.)
+    /// Stream FULL-width function in DU (spec §4.4), clamped 18–27.
+    /// The concept (Henry's locked target) shows a broad near-parallel
+    /// RIBBON, not a cone: re-measured Dec 10 by OUTLINE (luma edge,
+    /// perpendicular to the centreline — Tier 1.1), the concept's stream
+    /// is ~26 DU at the mouth thinning to ~20 DU at the landing, a ~23%
+    /// reduction. The old power curve (10 + 24·(1−u)^1.4, 34 → 10 DU,
+    /// 71%) came from a hue-core/saturation filter: the concept's stream
+    /// gets glossier and paler toward the bottom, so the filter reported
+    /// a narrowing core while the liquid body doesn't narrow, and the
+    /// taper pass double-counted that ratio onto the outline. So the
+    /// base profile is a shallow ribbon, 20 + 6·(1−u)^1.2: 26 → 24.2 →
+    /// 22.6 → 21.1 → 20 DU at u = 0 / .25 / .5 / .75 / 1. The wobble
+    /// amplitude scales with the local width (0.09× base) so the
+    /// landing stays steady instead of lumping frame to frame.
+    /// (This is a full width; outlinePath halves it — `let half =
+    /// sample.width / 2` — and the gradient quads treat it as the full
+    /// width too. The rendering is self-consistent.)
     static func width(at u: CGFloat, time: CGFloat) -> CGFloat {
-        let base = 10 + 24 * pow(1 - u, 1.4)
+        let base = 20 + 6 * pow(1 - u, 1.2)
         let wobble = 0.09 * base * sin(2 * .pi * (2 * u - 3 * time))
-        return min(max(base + wobble, 10), 34)
+        return min(max(base + wobble, 18), 27)
     }
 
     /// Sampled centerline + width (in DU, scaled by `unit`) from uTail
@@ -71,7 +68,13 @@ enum PourStreamGeometry {
     /// for the travel/tail phases instead of scaling a full ribbon.
     /// A3.4 — the head tapers: near u ≈ head the width is multiplied
     /// by min(1, (head − u) / 0.12), so the advancing tip narrows to a
-    /// point instead of ending in a flat cut.
+    /// point instead of ending in a flat cut. The taper applies ONLY
+    /// at an end that is actually in motion: during feed the stream is
+    /// complete (head == 1, tail == 0) and the endpoint under the
+    /// surface keeps its FULL width — the old code multiplied the
+    /// completed stream's endpoint to ZERO width at u = 1 despite the
+    /// stated 10 DU. During tail the receding cut end (u ≈ tail)
+    /// tapers instead.
     static func sample(p0: CGPoint, p1: CGPoint, p2: CGPoint, p3: CGPoint,
                        head: CGFloat, tail: CGFloat, time: CGFloat,
                        unit: CGFloat, segments: Int = 28) -> [(point: CGPoint, width: CGFloat)] {
@@ -80,9 +83,10 @@ enum PourStreamGeometry {
         var out: [(CGPoint, CGFloat)] = []
         for k in 0...count {
             let u = tail + (head - tail) * CGFloat(k) / CGFloat(count)
-            let taper = min(1, (head - u) / 0.12)
+            let headTaper: CGFloat = head < 1 ? min(1, (head - u) / 0.12) : 1
+            let tailTaper: CGFloat = tail > 0 ? min(1, (u - tail) / 0.12) : 1
             out.append((point(p0: p0, p1: p1, p2: p2, p3: p3, at: u),
-                        width(at: u, time: time) * taper * unit))
+                        width(at: u, time: time) * headTaper * tailTaper * unit))
         }
         return out
     }

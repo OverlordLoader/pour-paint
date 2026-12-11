@@ -64,14 +64,17 @@ func utcDate(_ string: String) -> Date {
             let level = e.level
             precondition(level.target.count <= canvasCapacity)
             // A1.7 — decoys (index >= 30): the rack is a SUPERSET of the
-            // target, capped at 8 tubes; below 30 it is exactly the
-            // target's colors. Either way every target color is on the
-            // rack and no tube is duplicated.
+            // target, capped at 6 tubes (Dec 10 Codex+Claude pass: the
+            // 7–8-supply rack rendered 44 DU tiles, ~37pt on an SE,
+            // below the 44pt touch floor; the concept shows 3×2
+            // larger); below 30 it is exactly the target's colors.
+            // Either way every target color is on the rack and no tube
+            // is duplicated.
             if index < 30 {
                 precondition(Set(level.supplyColors) == Set(level.target))
             } else {
                 precondition(Set(level.target).isSubset(of: Set(level.supplyColors)))
-                precondition(level.supplyColors.count <= 8)
+                precondition(level.supplyColors.count <= 6)
                 precondition(Set(level.supplyColors).count == level.supplyColors.count)
             }
             e.tapSupply(-1)
@@ -248,7 +251,7 @@ func utcDate(_ string: String) -> Date {
         // this daily happens to be exact — the subset check covers
         // both cases.)
         precondition(Set(dailyA.target).isSubset(of: Set(dailyA.supplyColors)))
-        precondition(dailyA.supplyColors.count <= 8)
+        precondition(dailyA.supplyColors.count <= 6)
         precondition(dailyA.pourLimit == dailyA.par + 1 || dailyA.pourLimit == dailyA.par + 2)
         // A daily win never touches the ladder's stars or unlocks.
         let dailyEngine = retentionEngine(mode: .daily(date: dec8))
@@ -597,18 +600,19 @@ func utcDate(_ string: String) -> Date {
             from: streamP0, nozzleDirection: streamDir, to: streamP3, unit: 1)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 0) == streamP0)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 1) == streamP3)
-        // Thick concept stream: 34 DU at the mouth narrowing to 10 DU
-        // on a power curve (10 + 24·(1−u)^1.4), wobble ±9% of the local
-        // width, clamped 10–34 (was linear 34→15, ±3.0 DU, clamp 15–34).
+        // Ribbon concept stream: 26 DU at the mouth thinning to 20 DU
+        // on a shallow curve (20 + 6·(1−u)^1.2), wobble ±9% of the
+        // local width, clamped 18–27 (was a 34→10 DU cone from a
+        // hue-core filter that double-counted the concept's gloss).
         for u in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let w = PourStreamGeometry.width(at: u, time: 0.5)
-            precondition(w >= 10 && w <= 34)
+            precondition(w >= 18 && w <= 27)
         }
         if let crossX = PourStreamGeometry.crossingX(
             p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, atY: 320) {
             // Rim crossing must clear the glass by the stream's full max
-            // width (34 DU now, was 28): fixture crossX ≈ 360.9.
-            precondition(crossX > 222 + 34 && crossX < 398 - 34)
+            // width (27 DU now, was 34): fixture crossX ≈ 360.9.
+            precondition(crossX > 222 + 27 && crossX < 398 - 27)
         } else {
             preconditionFailure("Stream never crosses the rim plane")
         }
@@ -618,8 +622,8 @@ func utcDate(_ string: String) -> Date {
         // Measured layout (§2.2-2.3, A1.1/A1.2): iPhone SE play area
         // after the 110pt side panel is 557 × 375 pt. The stage is
         // fluid (scale = height / 450, stageWidth = width / scale), so
-        // there is no letterbox: the beaker is 0.40 × stageWidth wide
-        // and 300 DU tall, and the rack right-anchors clear of it.
+        // there is no letterbox: the beaker is 0.33 × stageWidth wide
+        // and 248 DU tall, and the rack right-anchors clear of it.
         let seLayout = PourLayout.make(for: CGSize(width: 557, height: 375))
         precondition(seLayout.scale > 0.83 && seLayout.scale < 0.84)
         precondition(seLayout.rackTileHitWidth(count: 5) >= 44)
@@ -630,38 +634,40 @@ func utcDate(_ string: String) -> Date {
         precondition(grid6.cols == 3 && grid6.rows == 2 && grid6.tiles.count == 6)
         let grid8 = seLayout.rackGrid(count: 8)
         precondition(grid8.cols == 4 && grid8.rows == 2 && grid8.tiles.count == 8)
-        // Visual rebuild: bigger beaker + rack clearance (§4.2, A1.2).
-        // The beaker is 0.40 × stageWidth DU wide and 300 DU tall
-        // (was 192×213, then 230×256), and the 7-8-source rack clears
-        // the beaker's right edge (0.70 × stageWidth) by 5+ DU.
+        // Visual rebuild: smaller, left-shifted beaker + rack clearance
+        // (§4.2, A1.2; Codex+Claude coordinated geometry, Dec 10). The
+        // beaker is 0.33 × stageWidth DU wide and 248 DU tall (was
+        // 0.40 × 300), and the 7-8-source rack clears the beaker's
+        // right edge (0.64 × stageWidth) by 5+ DU — the check pins the
+        // old 0.70 threshold, which the rack still clears by ~6 DU.
         // (The fill-model checks live in the scene regression:
         // BatchOneAssets imports UIKit, so it cannot compile in the
         // macOS swiftc step.)
-        precondition(abs(seLayout.beakerRect.width / seLayout.scale - 0.40 * seLayout.stageWidth) < 0.01)
-        precondition(abs(seLayout.beakerRect.height / seLayout.scale - 300) < 0.01)
+        precondition(abs(seLayout.beakerRect.width / seLayout.scale - 0.33 * seLayout.stageWidth) < 0.01)
+        precondition(abs(seLayout.beakerRect.height / seLayout.scale - 248) < 0.01)
         precondition((grid8.tiles.map(\.minX).min() ?? 0) >= 0.70 * seLayout.stageWidth + 5)
         // Beaker inside the stage; nozzle clears the header band
         // (scene y-up: the header is the top 58pt).
         precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 557)
-        // Layout pass (Dec 10): the nozzle now sits 34 DU above the
-        // rim (design y64) so the fall reaches ~30% of image height.
-        // It must stay below the header band (design y58 — the Level
-        // pill's bottom is y51) and above the rim (design y98).
+        // Coordinated geometry (Dec 10): the nozzle now sits 13 DU
+        // above the LOWERED rim (design y90, rim y103) so the fall
+        // reaches ~30% of image height at the 3-band state. It must
+        // stay below the header band (design y58 — the Level pill's
+        // bottom is y51) and above the rim (design y103).
         // Design y = 450 − sceneY / scale.
         let nozzleDesignY = 450 - seLayout.nozzleCenter.y / seLayout.scale
-        precondition(nozzleDesignY > 58 && nozzleDesignY < 98)
+        precondition(nozzleDesignY > 58 && nozzleDesignY < 103)
         // Visible bottle (Dec 10): `closedEndCenter` is the sprite's
-        // far edge, 1.49× beyond the opaque base (the anchor sits at
-        // 0.67 of the art height), so at the new pose it lands ~1 DU
-        // outside the stage top — transparent margin, not the bottle
-        // — and its old stage bounds no longer hold. What the layout
-        // must guarantee instead: the VISIBLE base stays inside the
-        // stage and clear of the rack (top DU y156), and the VISIBLE
-        // top corner stays inside the stage top and in the empty
-        // header gap (Level pill right edge ~x390 design, gear left
-        // edge ~x603, SE capture) — clear of both. The computed top
-        // corner is the opaque-bbox corner; the art's rounded shoulder
-        // sits a few DU lower, so the 1pt scene margin is conservative.
+        // far edge — the lip anchor sits at 0.884 of the art height,
+        // so the sprite extends 0.884 × tiltedSize along the axis
+        // from the mouth. What the layout must guarantee: the VISIBLE
+        // base stays inside the stage and clear of the rack (top DU
+        // y156), and the VISIBLE top corner stays inside the stage
+        // top and in the empty header gap (Level pill right edge
+        // ~x390 design, gear left edge ~x603, SE capture) — clear of
+        // both. The computed top corner is the opaque-bbox corner;
+        // the art's rounded shoulder sits a few DU lower, so the
+        // ~1.8pt scene margin is conservative.
         let visBase = seLayout.visibleBottleBaseCenter
         precondition(visBase.x > 0 && visBase.x < 557)
         precondition(visBase.y > 0 && visBase.y < 375)

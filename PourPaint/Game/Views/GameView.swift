@@ -43,37 +43,38 @@ struct GameView: View {
             GeometryReader { playGeo in
                 ZStack {
                     Color(hex: Studio.deepIndigo).ignoresSafeArea()
-                    if let scene {
-                        // Keep the renderer alive; pause scene actions explicitly.
-                        // A view created during navigation can initially observe an
-                        // inactive phase and otherwise never draw its first frame.
-                        SpriteView(scene: scene)
-                            .accessibilityRepresentation {
-                                VStack {
-                                    Text("Target, bottom to top: \(bandNames(engine.level.target))")
-                                    Text("Your canvas, bottom to top: \(bandNames(engine.canvasColors))")
-                                    ForEach(engine.level.supplyColors.indices, id: \.self) { i in
-                                        Button("Pour \(Palette.color(id: engine.level.supplyColors[i]).name), color \(engine.level.supplyColors[i] + 1)") {
-                                            engine.tapSupply(i)
+                    // The strip's height is RESERVED from the SpriteView
+                    // frame (Dec 10 Codex+Claude pass): the old overlay
+                    // gave the scene the full play-area height while the
+                    // bar sat on top of it in the same ZStack, clipping
+                    // ~26% of every "YOUR POURS" chip. The scene is now
+                    // 339pt tall on an SE (375 − 36) and the strip sits
+                    // in normal flow below it — nothing overlaps.
+                    VStack(spacing: 0) {
+                        if let scene {
+                            // Keep the renderer alive; pause scene actions explicitly.
+                            // A view created during navigation can initially observe an
+                            // inactive phase and otherwise never draw its first frame.
+                            SpriteView(scene: scene)
+                                .frame(height: playGeo.size.height - PlayBottomStrip.totalHeight)
+                                .accessibilityRepresentation {
+                                    VStack {
+                                        Text("Target, bottom to top: \(bandNames(engine.level.target))")
+                                        Text("Your canvas, bottom to top: \(bandNames(engine.canvasColors))")
+                                        ForEach(engine.level.supplyColors.indices, id: \.self) { i in
+                                            Button("Pour \(Palette.color(id: engine.level.supplyColors[i]).name), color \(engine.level.supplyColors[i] + 1)") {
+                                                engine.tapSupply(i)
+                                            }
+                                            .disabled(engine.busy || engine.won)
                                         }
-                                        .disabled(engine.busy || engine.won)
                                     }
                                 }
-                            }
-                            .accessibilityHidden(engine.showWinOverlay)
-                    }
-                    VStack(spacing: 0) {
-                        hud
-                        Spacer(minLength: 0)
-                    }
-                    .accessibilityHidden(engine.showWinOverlay)
-                    // A4d — the bottom control strip: Undo/Hint/+2/
-                    // Restart + streak + coins/price + Gallery, pinned
-                    // to the bottom of the play field over the scene's
-                    // empty bottom band (30pt visual, 44pt hit area).
-                    // Buttons stay in SwiftUI for accessibility.
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
+                                .accessibilityHidden(engine.showWinOverlay)
+                        }
+                        // A4d — the bottom control strip: Undo/Hint/+2/
+                        // Restart + streak + coins/price + Gallery, in
+                        // normal flow below the scene (see above).
+                        // Buttons stay in SwiftUI for accessibility.
                         PlayBottomStrip(
                             engine: engine,
                             onUndo: { SoundManager.shared.play(.click); Haptics.tap(); engine.undo() },
@@ -116,6 +117,11 @@ struct GameView: View {
                         )
                         .accessibilityHidden(engine.showWinOverlay)
                     }
+                    VStack(spacing: 0) {
+                        hud
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityHidden(engine.showWinOverlay)
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("--ui-regression") {
                         Text("Game test state").font(.system(size: 1)).opacity(0.1)
@@ -152,7 +158,12 @@ struct GameView: View {
                         showNoHearts = true
                     }
                     if scene == nil {
-                        let s = PaintScene(size: playGeo.size, engine: engine)
+                        // The scene is sized to the play area MINUS the
+                        // bottom strip (see above): the strip's 36pt is
+                        // reserved, never overlaid.
+                        let s = PaintScene(size: CGSize(width: playGeo.size.width,
+                                                        height: playGeo.size.height - PlayBottomStrip.totalHeight),
+                                           engine: engine)
                         s.scaleMode = .resizeFill
                         s.reduceMotion = reduceMotion
                         engine.onEvent = { [weak s] event in s?.handle(event) }
