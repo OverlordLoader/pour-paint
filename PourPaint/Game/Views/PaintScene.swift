@@ -880,39 +880,60 @@ final class PaintScene: SKScene {
         // upper-left third, and a thin bright core line. Seven nested
         // strips, rebuilt every frame — the locked concept's glossy
         // wet paint.
+        //
+        // Strip rebalance (measured against the locked concept):
+        // the concept's stream is luminous end to end — no region
+        // darker than v≈0.71, the pale cyan bulk covers the left
+        // ~half and saturated BRIGHT teal (v≈0.95) the right half,
+        // with only a thin darker edge at the far right. The old
+        // strips gave the opposite: a DARK left rim, darkened(0.35),
+        // at v=0.49 over ~30% of the width (measured in pour.png),
+        // so the column read as a dark teal bar with a white stripe
+        // instead of a luminous cyan pour. So: the body itself is
+        // lifted +0.10 (lit falling paint, still the pigment's hue),
+        // the rims are thin (±0.37, 0.06 half-width, 12% of the
+        // width) and mild (darkened 0.18, v≈0.66 — never past the
+        // outline: 0.37+0.06+0.06 wobble = 0.49), and the pale
+        // bulk is lightened pigment (mid, lightened 0.35, 0.52 of
+        // the width, offset toward the light) rather than white
+        // overlay — the wide white is confined to the highlight
+        // band, so the column stays cyan-tinted, not a white ribbon.
         let stream = SKShapeNode()
-        stream.fillColor = colorSK
+        stream.fillColor = colorSK.lightened(0.10)
         stream.strokeColor = .clear
         stream.zPosition = 40
         stream.alpha = 0
         let mid = SKShapeNode()
-        mid.fillColor = colorSK.lightened(0.25)
+        mid.fillColor = colorSK.lightened(0.35)
         mid.strokeColor = .clear
         mid.zPosition = 40
         mid.alpha = 0
-        // Dark rims, inside the body outline (offset ±0.30 widths,
-        // half-width 0.13 — never past the edge): the shaded rims of
-        // the cylinder, on both sides so the column has roundness
-        // from any angle.
+        // Thin mild rims, inside the body outline (offset ±0.37,
+        // half-width 0.06 — never past the edge: 0.37 + 0.06 +
+        // 0.06 wobble = 0.49 widths): the shaded edges of the
+        // cylinder, on both sides so the column has roundness
+        // from any angle, without the old wide dark band.
         let leftRim = SKShapeNode()
-        leftRim.fillColor = colorSK.darkened(0.35)
+        leftRim.fillColor = colorSK.darkened(0.18)
         leftRim.strokeColor = .clear
         leftRim.zPosition = 40
         leftRim.alpha = 0
         let rightRim = SKShapeNode()
-        rightRim.fillColor = colorSK.darkened(0.35)
+        rightRim.fillColor = colorSK.darkened(0.18)
         rightRim.strokeColor = .clear
         rightRim.zPosition = 40
         rightRim.alpha = 0
         // Soft bright center column: the light wrapping the front of
-        // the cylinder, wider and softer than the highlight stripe.
+        // the cylinder, between the rims. Wide now (0.32 of the
+        // width, offset toward the light) — the pale glossy bulk
+        // the concept shows, still cyan-tinted white, not a stripe.
         let center = SKShapeNode()
         center.fillColor = UIColor(white: 1, alpha: 0.35)
         center.strokeColor = .clear
         center.zPosition = 41
         center.alpha = 0
         let highlight = SKShapeNode()
-        highlight.fillColor = UIColor(white: 1, alpha: 0.75)
+        highlight.fillColor = UIColor(white: 1, alpha: 0.55)
         highlight.strokeColor = .clear
         highlight.zPosition = 41
         highlight.alpha = 0
@@ -1083,50 +1104,54 @@ final class PaintScene: SKScene {
         stream.path = PourStreamGeometry.outlinePath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
-        // Mid strip: centered on the centerline, 0.44 of the stream
-        // width — the inner flow inside the pigment body. Narrower
-        // than the old 0.52: the vivid body must dominate, or the
-        // stream washes out to a pale ribbon (magnitude pass 2: the
-        // 28 DU stream still read as a white ribbon because the bright
-        // strips covered half its width).
+        // Mid strip: offset toward the light (−0.10), 0.52 of the
+        // stream width — the pale cyan bulk of the concept's stream
+        // (left ~half pale, right half saturated-bright), lightened
+        // pigment rather than white overlay, so the column stays
+        // cyan-tinted. Narrower than the old 0.68-wide mid that
+        // washed the body out to a white ribbon, wider than the
+        // 0.44 of magnitude pass 2 that left the dark rims
+        // dominating the read.
         mid.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0, halfWidthFactor: 0.22)
-        // Dark rims on both edges, inside the outline (offset ±0.30,
-        // half-width 0.13 — the wobble is ±0.06, so the outer edge
-        // never passes 0.49 widths): the cylinder's shaded rims.
+            offsetFactor: -0.10, halfWidthFactor: 0.26)
+        // Thin mild rims on both edges, inside the outline
+        // (offset ±0.37, half-width 0.06 — the wobble is ±0.06,
+        // so the outer edge never passes 0.49 widths): the
+        // cylinder's shaded edges, not the old 0.26-wide dark
+        // band at v=0.49.
         leftRim.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: -0.30, halfWidthFactor: 0.13)
+            offsetFactor: -0.37, halfWidthFactor: 0.06)
         rightRim.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.30, halfWidthFactor: 0.13)
+            offsetFactor: 0.37, halfWidthFactor: 0.06)
         // Soft bright center column: the light wrapping the front of
-        // the cylinder, between the rims. Narrower than the old 0.32
-        // of the width (magnitude pass 2): a wide white center reads
-        // as a ribbon down the middle instead of gloss on a column.
+        // the cylinder, between the rims. Wide now (0.32 of the
+        // width, offset toward the light) — the concept's broad
+        // pale glossy center, not a thin stripe down the middle.
         center.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0, halfWidthFactor: 0.10)
+            offsetFactor: -0.05, halfWidthFactor: 0.16)
         // Broad bright highlight toward the upper-left third (§4.4):
-        // 0.24 of the width, so the gloss reads as a band of light,
-        // not a hairline — narrower than the old 0.32, and pushed
-        // further off-center (0.22) so the saturated body, not the
-        // highlight, is what the eye reads as the stream.
+        // 0.20 of the width at 0.55 white, so the gloss reads as a
+        // band of light, not a hairline — and not a white ribbon:
+        // it sits inside the pale-cyan mid, and the saturated-bright
+        // body still frames the column on the right.
         highlight.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.22, halfWidthFactor: 0.12)
+            offsetFactor: 0.08, halfWidthFactor: 0.10)
         // Thin bright core line near the centerline: the wettest,
         // brightest thread of the flow.
         core.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.05, halfWidthFactor: 0.03)
+            offsetFactor: 0.0, halfWidthFactor: 0.03)
     }
 
     /// The lit strip: a thin outline along the stream's upper-left
