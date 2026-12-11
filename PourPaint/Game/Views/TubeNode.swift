@@ -188,44 +188,6 @@ enum NodeTextures {
             .image { _ in }
     }
 
-    /// Soft-edged column gloss (Dec 10 color lane): white with
-    /// HORIZONTAL falloff (alpha 0 at both edges, peak center) and
-    /// a vertical fade (bright top, 0.35× at the bottom). The old
-    /// gloss was a verticalGradient sprite — it faded top-to-bottom
-    /// only, so its left and right edges were hard lines cutting
-    /// through every band (measured x 439.8–474.6 in the settled
-    /// capture, visible as a rectangle through the paint). The
-    /// concept's gloss is a soft spindle on the glass.
-    static let glossStripe: SKTexture = {
-        let s: CGFloat = 64
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: s, height: s))
-        let img = renderer.image { ctx in
-            let c = ctx.cgContext
-            // Horizontal profile: 0 → peak → 0.
-            let hColors = [UIColor(white: 1, alpha: 0).cgColor,
-                           UIColor(white: 1, alpha: 0.30).cgColor,
-                           UIColor(white: 1, alpha: 0).cgColor]
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                     colors: hColors as CFArray,
-                                     locations: [0, 0.5, 1]) {
-                c.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0),
-                                     end: CGPoint(x: s, y: 0), options: [])
-            }
-            // Vertical fade multiplied in: full at the image top
-            // (the liquid surface), 0.35× at the bottom.
-            c.setBlendMode(.destinationIn)
-            let vColors = [UIColor(white: 1, alpha: 1).cgColor,
-                           UIColor(white: 1, alpha: 0.35).cgColor]
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                     colors: vColors as CFArray,
-                                     locations: [0, 1]) {
-                c.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0),
-                                     end: CGPoint(x: 0, y: s), options: [])
-            }
-        }
-        return SKTexture(image: img)
-    }()
-
     /// Pour-stream material (Dec 11 material code lane): the
     /// PaintMaterial stream field rendered per pixel, 128 across ×
     /// 128 along. The texture's u axis runs along the sprite's width

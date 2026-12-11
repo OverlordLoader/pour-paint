@@ -155,6 +155,14 @@ struct PlaySidePanel: View {
                 Text("Standard pours used — keep pouring, or Undo.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.75))
+            } else if engine.won {
+                // A win is a full canvas too — never tell a winner to
+                // undo (r3 Codex: result.png said "Canvas full — Undo
+                // to correct a band" beside "Artwork saved").
+                Text("Masterpiece complete — artwork saved to your Gallery.")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.75))
+                    .lineLimit(2)
             } else if engine.canvasUnitCount == canvasCapacity {
                 Text("Canvas full — Undo to correct a band.")
                     .font(.caption)

@@ -16,19 +16,24 @@ struct CoinPill: View {
                 Text("C").font(.system(size: 11, weight: .black))
                     .foregroundColor(Color(hex: Studio.panel))
             }
-            // The number never wraps vertically (a 3-digit balance
-            // stacked as 1/4/0 on the 160pt panel): one line, shrinking.
+            // The number never wraps and never truncates: one line,
+            // shrinking, and fixedSize so a tight HStack (the bottom
+            // strip) squeezes its neighbours instead of ellipsizing
+            // the balance to "1…" (r3 Codex, result.png).
             Text("\(coins)")
                 .font(.subheadline)
                 .foregroundColor(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("coin-balance")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(Color.white.opacity(0.14))
         .clipShape(Capsule())
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(2)
     }
 }
 

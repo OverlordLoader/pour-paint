@@ -9,36 +9,17 @@ private func surfaceColor(body: Color) -> Color {
     Color(uiColor: UIColor(body).adjusted(saturationScale: 0.8, valueScale: 1.12))
 }
 
-/// Horizontal cylinder shading matching NodeTextures.liquidBody:
-/// left edge body at 0.88× value, pure body center, right rim into
-/// the authored shadow. Colored edges, never black/grey.
-private func cylinderGradient(body: Color, shadow: Color) -> LinearGradient {
-    LinearGradient(
-        stops: [
-            .init(color: Color(uiColor: UIColor(body).adjusted(valueScale: 0.88)), location: 0),
-            .init(color: body, location: 0.14),
-            .init(color: body, location: 0.80),
-            .init(color: shadow, location: 1),
-        ],
-        startPoint: .leading, endPoint: .trailing)
-}
-
-/// Soft-edged column gloss matching NodeTextures.glossStripe:
-/// horizontal falloff (0 → peak → 0) masked by a vertical fade.
-/// The old Mix Lab gloss was a hard-edged rounded rectangle.
-private struct SoftGlossStripe: View {
+/// Wet-paint material fill (Dec 11 material code lane): the SAME
+/// PaintMaterial field image the main stage's bands render
+/// (NodeTextures.liquidMaterialImage) — vertical ramp, cylinder,
+/// gloss column, hue drift. Mix Lab parity is literal pixel parity,
+/// not a lookalike gradient; the old cylinderGradient + shared
+/// gloss stripe reproduced the main stage's flat-body defect.
+private struct MaterialFill: View {
+    let body: Color
     var body: some View {
-        Rectangle()
-            .fill(LinearGradient(
-                stops: [
-                    .init(color: .white.opacity(0), location: 0),
-                    .init(color: .white.opacity(0.30), location: 0.5),
-                    .init(color: .white.opacity(0), location: 1),
-                ],
-                startPoint: .leading, endPoint: .trailing))
-            .mask(LinearGradient(
-                colors: [.white, .white.opacity(0.35)],
-                startPoint: .top, endPoint: .bottom))
+        Image(uiImage: NodeTextures.liquidMaterialImage(body: UIColor(body)))
+            .resizable()
     }
 }
 
@@ -565,8 +546,7 @@ struct BlendLabView: View {
         var showSurface: Bool = true
         /// Wet-paint ramp per run id (highlight/body/shadow) — only
         /// the BODY is used for the run fill now (Dec 10 Codex+Claude
-        /// pass: flat body, the column lit once by the shared gloss
-        /// stripe + meniscus). The triple stays because callers pass
+        /// pass). The triple stays because callers pass
         /// it and the blended/floor paths still use the highlight and
         /// shadow; custom blends (-1) pass their mixed ramp.
         var rampForID: (Int) -> (highlight: Color, body: Color, shadow: Color) = {
@@ -579,14 +559,10 @@ struct BlendLabView: View {
             return ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
                     ForEach(Array(runs.enumerated().reversed()), id: \.offset) { _, run in
-                        // Flat body with colored cylinder edges (Dec
-                        // 10 color lane): the same material as the
-                        // main stage's LiquidNode.liquidBody — pure
-                        // body center, saturated edge shading, column
-                        // lit once by the shared gloss + meniscus.
+                        // PaintMaterial field (Dec 11): the same
+                        // pixels as the main stage's bands.
                         let ramp = rampForID(run.colorID)
-                        Rectangle()
-                            .fill(cylinderGradient(body: ramp.body, shadow: ramp.shadow))
+                        MaterialFill(body: ramp.body)
                             .frame(height: unitHeight * CGFloat(run.units))
                     }
                     if filledH < height {
@@ -596,13 +572,8 @@ struct BlendLabView: View {
                     }
                 }
                 if showSurface, !runs.isEmpty {
-                    // Soft gloss + pigmented surface (Dec 10 color
-                    // lane parity): no hard-edged white rectangle,
-                    // no white ellipse — the surface is the top
-                    // run's surface color.
-                    SoftGlossStripe()
-                        .frame(width: width * 0.16, height: filledH)
-                        .offset(x: -width * 0.20, y: -filledH / 2)
+                    // Pigmented surface: the top run's surface
+                    // color (gloss is baked into the material).
                     Ellipse()
                         .fill(surfaceColor(body: rampForID(runs.last!.colorID).body))
                         .frame(width: width * 0.92, height: max(5, width * 0.05))
@@ -789,8 +760,7 @@ struct BlendLabView: View {
                     // settled runs (Dec 10 color lane parity).
                     if let blended {
                         let ramp = pigmentRamp(for: blended.colorID)
-                        Rectangle()
-                            .fill(cylinderGradient(body: ramp.body, shadow: ramp.shadow))
+                        MaterialFill(body: ramp.body)
                             .frame(height: unitH * CGFloat(blended.units))
                     }
                     // Settled bands: the shared run column (one fill per
@@ -810,16 +780,11 @@ struct BlendLabView: View {
                 // rectangle (body→shadow gradient, full dip tall)
                 // made the bottom band ~3× its neighbours.
                 .offset(y: floorDip / 2)
-                // One free top meniscus + one soft column gloss over
-                // the liquid, at the real column top — the SAME
-                // treatment as the main stage's LiquidNode: soft
-                // horizontal falloff (no hard rectangle), cap in the
-                // top run's surface color (brighter, still
-                // pigmented — not the old pale highlight lens).
+                // One free top meniscus at the real column top —
+                // the SAME treatment as the main stage's LiquidNode:
+                // cap in the top run's surface color (brighter,
+                // still pigmented). Gloss is baked per band.
                 if columnTop > 0 {
-                    SoftGlossStripe()
-                        .frame(width: liquidW * 0.16, height: columnTop)
-                        .offset(x: -liquidW * 0.20, y: floorDip / 2)
                     if let topID = blended?.colorID ?? settled.last?.colorID {
                         let ramp = pigmentRamp(for: topID)
                         MeniscusCapShape(rise: meniscusRise)
@@ -1035,15 +1000,16 @@ struct BlendLabView: View {
                         // wash out white text on pale pigments (Lemon).
                         .shadow(color: .black.opacity(0.35), radius: 1, x: 0, y: 1)
                         .frame(width: 52, height: 52)
-                        // Wet-paint ramp, not a flat fill: the tile is a
-                        // dollop of the same pigment as the main stage.
+                        // Wet-paint material at FULL opacity (Dec 11):
+                        // the tile is a dollop of the same pigment as
+                        // the main stage. The old highlight→body→shadow
+                        // gradient at 0.85 opacity over the panel
+                        // muted every tile to S71–78 against palette
+                        // S92–97 (r3 Codex). Empty stays dimmed — that
+                        // is the disabled state, not the pigment.
                         .background(
-                            LinearGradient(
-                                colors: [Color(hex: tileColor.highlightHex),
-                                         Color(hex: tileColor.hex),
-                                         Color(hex: tileColor.shadowHex)],
-                                startPoint: .top, endPoint: .bottom)
-                            .opacity(remaining > 0 ? 0.85 : 0.25)
+                            MaterialFill(body: tileColor.swiftUIColor)
+                                .opacity(remaining > 0 ? 1 : 0.25)
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12)

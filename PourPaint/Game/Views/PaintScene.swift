@@ -655,14 +655,22 @@ final class PaintScene: SKScene {
         addChild(label)
     }
 
-    private func renderAll() {
+    /// Refresh the target card's matched state from the presented
+    /// canvas (A4a: gold bar + check per correct-prefix row, pigment
+    /// untouched). Called at renderAll AND at the animated pour's
+    /// presentation commit / event end — before Dec 11 it lived only
+    /// in renderAll, so normal animated play never showed a match
+    /// check, even at 6/6 (r3 Codex).
+    private func refreshTargetMatchedState() {
         guard let engine else { return }
-        // A4a — the target card's match checks follow the live canvas:
-        // each slot whose index is under the correct prefix gets a gold
-        // check, so the target and the beaker can be compared at a glance.
         (targetNode as? TargetCardNode)?.matchedPrefix =
             correctPrefixLength(canvas: visualCanvas, target: engine.level.target)
         targetNode.render(engine.level.target, palette: palette)
+    }
+
+    private func renderAll() {
+        guard let engine else { return }
+        refreshTargetMatchedState()
         canvasNode.render(visualCanvas, palette: palette)
         for (i, node) in supplyNodes.enumerated() {
             let color = engine.level.supplyColors[i]
@@ -693,7 +701,11 @@ final class PaintScene: SKScene {
         let side = layout.targetCardRect.width
         // The ring circles the BOTTOM target band (the first pour) —
         // the contiguous row, not the delivered pill slot.
-        let slot = BatchOne.targetContiguousRect(band: 0)
+        // Rows = the level's own band count: the default 6-row
+        // geometry on Level 1's 3-row card cut the ring through the
+        // red pill and past the card edge (r3 reviews, level-1.png).
+        let slot = BatchOne.targetContiguousRect(
+            band: 0, rows: engine.level.target.count)
         let frame = CGRect(x: (slot.minX - 0.5) * side - 4, y: slot.minY * side - 4,
                            width: slot.width * side + 8, height: slot.height * side + 8)
         let ring = SKShapeNode(rect: frame, cornerRadius: 8)
@@ -781,6 +793,8 @@ final class PaintScene: SKScene {
         animating = false
         // Keep the history strip honest after every event (undo,
         // hint, win) — the canvas may have changed without a pour.
+        // Same for the target's matched checks (win/undo paths).
+        refreshTargetMatchedState()
         renderHintStrip()
         updateLessonRing()
         updateBeakerCaption()
@@ -1056,6 +1070,9 @@ final class PaintScene: SKScene {
         // show it (V3 §4: the strip flips at commit, never earlier).
         engine?.setPourInFlight(false)
         renderHintStrip()
+        // The matched checks flip at the same presentation commit as
+        // the counters and history strip — not mid-feed, not never.
+        refreshTargetMatchedState()
         enterTail()
     }
 

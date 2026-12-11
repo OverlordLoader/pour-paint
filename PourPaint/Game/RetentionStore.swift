@@ -129,6 +129,26 @@ final class RetentionStore: ObservableObject {
         } else {
             self.state = RetentionState()
         }
+        // Gallery migration validation (Dec 11): saves from before
+        // the all-ten semantics can carry a completedGallerySets flag
+        // earned by a finale alone. Re-derive the flags from
+        // bestPours on load — a set is complete iff all ten of its
+        // levels are recorded won — and persist the correction, so
+        // no false checkmark survives (r3 Codex).
+        let validated = Self.validatedGallerySets(bestPours: state.bestPours)
+        if validated != state.completedGallerySets {
+            state.completedGallerySets = validated
+            save()
+        }
+    }
+
+    /// The gallery sets actually complete given recorded wins: all
+    /// ten levels of the set present in bestPours. Single source of
+    /// truth for load-time migration and the read accessors.
+    static func validatedGallerySets(bestPours: [Int: Int]) -> Set<Int> {
+        Set((0..<5).filter { set in
+            (set * 10..<(set * 10 + 10)).allSatisfy { bestPours[$0] != nil }
+        })
     }
 
     // MARK: - Read accessors (views read these; state stays private)
@@ -170,10 +190,14 @@ final class RetentionStore: ObservableObject {
     var totalWins: Int { state.totalWins }
     var lifetimeCoinsEarned: Int { state.lifetimeCoinsEarned }
     var bestPours: [Int: Int] { state.bestPours }
-    var completedGallerySets: Set<Int> { state.completedGallerySets }
+    var completedGallerySets: Set<Int> {
+        Self.validatedGallerySets(bestPours: state.bestPours)
+    }
 
     func bestPours(for level: Int) -> Int? { state.bestPours[level] }
-    func isGallerySetComplete(_ set: Int) -> Bool { state.completedGallerySets.contains(set) }
+    func isGallerySetComplete(_ set: Int) -> Bool {
+        completedGallerySets.contains(set)
+    }
 
     // MARK: - Package C read accessors (MATCH 13-16 + starter grant)
 
