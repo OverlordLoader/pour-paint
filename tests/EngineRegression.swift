@@ -1108,14 +1108,14 @@ func utcDate(_ string: String) -> Date {
             }
         }
         // Concept-faithful: rims V≈0.80, ~40% pale core, 42° hue span.
-        let conceptField = profileField([
+        let conceptField: (PaintMaterial.HSV) -> (Double, Double) -> PaintMaterial.HSV = profileField([
             (0, 1, 0.80), (0.07, 1, 0.92), (0.18, 1, 1.02),
             (0.36, 0.95, 1.10), (0.50, 0.70, 1.18), (0.60, 0.47, 1.24),
             (0.75, 0.45, 1.24), (0.85, 0.64, 1.14), (0.95, 0.94, 1.0),
             (1, 1, 0.84)], hueSpan: 42)
         // Plastic hose (pre-r5 profile): dark rims 0.55/0.65, narrow
         // core, 11° hue span.
-        let hoseField = profileField([
+        let hoseField: (PaintMaterial.HSV) -> (Double, Double) -> PaintMaterial.HSV = profileField([
             (0, 1, 0.55), (0.10, 1, 0.72), (0.30, 1, 0.92),
             (0.50, 0.92, 1.0), (0.62, 0.50, 1.06), (0.72, 0.50, 1.06),
             (0.85, 0.92, 0.94), (1, 1, 0.65)], hueSpan: 11)
