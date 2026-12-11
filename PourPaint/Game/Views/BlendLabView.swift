@@ -698,9 +698,18 @@ struct BlendLabView: View {
         // shared with the SpriteKit column (LiquidNode) so both stages
         // match: meniscus rise ~9% of width, floor dip ~7%. The old
         // 2% rise measured ~4px in a 1334px capture and was invisible
-        // at normal size.
-        let meniscusRise = max(6, liquidW * LiquidNode.meniscusRiseFraction)
-        let floorDip = max(6, liquidW * LiquidNode.floorDipFraction)
+        // at normal size. Magnitude pass 2 (Dec 10): the Mix Lab's
+        // beaker is SMALLER than the main stage's (liquidW ~108pt vs
+        // ~165pt), so the shared fractions give a smaller absolute
+        // rise/dip that does not read — and the main stage's cap is a
+        // PALE lens (lightSK) while this cap was the body color, so it
+        // blended into the band below. Floors, not just fractions:
+        // rise ≥10pt (~20px in the capture), dip ≥10pt (~20px), so the
+        // meniscus and floor curve read at normal size like the main
+        // stage's 31px rise. The cap fill below is the ramp HIGHLIGHT
+        // (pale lens), matching LiquidNode's lightSK cap.
+        let meniscusRise = max(10, liquidW * 0.11)
+        let floorDip = max(10, liquidW * 0.09)
         return ZStack(alignment: .bottom) {
             if useGlass {
                 Image("beaker-glass")
@@ -783,16 +792,20 @@ struct BlendLabView: View {
                         .offset(x: -liquidW * 0.22)
                     // The top surface curves UP where the liquid meets
                     // the glass (locked concept): a lens cap in the top
-                    // run's own color, rising at the walls, with a
-                    // bright arc stroked along the same curve. The old
-                    // flat white ellipse sat on a flat top and read as
-                    // a sticker. No cap when the top is unswirled
-                    // mixture (two colors) — the white arc alone marks
-                    // the surface there.
+                    // run's PALE highlight color, rising at the walls,
+                    // with a bright arc stroked along the same curve.
+                    // The old flat white ellipse sat on a flat top and
+                    // read as a sticker; the magnitude-pass-1 cap used
+                    // the body color, so it blended into the band
+                    // below and the meniscus did not read — the main
+                    // stage's cap is a pale lens (LiquidNode lightSK)
+                    // and this matches it. No cap when the top is
+                    // unswirled mixture (two colors) — the white arc
+                    // alone marks the surface there.
                     if let topID = blended?.colorID ?? settled.last?.colorID {
                         let ramp = pigmentRamp(for: topID)
                         MeniscusCapShape(rise: meniscusRise)
-                            .fill(ramp.body)
+                            .fill(ramp.highlight)
                             .frame(width: liquidW, height: meniscusRise)
                             .offset(y: -columnTop)
                     }

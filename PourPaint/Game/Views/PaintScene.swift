@@ -1082,14 +1082,16 @@ final class PaintScene: SKScene {
         stream.path = PourStreamGeometry.outlinePath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit)
-        // Mid strip: centered on the centerline, 0.52 of the stream
+        // Mid strip: centered on the centerline, 0.44 of the stream
         // width — the inner flow inside the pigment body. Narrower
-        // than the old 0.68: the vivid body must dominate, or the
-        // stream washes out to a pale ribbon.
+        // than the old 0.52: the vivid body must dominate, or the
+        // stream washes out to a pale ribbon (magnitude pass 2: the
+        // 28 DU stream still read as a white ribbon because the bright
+        // strips covered half its width).
         mid.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0, halfWidthFactor: 0.26)
+            offsetFactor: 0, halfWidthFactor: 0.22)
         // Dark rims on both edges, inside the outline (offset ±0.30,
         // half-width 0.13 — the wobble is ±0.06, so the outer edge
         // never passes 0.49 widths): the cylinder's shaded rims.
@@ -1102,24 +1104,28 @@ final class PaintScene: SKScene {
             head: head, tail: tail, time: time, unit: unit,
             offsetFactor: 0.30, halfWidthFactor: 0.13)
         // Soft bright center column: the light wrapping the front of
-        // the cylinder, between the rims.
+        // the cylinder, between the rims. Narrower than the old 0.32
+        // of the width (magnitude pass 2): a wide white center reads
+        // as a ribbon down the middle instead of gloss on a column.
         center.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0, halfWidthFactor: 0.16)
+            offsetFactor: 0, halfWidthFactor: 0.10)
         // Broad bright highlight toward the upper-left third (§4.4):
-        // 0.32 of the width, so the gloss reads as a band of light,
-        // not a hairline.
+        // 0.24 of the width, so the gloss reads as a band of light,
+        // not a hairline — narrower than the old 0.32, and pushed
+        // further off-center (0.22) so the saturated body, not the
+        // highlight, is what the eye reads as the stream.
         highlight.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.20, halfWidthFactor: 0.16)
+            offsetFactor: 0.22, halfWidthFactor: 0.12)
         // Thin bright core line near the centerline: the wettest,
         // brightest thread of the flow.
         core.path = highlightPath(
             p0: ctx.mouth, p1: p1, p2: p2, p3: end,
             head: head, tail: tail, time: time, unit: unit,
-            offsetFactor: 0.05, halfWidthFactor: 0.04)
+            offsetFactor: 0.05, halfWidthFactor: 0.03)
     }
 
     /// The lit strip: a thin outline along the stream's upper-left
@@ -1178,15 +1184,16 @@ final class PaintScene: SKScene {
         let node = SKNode()
         node.position = point
         node.zPosition = 48
-        let crown = SKShapeNode(ellipseOf: CGSize(width: 72 * s, height: 18 * s))
+        let crown = SKShapeNode(ellipseOf: CGSize(width: 80 * s, height: 20 * s))
         crown.fillColor = color
         crown.strokeColor = .clear
         node.addChild(crown)
         // Five irregular lobes (§4.5: 3–5, never a symmetric row) —
         // varied offsets, radii and heights so the crown reads as a
         // splash, not a sticker. Tall now: the center lobe reaches
-        // 16 up the stream.
-        for (dx, r, dy) in [(-26, 7.0, 6.0), (-13, 9.5, 12.0), (0, 8.5, 16.0), (13, 9.5, 12.0), (26, 7.0, 6.0)] as [(CGFloat, CGFloat, CGFloat)] {
+        // 18 up the stream. Scaled to the 34 DU stream (magnitude
+        // pass 2): the old 72-wide crown belonged to the 28 DU stream.
+        for (dx, r, dy) in [(-28, 8.0, 7.0), (-14, 10.5, 13.0), (0, 9.5, 18.0), (14, 10.5, 13.0), (28, 8.0, 7.0)] as [(CGFloat, CGFloat, CGFloat)] {
             let lobe = SKShapeNode(circleOfRadius: r * s)
             lobe.position = CGPoint(x: dx * s, y: dy * s)
             lobe.fillColor = color
@@ -1195,7 +1202,7 @@ final class PaintScene: SKScene {
         }
         // Airborne droplets above the crown — five, spread wider than
         // the stream so they read as spray, not as part of the column.
-        for (dx, r, dy, core) in [(-26, 5.0, 22.0, false), (-14, 5.5, 28.0, true), (2, 6.0, 32.0, true), (14, 5.0, 24.0, false), (26, 4.5, 20.0, false)] as [(CGFloat, CGFloat, CGFloat, Bool)] {
+        for (dx, r, dy, core) in [(-28, 5.5, 22.0, false), (-15, 6.0, 28.0, true), (2, 6.5, 32.0, true), (15, 5.5, 24.0, false), (28, 5.0, 20.0, false)] as [(CGFloat, CGFloat, CGFloat, Bool)] {
             let drop = SKShapeNode(circleOfRadius: r * s)
             drop.position = CGPoint(x: dx * s, y: dy * s)
             drop.fillColor = color.lightened(0.45)
@@ -1209,7 +1216,7 @@ final class PaintScene: SKScene {
                 node.addChild(glint)
             }
         }
-        let glint = SKShapeNode(ellipseOf: CGSize(width: 52 * s, height: 8 * s))
+        let glint = SKShapeNode(ellipseOf: CGSize(width: 56 * s, height: 8 * s))
         glint.position = CGPoint(x: 0, y: 4 * s)
         glint.fillColor = UIColor(white: 1, alpha: 0.75)
         glint.strokeColor = .clear

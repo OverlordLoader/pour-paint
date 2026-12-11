@@ -105,16 +105,19 @@ struct PourLayout {
     static let tiltedSize: CGFloat = 96
 
     /// Pouring bay: nozzle center 90 DU right of the beaker center
-    /// and 13 DU above the rim plane (locked concept: the mouth sits
+    /// and 20 DU above the rim plane (locked concept: the mouth sits
     /// outside the glass with a long graceful arc, not right at the
     /// rim — the old bay put the mouth 11 DU BELOW the rim, so the
-    /// fall was ~90px in a 750px capture). The bottle's base reaches
-    /// design y11.5 — inside the header band's vertical range but in
-    /// the empty gap between the Level pill (right edge ~x645 in the
-    /// capture) and the gear (x1006+), clear of both; the bottle's
-    /// visible top corner lands ~x710, y65 in the capture, clear of
-    /// the pill. The longer fall is the Dec 10 magnitude pass.
-    var nozzleCenter: CGPoint { point(x: stageWidth / 2 + 90, 85) }
+    /// fall was ~90px in a 750px capture; the magnitude pass raised it
+    /// to 13 DU above, and magnitude pass 2 to 20 DU, the most the
+    /// stage allows: the bottle's base reaches design y4.7, still
+    /// inside the stage). The bottle's base sits inside the header
+    /// band's vertical range but in the empty gap between the Level
+    /// pill (right edge ~x645 in the capture) and the gear (x1006+),
+    /// clear of both; the bottle's visible top corner lands ~x710,
+    /// y53 in the capture, clear of the pill. The longer fall is the
+    /// Dec 10 magnitude pass 2.
+    var nozzleCenter: CGPoint { point(x: stageWidth / 2 + 90, 78) }
 
     /// The bottle's closed end, computed from the REAL rotation axis
     /// — mouth + axis × tiltedSize, axis = (sin θ, −cos θ) in scene

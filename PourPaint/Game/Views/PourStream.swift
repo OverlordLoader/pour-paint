@@ -40,21 +40,21 @@ enum PourStreamGeometry {
             dy: 3 * v * v * (p1.y - p0.y) + 6 * v * u * (p2.y - p1.y) + 3 * u * u * (p3.y - p2.y))
     }
 
-    /// Stream FULL-width function in DU (spec §4.4), clamped 12–28.
+    /// Stream FULL-width function in DU (spec §4.4), clamped 15–34.
     /// The concept (Henry's locked target) shows a THICK glossy stream:
-    /// ~28 DU at the mouth, narrowing to ~12 DU as it falls — a 57%
-    /// reduction that reads, with a visible wobble. The old 26→14 DU
-    /// measured only ~15% narrowing in the capture (the protruding
-    /// shadow fringe added width at the bottom), so it read as a
-    /// constant-width ribbon. The sine amplitude is 2.5 DU so the
-    /// wobble is visible, not a 1.2 DU tremor.
+    /// ~34 DU at the mouth narrowing to ~15 DU as it falls — a 56%
+    /// reduction that reads, with a visible wobble. The old 28→12 DU
+    /// measured only ~32% narrowing in the capture and read as a thin
+    /// ribbon next to the bottle mouth (~33 DU wide): the mouth width
+    /// is the bar, so the stream now exits AT the mouth width. The sine
+    /// amplitude is 3.0 DU so the wobble stays visible at the new width.
     /// (An earlier comment called this a half-width; it is not:
     /// outlinePath halves it — `let half = sample.width / 2` — and
     /// highlightPath treats it as the full width too. The rendering
     /// was always self-consistent; only the doc was wrong.)
     static func width(at u: CGFloat, time: CGFloat) -> CGFloat {
-        let w = 28 * (1 - u) + 12 * u + 2.5 * sin(2 * .pi * (2 * u - 3 * time))
-        return min(max(w, 12), 28)
+        let w = 34 * (1 - u) + 15 * u + 3.0 * sin(2 * .pi * (2 * u - 3 * time))
+        return min(max(w, 15), 34)
     }
 
     /// Sampled centerline + width (in DU, scaled by `unit`) from uTail

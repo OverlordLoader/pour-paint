@@ -597,17 +597,17 @@ func utcDate(_ string: String) -> Date {
             from: streamP0, nozzleDirection: streamDir, to: streamP3, unit: 1)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 0) == streamP0)
         precondition(PourStreamGeometry.point(p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, at: 1) == streamP3)
-        // Thick concept stream: 28 DU at the mouth narrowing to 12 DU,
-        // ±2.5 DU wobble, clamped 12–28 (was 26→14, clamp 12–28).
+        // Thick concept stream: 34 DU at the mouth narrowing to 15 DU,
+        // ±3.0 DU wobble, clamped 15–34 (was 28→12, clamp 12–28).
         for u in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let w = PourStreamGeometry.width(at: u, time: 0.5)
-            precondition(w >= 12 && w <= 28)
+            precondition(w >= 15 && w <= 34)
         }
         if let crossX = PourStreamGeometry.crossingX(
             p0: streamP0, p1: streamC1, p2: streamC2, p3: streamP3, atY: 320) {
             // Rim crossing must clear the glass by the stream's full max
-            // width (28 DU now, was 19): fixture crossX ≈ 361.
-            precondition(crossX > 222 + 28 && crossX < 398 - 28)
+            // width (34 DU now, was 28): fixture crossX ≈ 360.9.
+            precondition(crossX > 222 + 34 && crossX < 398 - 34)
         } else {
             preconditionFailure("Stream never crosses the rim plane")
         }
@@ -644,7 +644,7 @@ func utcDate(_ string: String) -> Date {
         precondition(seLayout.beakerRect.minX >= 0 && seLayout.beakerRect.maxX <= 557)
         precondition(seLayout.nozzleCenter.y < 375 - 58)
         // Closed end: the 96 DU bottle at the real 2.44 rad tilt puts
-        // its base at design y11.5 — inside the header band's vertical
+        // its base at design y4.7 — inside the header band's vertical
         // range, in the empty gap between the Level pill and the gear
         // (no header control there; verified in pour.png) — so the old
         // "< 375 - 58" bound no longer holds and is NOT re-asserted
