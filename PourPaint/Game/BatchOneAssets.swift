@@ -495,8 +495,12 @@ enum BatchOne {
         // integer division (= 0) and zeroed the liquid column.
         // v9 interior mask half-alpha limits x 165-1223, y 105-1532
         // (image coords, y down) of 1392x1632.
-        CGRect(x: 165.0 / 1392.0, y: (1632.0 - 1532.0) / 1632.0,
-               width: (1223.0 - 165.0) / 1392.0, height: (1532.0 - 105.0) / 1632.0)
+        // Fill frame bottom y1424.76 (r10 Claude): bbox floor 1532
+        // put surfaces 140-173px below delivered proofs and the
+        // 0-unit aim below the glass. This frame + headroom 0.7524
+        // reproduces both proof surfaces exactly.
+        CGRect(x: 165.0 / 1392.0, y: (1632.0 - 1424.76) / 1632.0,
+               width: (1223.0 - 165.0) / 1392.0, height: (1424.76 - 105.0) / 1632.0)
     }
 
     /// Fill headroom (Codex+Claude coordinated geometry, Dec 10):
@@ -514,7 +518,7 @@ enum BatchOne {
     /// tall, floor design y293.2, unitH 13.7 DU). Must move together
     /// with the vessel resize in PourLayout and the Mix Lab unitH in
     /// BlendLabView — never change one alone.
-    static let fillHeadroom: CGFloat = 0.65
+    static let fillHeadroom: CGFloat = 0.7524
 
     /// Vertical extent of the liquid occupying `units` of `capacity` —
     /// the decided fill model (Claude review §B.1 / D6): UNIT-BASED

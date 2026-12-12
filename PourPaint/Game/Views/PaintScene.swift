@@ -488,8 +488,8 @@ final class PaintScene: SKScene {
         // the front rim; bottle (45) and splash (48) stay above.
         // Positioned in scene coords from the beaker's home + its
         // glass-frame-relative rim center.
-        if let beaker = canvasNode as? BeakerNode,
-           let rim = beaker.makeFrontRimNode() {
+        if false, let beaker = canvasNode as? BeakerNode,
+           let rim = beaker.makeFrontRimNode() { // r10: v9 front sprite already covers rim; scene crop double-composited
             rim.position = CGPoint(x: canvasNode.position.x + rim.position.x,
                                    y: canvasNode.position.y + rim.position.y)
             rim.zPosition = 42
@@ -1724,8 +1724,8 @@ final class PaintScene: SKScene {
             let beakerInterior = BatchOne.beakerInteriorRect()
             try check(beakerInterior.width > 0.5 && beakerInterior.height > 0.5,
                       "Beaker interior is non-degenerate")
-            try check(abs(beakerInterior.minX - 95.0 / 1122.0) < 1e-9
-                      && abs(beakerInterior.minY - (1402.0 - 1075.0) / 1402.0) < 1e-9,
+            try check(abs(beakerInterior.minX - 165.0 / 1392.0) < 1e-9
+                      && abs(beakerInterior.minY - (1632.0 - 1424.76) / 1632.0) < 1e-9,
                       "Beaker interior sits at the measured offset")
             let targetInterior = BatchOne.targetInteriorRect()
             try check(targetInterior.width > 0.5 && targetInterior.height > 0.5,

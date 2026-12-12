@@ -191,8 +191,8 @@ enum LiquidNode {
         let gloss = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
                                  size: CGSize(width: w * 0.34, height: h * 0.92))
         gloss.colorBlendFactor = 1
-        gloss.alpha = 0.16
-        gloss.position = CGPoint(x: w * 0.30, y: h / 2)
+        gloss.alpha = finishID == "finish-matte" ? 0 : 0.08
+        gloss.position = CGPoint(x: w * 0.20, y: h / 2)
         gloss.zPosition = 2
         node.addChild(gloss)
         if finishID == "finish-glitter" {

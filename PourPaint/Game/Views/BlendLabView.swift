@@ -729,7 +729,7 @@ struct BlendLabView: View {
     private func beakerView(settled: [PaintCanvasRun], mixture: [Ingredient],
                             blended: Ingredient?, capacity: Int,
                             width: CGFloat, height: CGFloat) -> some View {
-        let useGlass = UIImage(named: "beaker-glass") != nil
+        let useGlass = UIImage(named: "beaker-v9-rear") != nil
         // Displayed glass size (scaledToFit, 0.80-aspect art) and the interior
         // rect inside it. In fallback mode the liquid uses the full
         // frame, exactly as before.
@@ -762,7 +762,7 @@ struct BlendLabView: View {
         let floorDip = max(4, liquidW * LiquidNode.floorDipFraction)
         return ZStack(alignment: .bottom) {
             if useGlass {
-                Image("beaker-glass")
+                Image("beaker-v9-rear")
                     .resizable()
                     .scaledToFit()
                     .frame(width: width, height: height)
@@ -839,6 +839,14 @@ struct BlendLabView: View {
             // floor — so the taper and floor sit at the right heights.
             .clipShape(TaperedBeakerShape(rise: meniscusRise, dip: floorDip))
             .padding(.bottom, bottomPad)
+            // v9 front glass over the liquid (r10: rear alone left
+            // bands unglazed; front must composite last).
+            if useGlass {
+                Image("beaker-v9-front")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: width, height: height)
+            }
             // Fallback vessel only: the procedural foreground glass —
             // mouth rim, left highlight, curved floor, warm bottom
             // reflection, unit ticks. The delivered glass bakes all of
