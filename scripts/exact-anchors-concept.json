@@ -1,0 +1,45 @@
+{
+ "_comment": "Measured by Claude r9 pixel scans on locked concept 1672x941 sha256 1c18ca10b3b1acd62c0d50c7d4fa312d7d5b03760cfdcebbab2294cdc1389a63",
+ "target_card": [
+  0.036,
+  0.218,
+  0.182,
+  0.498
+ ],
+ "beaker": [
+  0.278,
+  0.24,
+  0.513,
+  0.74
+ ],
+ "splash_inside": [
+  0.325,
+  0.48,
+  0.47,
+  0.58
+ ],
+ "supply_shelves": [
+  0.58,
+  0.319,
+  0.822,
+  0.645
+ ],
+ "quest_panel": [
+  0.843,
+  0.011,
+  0.993,
+  0.983
+ ],
+ "level_pill": [
+  0.347,
+  0.03,
+  0.483,
+  0.1
+ ],
+ "bottom_bar": [
+  0.016,
+  0.889,
+  0.821,
+  0.974
+ ]
+}

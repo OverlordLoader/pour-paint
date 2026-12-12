@@ -6,31 +6,26 @@ level-50 smoke-reference framing) against the locked concept image.
 Anchor boxes are normalized [x0,y0,x1,y1] fractions of frame, measured
 by eye on each image and stored in JSON so reviewers can audit/adjust
 them; this script does the arithmetic and drawing, it does not invent
-anchors. Deviations are reported in % of frame width/height; >2% on a
-center or size is flagged. Splash containment (Henry, Dec 11: splash
+anchors. Deviations are reported in % of frame width/height; >2% center or >8% size is flagged. Splash containment (Henry, Dec 11: splash
 inside the container reads better) is an explicit anchor.
 Requires Pillow.
 """
-import argparse, json
+import argparse, json, sys
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-# Measured on locked concept 1672x941 (Level 50, Dec 10 thumbs-up).
-CONCEPT_ANCHORS = {
-    "target_card":   [0.033, 0.213, 0.153, 0.484],
-    "beaker":        [0.245, 0.223, 0.475, 0.760],
-    "splash_inside": [0.295, 0.450, 0.410, 0.545],
-    "supply_shelves":[0.529, 0.319, 0.760, 0.638],
-    "quest_panel":   [0.820, 0.016, 0.993, 0.983],
-    "level_pill":    [0.345, 0.032, 0.435, 0.101],
-    "bottom_bar":    [0.015, 0.898, 0.742, 0.983],
-}
 FLAG_PCT = 2.0
+SIZE_FLAG = 0.08
 
 def load_anchors(path):
-    if not path: return CONCEPT_ANCHORS
     data = json.loads(Path(path).read_text())
-    return {k: v for k, v in data.items() if not k.startswith("_")}
+    anchors = {k: v for k, v in data.items() if not k.startswith("_")}
+    for name, b in anchors.items():
+        if (not isinstance(b, list) or len(b) != 4 or
+                not all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in b) or
+                b[2] <= b[0] or b[3] <= b[1]):
+            raise SystemExit(f"invalid anchor {name}: {b!r}")
+    return anchors
 
 def measure(concept, capture):
     rows = []
@@ -46,8 +41,8 @@ def measure(concept, capture):
                "height_ratio": round((k[3]-k[1])/(c[3]-c[1]), 3)}
         row["flag"] = (abs(row["center_dx_pct"]) > FLAG_PCT or
                        abs(row["center_dy_pct"]) > FLAG_PCT or
-                       abs(row["width_ratio"]-1) > 0.08 or
-                       abs(row["height_ratio"]-1) > 0.08)
+                       abs(row["width_ratio"]-1) > SIZE_FLAG or
+                       abs(row["height_ratio"]-1) > SIZE_FLAG)
         rows.append(row)
     return rows
 
@@ -64,14 +59,22 @@ def main():
     ap.add_argument("--capture", required=True)
     ap.add_argument("--capture-anchors", required=True,
                     help="JSON of normalized anchor boxes measured on the capture")
-    ap.add_argument("--concept-anchors")
+    ap.add_argument("--concept-anchors", default=str(Path(__file__).with_name("exact-anchors-concept.json")))
+    ap.add_argument("--report-only", action="store_true", help="exit 0 even when anchors flag")
     ap.add_argument("--out", default="exact-recreation-out")
     a = ap.parse_args()
     concept_a = load_anchors(a.concept_anchors)
     capture_a = load_anchors(a.capture_anchors)
     rows = measure(concept_a, capture_a)
+    for name in capture_a:
+        if name not in concept_a:
+            rows.append({"anchor": name, "extra_in_capture": True})
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    if Path(a.concept_anchors).resolve() == Path(a.capture_anchors).resolve():
+        raise SystemExit("concept and capture anchors must be different files")
     concept = Image.open(a.concept); capture = Image.open(a.capture)
+    if abs(concept.width/concept.height - capture.width/capture.height) > 0.02:
+        raise SystemExit(f"aspect mismatch: concept {concept.size} capture {capture.size}")
     H = 750
     def scaled(im): return im.resize((round(im.width*H/im.height), H), Image.Resampling.LANCZOS)
     left = draw(scaled(concept), concept_a, (255, 80, 80))
@@ -82,11 +85,13 @@ def main():
     d.text((8, 8), "LOCKED CONCEPT (anchors red)", fill=(255, 255, 255))
     d.text((left.width+20, 8), "SIMULATOR CAPTURE (anchors green)", fill=(255, 255, 255))
     sheet.save(out/"side-by-side-anchors.png")
-    report = {"flag_threshold_pct": FLAG_PCT, "anchors": rows,
-              "flagged": [r["anchor"] for r in rows if r.get("flag") or r.get("missing_in_capture")]}
+    report = {"flag_threshold_pct": FLAG_PCT, "size_flag_ratio": SIZE_FLAG, "anchors": rows,
+              "flagged": [r["anchor"] for r in rows if r.get("flag") or r.get("missing_in_capture") or r.get("extra_in_capture")]}
     (out/"deviations.json").write_text(json.dumps(report, indent=2)+"\n")
     for r in rows: print(r)
     print("flagged:", report["flagged"])
+    if report["flagged"] and not a.report_only:
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()
