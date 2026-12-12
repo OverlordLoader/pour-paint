@@ -7,6 +7,7 @@ no analytics/tracking SDK imports, no external-open calls), and the
 non-exempt-encryption declaration. Fails loudly on any violation.
 """
 
+import argparse
 import plistlib
 import re
 import sys
@@ -30,11 +31,6 @@ BANNED_IMPORTS = [
     "Mixpanel",
 ]
 
-# AdMob test IDs that must never ship in a Release build. The check below
-# only verifies presence of the app ID key; replacing test IDs with real
-# ones is a documented manual step in README ("Monetization setup").
-ADMOB_TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
-
 failures = []
 
 
@@ -45,6 +41,9 @@ def check(condition, message):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--production", action="store_true", help="Reject sample or placeholder advertising IDs")
+    args = parser.parse_args()
     info_path = ROOT / "PourPaint" / "Info.plist"
     check(info_path.exists(), "PourPaint/Info.plist exists")
     if info_path.exists():
@@ -55,11 +54,26 @@ def main():
         check(info.get("ITSAppUsesNonExemptEncryption") is False,
               "ITSAppUsesNonExemptEncryption is false (no export-compliance prompt)")
         orientations = info.get("UISupportedInterfaceOrientations", [])
-        check(orientations == ["UIInterfaceOrientationPortrait"],
-              "portrait-only orientations declared")
-        check(info.get("GADApplicationIdentifier") == ADMOB_TEST_APP_ID,
-              "GADApplicationIdentifier present (AdMob test ID — Henry must "
-              "replace with the real AdMob App ID before release; see README)")
+        # Landscape-only (Henry decision Dec 9 00:16): both landscape
+        # orientations, no portrait.
+        check(orientations == ["UIInterfaceOrientationLandscapeLeft",
+                               "UIInterfaceOrientationLandscapeRight"],
+              "landscape-only orientations declared")
+        app_id = info.get("GADApplicationIdentifier", "")
+        check(bool(re.fullmatch(r"ca-app-pub-\d{16}~\d{10}", app_id)),
+              "GADApplicationIdentifier has valid syntax (not account verification)")
+        if args.production:
+            check("3940256099942544" not in app_id, "Production AdMob app ID is not Google's sample")
+
+    if args.production:
+        ads = (ROOT / "PourPaint/Game/AdsManager.swift").read_text(encoding="utf-8")
+        release = ads.split("#else", 1)[1].split("#endif", 1)[0]
+        for name in ["rewardedAdUnitID", "interstitialAdUnitID"]:
+            match = re.search(rf'{name}\s*=\s*"([^"]+)"', release)
+            value = match.group(1) if match else ""
+            check(bool(re.fullmatch(r"ca-app-pub-\d{16}/\d{10}", value)) and
+                  "3940256099942544" not in value,
+                  f"Production {name} is configured and is not a sample")
 
     pbx = ROOT / "PourPaint.xcodeproj" / "project.pbxproj"
     check(pbx.exists(), "PourPaint.xcodeproj/project.pbxproj exists")
@@ -80,7 +94,7 @@ def main():
         rel = path.relative_to(ROOT)
         src = path.read_text()
         for banned in BANNED_IMPORTS:
-            if re.search(rf"^\s*import\s+{re.escape(banned)}\b", src, re.M):
+            if re.search(rf"^\s*import\s+{re.escape(banned)}\b", src, re.MULTILINE):
                 check(False, f"{rel}: banned import {banned}")
         for match in re.finditer(r"https?://[^\s\"']+", src):
             url = match.group(0)

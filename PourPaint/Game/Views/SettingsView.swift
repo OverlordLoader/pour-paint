@@ -4,6 +4,8 @@ import SwiftUI
 /// Every row does something real — no dead UI (Apple review rule).
 struct SettingsView: View {
     @ObservedObject private var store = StoreManager.shared
+    @ObservedObject private var progress = ProgressStore.shared
+    @State private var tipsReplayed = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -11,17 +13,62 @@ struct SettingsView: View {
             ZStack {
                 Color(hex: 0x17102E).ignoresSafeArea()
                 List {
-                    Section {
-                        removeAdsRow
-                        boosterRow
-                    } header: {
-                        Text("Pour Paint Plus").foregroundColor(.white.opacity(0.6))
+                    Section("Sound") {
+                        Toggle("Sound effects", isOn: $progress.soundEnabled)
+                            .onChange(of: progress.soundEnabled) { _, value in SoundManager.shared.enabled = value }
+                    }
+                    Section("Gameplay") {
+                        Toggle("Fast pour animations", isOn: $progress.fastPour)
                     }
                     Section {
-                        restoreRow
+                        Toggle("Color ID numbers on paint", isOn: $progress.colorIDsEnabled)
+                        Text("Off by default: paint is color-first, with a distinct shape per color. Turn on to show each color's number on bands, targets and supply tubes.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } header: {
+                        Text("Accessibility").foregroundColor(.white.opacity(0.6))
+                    }
+                    Section {
+                        // V3 §2 — Replay: clears every completed lesson
+                        // ID (including skipped ones) so the short
+                        // first-time tips show again at their trigger.
+                        Button("Replay first-time tips") {
+                            LessonStore.shared.resetAll()
+                            tipsReplayed = true
+                        }
+                        if tipsReplayed {
+                            Text("First-time tips will show again at the start of each lesson's level.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    } header: {
+                        Text("Help").foregroundColor(.white.opacity(0.6))
+                    }
+                    // r4: while purchases are disabled the store
+                    // sections are not rendered at all — no
+                    // prices, no tappable dead rows advertising
+                    // unavailable products (r7 Claude D-11).
+                    if StoreManager.purchasesEnabled {
+                        Section {
+                            removeAdsRow
+                            boosterRow
+                        } header: {
+                            Text("Pour Paint Plus").foregroundColor(.white.opacity(0.6))
+                        }
+                        Section {
+                            restoreRow
+                        }
+                        Section {
+                            if let message = store.statusMessage { Text(message) }
+                            Button("Refresh Store") { Task { await store.requestProducts() } }
+                                .disabled(store.loadingProducts || store.purchaseInProgress)
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
+                // Landscape: keep the list a readable column, not
+                // edge-to-edge across a wide screen.
+                .frame(maxWidth: 560)
                 if store.purchaseInProgress {
                     Color.black.opacity(0.4).ignoresSafeArea()
                     ProgressView()
@@ -41,7 +88,13 @@ struct SettingsView: View {
                     .foregroundColor(Color(hex: 0xFFD60A))
                 }
             }
-            .task { await store.requestProducts() }
+            // r4: skip the product-load task entirely while
+            // purchases are disabled (requestProducts also guards).
+            .task {
+                if StoreManager.purchasesEnabled {
+                    await store.requestProducts()
+                }
+            }
             .alert("Store", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -88,13 +141,15 @@ struct SettingsView: View {
                     Text(product.displayPrice)
                         .font(.subheadline.bold())
                         .foregroundColor(Color(hex: 0xFF8A00))
-                } else {
+                } else if store.loadingProducts {
                     ProgressView().scaleEffect(0.8)
+                } else {
+                    Text("Unavailable").font(.caption)
                 }
             }
             .padding(.vertical, 4)
         }
-        .disabled(store.removeAds)
+        .disabled(store.removeAds || store.removeAdsProduct == nil || store.purchaseInProgress)
     }
 
     private var boosterRow: some View {
@@ -120,12 +175,15 @@ struct SettingsView: View {
                     Text(product.displayPrice)
                         .font(.subheadline.bold())
                         .foregroundColor(Color(hex: 0xFF8A00))
-                } else {
+                } else if store.loadingProducts {
                     ProgressView().scaleEffect(0.8)
+                } else {
+                    Text("Unavailable").font(.caption)
                 }
             }
             .padding(.vertical, 4)
         }
+        .disabled(store.extraPoursPackProduct == nil || store.purchaseInProgress)
     }
 
     private var restoreRow: some View {

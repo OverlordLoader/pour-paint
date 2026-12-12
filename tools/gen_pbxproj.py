@@ -3,7 +3,7 @@
 
 Hand-writing 24-hex object IDs is error-prone, so IDs are derived from a
 counter. The output is a standard Xcode project: one iOS application target
-named "PourPaint", 16 Swift sources, portrait-only, iOS 17+, plus the
+named "PourPaint", 36 Swift sources, landscape-only, iOS 17+, plus the
 Google Mobile Ads Swift package (rewarded + interstitial ads).
 
 The PrivacyInfo.xcprivacy manifest and Assets.xcassets catalog are wired
@@ -38,11 +38,32 @@ SOURCES = [
     ("Game/Haptics.swift", "Game"),
     ("Game/AdsManager.swift", "Game"),
     ("Game/StoreManager.swift", "Game"),
+    ("Game/DailyPuzzle.swift", "Game"),
+    ("Game/CoinRules.swift", "Game"),
+    ("Game/Cosmetics.swift", "Game"),
+    ("Game/RetentionStore.swift", "Game"),
+    ("Game/BatchOneAssets.swift", "Game"),
+    ("Game/BlendPuzzles.swift", "Game"),
+    ("Game/LessonStore.swift", "Game"),
+    ("Game/PackageC.swift", "Game"),
     ("Game/Views/TubeNode.swift", "Views"),
+    ("Game/Views/BatchOneNodes.swift", "Views"),
+    ("Game/Views/LiquidNode.swift", "Views"),
+    ("Game/Views/PourLayout.swift", "Views"),
+    ("Game/Views/PourStream.swift", "Views"),
     ("Game/Views/PaintScene.swift", "Views"),
     ("Game/Views/GameView.swift", "Views"),
+    ("Game/Views/PlaySidePanel.swift", "Views"),
+    ("Game/Views/BlendLabView.swift", "Views"),
     ("Game/Views/LevelSelectView.swift", "Views"),
     ("Game/Views/SettingsView.swift", "Views"),
+    ("Game/Views/RetentionBits.swift", "Views"),
+    ("Game/Views/DailyView.swift", "Views"),
+    ("Game/Views/RewardTrackView.swift", "Views"),
+    ("Game/Views/ShopView.swift", "Views"),
+    ("Game/Views/EndlessView.swift", "Views"),
+    ("Game/Views/StatsView.swift", "Views"),
+    ("Game/Views/PackageCViews.swift", "Views"),
 ]
 
 # Sanity check: every referenced source file must exist on disk.
@@ -365,7 +386,7 @@ target_common = [
     f'INFOPLIST_KEY_CFBundleDisplayName = "{DISPLAY_NAME}";',
     'INFOPLIST_KEY_LSRequiresIPhoneOS = YES;',
     'INFOPLIST_KEY_UIDeviceFamily = "1,2";',
-    'INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait";',
+    'INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft,UIInterfaceOrientationLandscapeRight";',
     'IPHONEOS_DEPLOYMENT_TARGET = 17.0;',
     'MARKETING_VERSION = 1.0;',
     f'PRODUCT_BUNDLE_IDENTIFIER = {BUNDLE_ID};',

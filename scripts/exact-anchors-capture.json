@@ -1,0 +1,45 @@
+{
+ "_comment": "Measured by Claude r9 pixel scans on reference-pour.png 1334x750 head 2b26371",
+ "target_card": [
+  0.037,
+  0.215,
+  0.168,
+  0.465
+ ],
+ "beaker": [
+  0.29,
+  0.24,
+  0.494,
+  0.685
+ ],
+ "splash_inside": [
+  0.329,
+  0.452,
+  0.415,
+  0.521
+ ],
+ "supply_shelves": [
+  0.627,
+  0.38,
+  0.808,
+  0.695
+ ],
+ "quest_panel": [
+  0.825,
+  0.02,
+  0.991,
+  0.984
+ ],
+ "level_pill": [
+  0.34,
+  0.035,
+  0.483,
+  0.105
+ ],
+ "bottom_bar": [
+  0.02,
+  0.905,
+  0.807,
+  0.984
+ ]
+}

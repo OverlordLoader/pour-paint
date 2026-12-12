@@ -18,25 +18,29 @@ final class SoundManager {
 
     private init() {}
 
-    func play(_ effect: Effect) {
+    /// A3.5 — `pitch` scales every synthesized frequency, so the same
+    /// effect can deepen as the beaker fills (the pour glug drops
+    /// 6% per settled band). Default 1.0: existing call sites are
+    /// unchanged.
+    func play(_ effect: Effect, pitch: Double = 1.0) {
         guard enabled else { return }
         let data: Data
         switch effect {
         case .click:
-            data = Self.wav(samples: tone(freq: 880, dur: 0.06))
+            data = Self.wav(samples: tone(freq: 880 * pitch, dur: 0.06))
         case .pour:
             // "glug-glug": two downward bubbles
-            data = Self.wav(samples: tone(freq: 430, dur: 0.15, slideTo: 175)
-                + tone(freq: 360, dur: 0.20, slideTo: 140))
+            data = Self.wav(samples: tone(freq: 430 * pitch, dur: 0.15, slideTo: 175 * pitch)
+                + tone(freq: 360 * pitch, dur: 0.20, slideTo: 140 * pitch))
         case .pop:
-            data = Self.wav(samples: tone(freq: 520, dur: 0.12, slideTo: 920))
+            data = Self.wav(samples: tone(freq: 520 * pitch, dur: 0.12, slideTo: 920 * pitch))
         case .complete:
-            data = Self.wav(samples: arpeggio(notes: [523.25, 659.25, 783.99], noteDur: 0.15))
+            data = Self.wav(samples: arpeggio(notes: [523.25, 659.25, 783.99].map { $0 * pitch }, noteDur: 0.15))
         case .win:
-            data = Self.wav(samples: arpeggio(notes: [523.25, 659.25, 783.99, 1046.5, 1318.5],
+            data = Self.wav(samples: arpeggio(notes: [523.25, 659.25, 783.99, 1046.5, 1318.5].map { $0 * pitch },
                                              noteDur: 0.13, shimmer: true))
         case .error:
-            data = Self.wav(samples: tone(freq: 190, dur: 0.16, slideTo: 120))
+            data = Self.wav(samples: tone(freq: 190 * pitch, dur: 0.16, slideTo: 120 * pitch))
         }
         guard let player = try? AVAudioPlayer(data: data) else { return }
         player.prepareToPlay()

@@ -8,6 +8,9 @@ on:
       - "**/*.xcassets/**"
       - "scripts/simulator-smoke.py"
       - ".github/workflows/ios-simulator.yml"
+      - "scripts/test-engine.sh"
+      - "scripts/prepare-ui-tests.py"
+      - "tests/**"
 permissions:
   contents: read
 concurrency:
@@ -16,13 +19,30 @@ concurrency:
 jobs:
   simulator:
     if: github.event.repository.private == false
-    runs-on: macos-15
-    timeout-minutes: 25
+    # Standard public runner; ARM allocation failed without running any steps
+    # in 48048368035. This is not a paid large-runner label.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Compile and launch the actual game without signing
+      - name: Test production game rules and recovery across all fifty levels
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p simulator-output
+          bash scripts/test-engine.sh | tee simulator-output/engine-tests.log
+      # Blank-capture colour check requires Pillow (r8 Codex P2:
+      # it was absent on this runner, so the check silently
+      # never ran in CI).
+      - name: Install Pillow for blank-capture checks
+        run: python3 -m pip install --user --break-system-packages pillow
+      - name: Build the game and test animations, real taps, recovery and navigation
+        env:
+          # PR head, not the synthetic merge commit GITHUB_SHA names
+          # (r5 D4: evidence.json revision was not a repo commit).
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/simulator-smoke.py
       - name: Preserve simulator app, startup screenshot and build log
         if: always()

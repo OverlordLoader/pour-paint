@@ -20,6 +20,15 @@ SIZES = [
     ("Icon-40@3x.png", 120, "40x40", "3x", "iphone"),
     ("Icon-60@2x.png", 120, "60x60", "2x", "iphone"),
     ("Icon-60@3x.png", 180, "60x60", "3x", "iphone"),
+    ("Icon-20@1x-ipad.png", 20, "20x20", "1x", "ipad"),
+    ("Icon-20@2x-ipad.png", 40, "20x20", "2x", "ipad"),
+    ("Icon-29@1x-ipad.png", 29, "29x29", "1x", "ipad"),
+    ("Icon-29@2x-ipad.png", 58, "29x29", "2x", "ipad"),
+    ("Icon-40@1x-ipad.png", 40, "40x40", "1x", "ipad"),
+    ("Icon-40@2x-ipad.png", 80, "40x40", "2x", "ipad"),
+    ("Icon-76@1x.png", 76, "76x76", "1x", "ipad"),
+    ("Icon-76@2x.png", 152, "76x76", "2x", "ipad"),
+    ("Icon-83.5@2x.png", 167, "83.5x83.5", "2x", "ipad"),
     ("Icon-1024.png", 1024, "1024x1024", "1x", "ios-marketing"),
 ]
 

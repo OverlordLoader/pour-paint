@@ -5,3 +5,5 @@ DerivedData/
 *.xcodeproj/xcuserdata/
 release-output/
 __pycache__/
+.ai/tmp/
+simulator-output/
