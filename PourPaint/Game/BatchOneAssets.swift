@@ -416,8 +416,20 @@ enum BatchOne {
         return SKTexture(cgImage: cg)
     }
 
-    static func beakerTexture() -> SKTexture? {
-        guard let cg = plainCGImage(named: "beaker-glass") else { return nil }
+    /// Beaker v9 (released Dec 11, Henry attractiveness pending):
+    /// rear glass behind bands, front glass over bands, interior
+    /// mask clipping bands/splash. Wired as-is, 1392x1632.
+    static func beakerTexture() -> SKTexture? { beakerRearTexture() }
+    static func beakerRearTexture() -> SKTexture? {
+        guard let cg = plainCGImage(named: "beaker-v9-rear") else { return nil }
+        return SKTexture(cgImage: cg)
+    }
+    static func beakerFrontTexture() -> SKTexture? {
+        guard let cg = plainCGImage(named: "beaker-v9-front") else { return nil }
+        return SKTexture(cgImage: cg)
+    }
+    static func beakerMaskTexture() -> SKTexture? {
+        guard let cg = plainCGImage(named: "beaker-v9-mask") else { return nil }
         return SKTexture(cgImage: cg)
     }
 
@@ -463,7 +475,7 @@ enum BatchOne {
     /// Delivered hero beaker art (10-beaker-wide, clean re-render):
     /// 1122×1402, aspect 0.80 — wider than the old 2:3 glass, so the
     /// vessel fills the layout box instead of letterboxing narrow.
-    static let beakerImageSize = CGSize(width: 1122, height: 1402)
+    static let beakerImageSize = CGSize(width: 1392, height: 1632)
 
     /// Beaker interior, in sprite-unit coords (0...1, origin
     /// bottom-left), measured from the delivered 1122×1402 hero beaker
@@ -481,8 +493,10 @@ enum BatchOne {
     static func beakerInteriorRect() -> CGRect {
         // Floating-point literals throughout: bare `95 / 1122` is
         // integer division (= 0) and zeroed the liquid column.
-        CGRect(x: 95.0 / 1122.0, y: (1402.0 - 1075.0) / 1402.0,
-               width: (1027.0 - 95.0) / 1122.0, height: (1075.0 - 360.0) / 1402.0)
+        // v9 interior mask half-alpha limits x 165-1223, y 105-1532
+        // (image coords, y down) of 1392x1632.
+        CGRect(x: 165.0 / 1392.0, y: (1632.0 - 1532.0) / 1632.0,
+               width: (1223.0 - 165.0) / 1392.0, height: (1532.0 - 105.0) / 1632.0)
     }
 
     /// Fill headroom (Codex+Claude coordinated geometry, Dec 10):

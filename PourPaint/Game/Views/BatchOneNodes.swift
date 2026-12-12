@@ -266,10 +266,10 @@ final class BeakerNode: BoardTubeNode {
     /// so only the rim arc and wall highlights occlude. Returns
     /// nil when the art is missing (procedural glass fallback).
     func makeFrontRimNode() -> SKSpriteNode? {
-        guard let tex = BatchOne.beakerTexture() else { return nil }
-        // Unit rect, origin bottom-left: image y [180, 360] of 1402.
-        let band = CGRect(x: 0, y: (1402.0 - 360.0) / 1402.0,
-                          width: 1, height: (360.0 - 180.0) / 1402.0)
+        guard let tex = BatchOne.beakerFrontTexture() else { return nil }
+        // Unit rect, origin bottom-left: image y [0, 360] of 1632 (v9 front rim).
+        let band = CGRect(x: 0, y: (1632.0 - 360.0) / 1632.0,
+                          width: 1, height: 360.0 / 1632.0)
         let rim = SKSpriteNode(texture: SKTexture(rect: band, in: tex),
                                size: CGSize(width: glassFrame.width,
                                             height: glassFrame.height * band.height))
@@ -367,6 +367,12 @@ final class BeakerNode: BoardTubeNode {
         // (z 5).
         let glassLayer = SKNode()
         glassLayer.zPosition = 5
+        if let frontTex = BatchOne.beakerFrontTexture() {
+            let front = SKSpriteNode(texture: frontTex, size: spriteFrame.size)
+            front.position = CGPoint(x: 0, y: height / 2)
+            front.zPosition = 1
+            glassLayer.addChild(front)
+        }
         // Curved glass floor: the front edge of the beaker's base, a
         // shallow arc across the bottom interior (upper-left light, so
         // the arc reads as glass, not as a band boundary).
@@ -424,11 +430,19 @@ final class BeakerNode: BoardTubeNode {
         maskPath.addQuadCurve(to: CGPoint(x: f.minX, y: f.minY),
                               control: CGPoint(x: f.minX + topInset * 0.75, y: f.midY))
         maskPath.closeSubpath()
-        let mask = SKShapeNode(path: maskPath)
-        mask.fillColor = .white
-        mask.strokeColor = .clear
         let crop = SKCropNode()
-        crop.maskNode = mask
+        if let maskTex = BatchOne.beakerMaskTexture() {
+            // v9 interior mask, registered to the glass frame: bands
+            // clip to the real cavity, not the procedural taper path.
+            let maskSprite = SKSpriteNode(texture: maskTex, size: spriteFrame.size)
+            maskSprite.position = CGPoint(x: 0, y: height / 2)
+            crop.maskNode = maskSprite
+        } else {
+            let mask = SKShapeNode(path: maskPath)
+            mask.fillColor = .white
+            mask.strokeColor = .clear
+            crop.maskNode = mask
+        }
         crop.zPosition = 1
         crop.addChild(bandLayer)
         addChild(crop)

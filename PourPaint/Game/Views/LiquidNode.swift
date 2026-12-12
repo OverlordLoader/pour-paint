@@ -183,6 +183,18 @@ enum LiquidNode {
         band.zPosition = 1
         if finishID == "finish-matte" { band.alpha = 0.92 }
         node.addChild(band)
+        // Per-band gloss plate (Dec 11 beaker v9 lane): a soft
+        // colour-independent highlight plate sized to THIS run's
+        // height (1-6 units, any colour/order), so each band
+        // catches light separately like the concept instead of one
+        // column stripe. White at low alpha; pigment hue untouched.
+        let gloss = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
+                                 size: CGSize(width: w * 0.34, height: h * 0.92))
+        gloss.colorBlendFactor = 1
+        gloss.alpha = 0.16
+        gloss.position = CGPoint(x: w * 0.30, y: h / 2)
+        gloss.zPosition = 2
+        node.addChild(gloss)
         if finishID == "finish-glitter" {
             for (dx, dy) in [(-0.22, 0.3), (0.18, 0.55), (0.0, 0.75)] as [(CGFloat, CGFloat)] {
                 let dot = SKSpriteNode(texture: NodeTextures.softCircle, color: .white,
